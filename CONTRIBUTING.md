@@ -28,8 +28,8 @@ The [README](README.md#working-on-it) has the way to run it in a browser and a m
 ## Pull requests
 
 - Branch off `main`, and keep to one change per pull request.
-- Run `devbox run test` before you push. GitHub runs the same command, and
-  the tests on Windows and Linux.
+- Run `devbox run test` before you push. GitHub only runs the tests, on Linux: macOS and Windows have their turn at a
+  release. After a change to how releases are made, start the Release workflow by hand on your branch.
 - Add tests for logic. Tests sit next to the code: `*.test.ts` for the page, `mod tests` in Rust.
   `src-tauri/tests/project.rs` checks the rules on the whole project.
 - For changes to the interface, add screenshots in the light and the dark theme.
