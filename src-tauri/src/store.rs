@@ -11,6 +11,10 @@ use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+mod edit;
+use edit::Files;
+pub use edit::{Edit, find_order, find_part};
+
 type Res<T> = Result<T, String>;
 const NEAR: f64 = 1e-6;
 
@@ -149,6 +153,19 @@ pub struct Problem {
     /// The part or works order to look at, if it is there.
     pub item: Option<String>,
     pub order: Option<String>,
+    /// Too few of something are made. Another change can still settle that, so it doesn't stop one.
+    #[serde(skip)]
+    pub short: bool,
+}
+
+/// What a change did, or would do.
+#[derive(Debug, Serialize)]
+pub struct Done {
+    pub state: State,
+    /// Each part of it in plain words.
+    pub says: Vec<String>,
+    /// What it brings that is worth a second look.
+    pub doubts: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -357,6 +374,10 @@ pub enum Change {
     RemoveModel {
         id: i64,
     },
+    /// Changes the list itself. All of them, or none if one is refused.
+    Edit {
+        edits: Vec<Edit>,
+    },
     /// The answer to the offer: takes on the built-in plan, or keeps the list as it is.
     Plan {
         take: bool,
@@ -495,12 +516,18 @@ impl Store {
 
     /// The one way to write. All of it or nothing, with an entry in the history.
     pub fn change(&mut self, change: Change) -> Res<State> {
+        self.make(change, false).map(|done| done.state)
+    }
+
+    /// As `change`, but tells what it did too. A preview is the same up to the end, and then leaves everything as it was.
+    pub fn make(&mut self, change: Change, preview: bool) -> Res<Done> {
         let by = match change {
             Change::Plan { .. } => By::Update,
             Change::Restore { .. } => By::Restore,
             _ => self.by,
         };
         match change {
+            _ if preview => {}
             Change::Plan { take: true } => self.put_aside("before-plan")?,
             Change::Restore { .. } => self.put_aside("before-going-back")?,
             _ => {}
@@ -510,27 +537,33 @@ impl Store {
         let (dir, plan) = (self.models.as_deref(), self.built_in.as_ref());
         let before = state(&tx, dir, plan)?;
         let rows = all_rows(&tx)?;
-        let removed = match change {
-            Change::RemoveModel { id } => before.items.iter().flat_map(|i| &i.models).find(|m| m.id == Some(id)).and_then(|m| m.path.clone()),
-            _ => None,
+        let mut files = Files::new(dir);
+        let edited = matches!(change, Change::Edit { .. });
+        let says = match change {
+            Change::Edit { edits } => edit::apply_all(&tx, &before, edits, &mut files)?,
+            change => {
+                let what = sentence(&tx, &before, &change)?;
+                apply(&tx, &before, change, &mut files, plan)?;
+                what.into_iter().collect()
+            }
         };
-        let what = sentence(&tx, &before, &change)?;
-        apply(&tx, &before, change, dir, plan)?;
-        if let Some(what) = what {
-            note(&tx, by, &what, &rows)?;
+        if !says.is_empty() {
+            note(&tx, by, &says.join("; "), &rows)?;
         }
+        // Before the look at the result, which says whether they are there. Gone again if it is refused.
+        let copies = if preview { None } else { Some(files.copy()?) };
         let after = state(&tx, dir, plan)?;
         // Nothing may be used that isn't there, whichever way the change went about it.
         let free: HashMap<_, _> = before.items.iter().map(|i| (&i.item.key, i.free)).collect();
         if let Some(i) = after.items.iter().find(|i| i.free < -NEAR && i.free < free.get(&i.item.key).copied().unwrap_or(0.0) - NEAR) {
             return Err(format!("Can't undo that: {} is already used in another order.", i.item.name));
         }
-        tx.commit().map_err(sql)?;
-        // Only now: the list must never name a copy that is gone.
-        if let Some(file) = removed {
-            let _ = std::fs::remove_file(file);
+        let doubts = if edited { edit::judge(&before, &after)? } else { vec![] };
+        if let Some(copies) = copies {
+            tx.commit().map_err(sql)?;
+            files.done(copies);
         }
-        Ok(after)
+        Ok(Done { state: after, says, doubts })
     }
 
     /// A copy of the database, before much of it changes at once. One in memory has nowhere to put it.
@@ -1004,6 +1037,7 @@ fn sentence(tx: &Transaction, now: &State, change: &Change) -> Res<Option<String
             let of = now.items.iter().find(|i| i.models.iter().any(|m| m.id == Some(*id)));
             format!("Removed a model file of {}", of.map_or("a part", |i| &i.item.name))
         }
+        Change::Edit { .. } => unreachable!("they say it themselves"),
         Change::Plan { take: true } => format!("Took on the new built-in plan, {}", now.offer.as_ref().map_or("", |o| &o.commit)),
         // It changes nothing in the list.
         Change::Plan { .. } => return Ok(None),
@@ -1066,6 +1100,8 @@ fn state(db: &Connection, dir: Option<&Path>, built_in: Option<&Snapshot>) -> Re
         };
         orders.push(OrderView { order, number, status, started_on, done_on, my_note, ticked, waits: vec![], dropped: !current });
     }
+    // An order that was added, or put in another stage, goes to the end of its stage.
+    orders.sort_by_key(|o| (o.dropped, facts.stages.iter().position(|s| *s == o.order.stage)));
 
     let (mut used_up, mut most, mut taken, mut arrived, mut bought) = (HashMap::new(), HashMap::new(), HashMap::new(), HashMap::new(), HashMap::new());
     let add = |m: &mut HashMap<String, f64>, k: &str, q: f64| *m.entry(k.to_string()).or_default() += q;
@@ -1193,7 +1229,7 @@ const CORRECT_IT: &str = "Correct the list, or go back to an earlier version of 
 
 impl Problem {
     fn new(text: String) -> Self {
-        Self { text, todo: CORRECT_IT.into(), item: None, order: None }
+        Self { text, todo: CORRECT_IT.into(), item: None, order: None, short: false }
     }
 }
 
@@ -1272,6 +1308,12 @@ impl List<'_> {
             }
             if let Some(k) = o.order.item.as_ref().filter(|k| gone(k)) {
                 all.push(about(format!("{} makes `{k}`, which isn't in the parts list.", o.title())));
+            }
+            let retired = |k: &&String| self.items.get(k.as_str()).is_some_and(|i| i.item.retired);
+            if !matches!(o.status, Status::Started | Status::Done) {
+                for k in o.order.parts.keys().chain(o.order.needs.keys()).filter(retired) {
+                    all.push(about(format!("{} takes {}, which is retired.", o.title(), self.item(k))));
+                }
             }
             for k in o.order.after.iter().filter(|k| !known.contains(k.as_str())) {
                 all.push(about(format!("{} waits for the works order `{k}`, which isn't there.", o.title())));
@@ -1361,7 +1403,7 @@ impl List<'_> {
                 let next = by.first().and_then(|k| left.iter().find(|o| o.order.key == *k));
                 let Some(&next) = next else {
                     let text = short.iter().map(|(k, q, have)| format!("{q} of {}, but the works orders leave {}", self.item(k), have.max(0.0))).collect::<Vec<_>>().join("; ");
-                    all.push(Problem { order: Some(last.order.key.clone()), ..Problem::new(format!("{} can never start: it needs {text}.", last.title())) });
+                    all.push(Problem { order: Some(last.order.key.clone()), short: true, ..Problem::new(format!("{} can never start: it needs {text}.", last.title())) });
                     break vec![last];
                 };
                 if let Some(from) = path.iter().position(|o| o.order.key == next.order.key) {
@@ -1456,10 +1498,9 @@ fn costs(items: &[ItemView], lines: &[Line], held: &HashSet<&str>) -> HashMap<St
     items.iter().map(|i| (i.item.key.clone(), cost(sum(&i.item.key, &tree, &mut Vec::new())))).collect()
 }
 
-fn apply(tx: &Transaction, now: &State, change: Change, dir: Option<&Path>, built_in: Option<&Snapshot>) -> Res<()> {
+fn apply(tx: &Transaction, now: &State, change: Change, files: &mut Files, built_in: Option<&Snapshot>) -> Res<()> {
     let order = |key: &str| now.orders.iter().find(|o| o.order.key == key).ok_or("There is no such works order.");
     let item = |key: &str| now.items.iter().find(|i| i.item.key == key && !i.item.made).ok_or("There is no such bought part.");
-    let amount = |v: Option<f64>| if v.is_none_or(|v| v.is_finite() && v >= 0.0) { Ok(v) } else { Err("That isn't an amount of money.") };
     let run = |text: &str, values: &[&dyn rusqlite::ToSql]| tx.execute(text, values).map_err(sql);
     match change {
         Change::Start { order: key } => {
@@ -1505,17 +1546,11 @@ fn apply(tx: &Transaction, now: &State, change: Change, dir: Option<&Path>, buil
         }
         Change::Note { order: key, text } => {
             order(&key)?;
-            run("INSERT INTO order_state (key, status, note) VALUES (?1, 'open', ?2) ON CONFLICT (key) DO UPDATE SET note = ?2", &[&key, &text])?;
+            set_note(tx, &key, &text)?;
         }
         Change::Price { item: key, price, supplier, url } => {
             item(&key)?;
-            if !url.is_empty() && !url.starts_with("https://") {
-                return Err("The link must start with https://".into());
-            }
-            run(
-                "INSERT INTO price VALUES (?1, ?2, ?3, ?4, date('now', 'localtime')) ON CONFLICT (item) DO UPDATE SET price = ?2, supplier = ?3, url = ?4, set_on = excluded.set_on",
-                &[&key, &amount(price)?, &supplier, &url],
-            )?;
+            set_price(tx, &key, price, &supplier, &url)?;
         }
         Change::Buy { lines, date, arrived } => {
             if lines.is_empty() {
@@ -1558,22 +1593,10 @@ fn apply(tx: &Transaction, now: &State, change: Change, dir: Option<&Path>, buil
             if !now.items.iter().any(|i| i.item.key == key) {
                 return Err("There is no such part.".into());
             }
-            let dir = dir.ok_or("Model files can't be kept without a database file.")?;
-            let from = Path::new(&path);
-            let (Some(name), Some(extension)) = (from.file_name(), from.extension()) else { return Err("That isn't a file.".into()) };
-            if !stepview_loader::is_model(from) {
-                return Err("Only STEP, STL, OBJ and 3MF files can be shown.".into());
-            }
-            let extension = extension.to_string_lossy().to_ascii_lowercase();
-            run("INSERT INTO model (item, name, extension, added_on) VALUES (?1, ?2, ?3, date('now', 'localtime'))", &[&key, &name.to_string_lossy(), &extension])?;
-            let to = dir.join(format!("{}.{extension}", tx.last_insert_rowid()));
-            std::fs::create_dir_all(dir).and_then(|()| std::fs::copy(from, &to)).map_err(|e| format!("Can't copy {path}: {e}"))?;
+            files.add(tx, &key, &path)?;
         }
-        Change::RemoveModel { id } => {
-            if run("DELETE FROM model WHERE id = ?1", &[&id])? != 1 {
-                return Err("There is no such model file.".into());
-            }
-        }
+        Change::RemoveModel { id } => files.remove(tx, id)?,
+        Change::Edit { .. } => unreachable!("see make"),
         Change::Plan { take } => {
             let plan = built_in.filter(|_| now.offer.is_some()).ok_or("There is no new built-in plan.")?;
             if take { take_on(tx, plan)? } else { set(tx, "refused_plan", Some(&encode(plan)))? }
@@ -1585,6 +1608,29 @@ fn apply(tx: &Transaction, now: &State, change: Change, dir: Option<&Path>, buil
             }
         }
     }
+    Ok(())
+}
+
+fn amount(v: Option<f64>) -> Res<Option<f64>> {
+    if v.is_none_or(|v| v.is_finite() && v >= 0.0) { Ok(v) } else { Err("That isn't an amount of money.".into()) }
+}
+
+/// The user's own notes on an order.
+fn set_note(tx: &Transaction, order: &str, text: &str) -> Res<()> {
+    tx.execute("INSERT INTO order_state (key, status, note) VALUES (?1, 'open', ?2) ON CONFLICT (key) DO UPDATE SET note = ?2", [order, text]).map_err(sql)?;
+    Ok(())
+}
+
+/// None means unknown.
+fn set_price(tx: &Transaction, item: &str, price: Option<f64>, supplier: &str, url: &str) -> Res<()> {
+    if !url.is_empty() && !url.starts_with("https://") {
+        return Err("The link must start with https://".into());
+    }
+    tx.execute(
+        "INSERT INTO price VALUES (?1, ?2, ?3, ?4, date('now', 'localtime')) ON CONFLICT (item) DO UPDATE SET price = ?2, supplier = ?3, url = ?4, set_on = excluded.set_on",
+        params![item, amount(price)?, supplier, url],
+    )
+    .map_err(sql)?;
     Ok(())
 }
 
@@ -1728,7 +1774,7 @@ mod tests {
     }
 
     /// Two boxes with a lid and four screws each go into a crate.
-    fn plan() -> Snapshot {
+    pub(super) fn plan() -> Snapshot {
         let made = |key: &str, name: &str| Item { made: true, price: None, ..part(key, name) };
         let line = |parent: &str, child: &str, qty: f64| Line { parent: parent.into(), child: child.into(), qty };
         let order = |key: &str, qty: f64, parts: &[(&str, f64)]| Order {
@@ -1774,7 +1820,7 @@ mod tests {
         db
     }
 
-    fn folder(name: &str) -> PathBuf {
+    pub(super) fn folder(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("jobview-store-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -1848,7 +1894,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    fn store(plan: &Snapshot) -> Store {
+    pub(super) fn store(plan: &Snapshot) -> Store {
         let mut s = Store::in_memory().unwrap();
         s.load(plan).unwrap();
         s
