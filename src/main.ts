@@ -66,7 +66,7 @@ const STATUS: Record<Status, string> = { waiting: "Waiting", ready: "Ready", sta
 const badge = (s: Status) => html`<span class="badge ${s}">${STATUS[s]}</span>`;
 const orderLink = (o: Order) => html`<button class="link" data-order="${o.key}"><span class="number">${orderNumber(o.number)}</span> ${o.name}</button>`;
 const itemLink = (i: Item) => html`<button class="link" data-item="${i.key}">${i.name}</button>`;
-const thumb = (i: Item | undefined) => html`<span class="thumb" ${i?.models.some((m) => m.path) && html`data-thumb="${i.key}"`}></span>`;
+const thumb = (i: Item | undefined) => html`<span class="thumb" ${i?.models.some((m) => m.path && !m.flat) && html`data-thumb="${i.key}"`}></span>`;
 const card = (title: string, body: Value, more: Value = "") => html`<section class="card"><div class="head"><span>${title}</span>${more}</div>${body}</section>`;
 const none = (text: string) => html`<p class="pad muted">${text}</p>`;
 const and = (...of: Value[]) => of.filter(Boolean).flatMap((v, n) => (n ? [", ", v] : [v]));
