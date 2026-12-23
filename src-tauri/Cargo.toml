@@ -20,7 +20,7 @@ tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-rusqlite = { version = "0.44", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled", "backup"] }
 toml = { version = "1", features = ["preserve_order"] }
 indexmap = { version = "2", features = ["serde"] }
 csv = "1"
@@ -46,3 +46,7 @@ strip = true
 [patch.crates-io]
 truck-geotrait = { git = "https://github.com/danielfoord/stepview.git", rev = "f5540a938fa8163fea9b4d8ee97ee61f2ada0907" }
 truck-stepio = { git = "https://github.com/danielfoord/stepview.git", rev = "f5540a938fa8163fea9b4d8ee97ee61f2ada0907" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSError", "NSString", "NSURL", "NSValue"] }

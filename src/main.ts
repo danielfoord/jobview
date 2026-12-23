@@ -2,13 +2,14 @@ import * as api from "./api.ts";
 import { Html, type Value, amount, day, html, money, orderNumber, plural, readMoney, today } from "./format.ts";
 import { themeButton } from "./theme.ts";
 import { after, fillThumbs } from "./thumbs.ts";
-import type { Change, Item, Order, State, Status } from "./types.ts";
+import type { Backup, BackupAction, Change, Item, Order, State, Status } from "./types.ts";
 import { Viewer } from "./viewer.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const [nav, tools, list, main, detail, status, message] = [$("nav"), $("tools"), $("list"), $("main"), $("detail"), $("status"), $("message")];
 const searchBox = $<HTMLInputElement>("search");
 const record = $<HTMLDialogElement>("record");
+const backupBox = $<HTMLDialogElement>("backup");
 
 let state!: State;
 let items = new Map<string, Item>();
@@ -23,6 +24,10 @@ let selected: string | null = null;
 /** Which of its rows is meant, if the part is in several places. */
 let spot: string | null = null;
 let search = "";
+/** How the backup stands, once known. */
+let saved: Backup | undefined;
+/** While the backup carries out what was chosen. */
+let saving = false;
 const filter: Record<string, string> = { orders: "all", buying: "buy" };
 const open = new Set<string>();
 /** Closed by hand during a search, which opens everything it finds. */
@@ -467,9 +472,113 @@ function drawStatus(): void {
     },
     bom: () => "Costs are for what is used: part of a reel counts as part of its price",
   }[page]!();
+  const [text, bad] = backupText();
   status.innerHTML = html`<span class="grow">${left || `Spent ${money(spent)}, still to buy at least ${money(to_spend)}${unknowns({ unpriced, undesigned }) && ` + ${unknowns({ unpriced, undesigned })}`}`}</span>
-    <button class="link" data-folder title="Choose the folder with the project's files">${state.folder ? `Models: ${state.folder.split(/[\\/]/).pop()}` : "Models: no folder chosen"}</button><span title="The version of the project that the quantities are from">Plan ${state.commit}</span>`.text;
+    <button class="link" data-folder title="Choose the folder with the project's files">${state.folder ? `Models: ${state.folder.split(/[\\/]/).pop()}` : "Models: no folder chosen"}</button><button class="link ${bad && "bad"}" data-backup title="Backup and restore">${text}</button><span title="The version of the project that the quantities are from">Plan ${state.commit}</span>`.text;
 }
+
+function backupText(): [string, boolean] {
+  switch (saved?.state) {
+    case "saved": if (saved.upload_error) return ["Backup isn't reaching iCloud", true];
+      if (saved.uploaded === false) return ["Backup: uploading…", false];
+      return [`Backed up ${when(saved.at)}`, false];
+    case "empty": return ["Backup: nothing to save yet", false];
+    case "off": return ["No backup", true];
+    case "found": return ["Backup: choose which to keep", true];
+    case "failed": return ["Backup failed", true];
+    default: return ["Backup: checking…", false];
+  }
+}
+
+/** `2026-12-23 14:05` as `14:05` today, else `23 Dec 2026, 14:05`. */
+function when(at: string | null): string {
+  if (!at) return "";
+  const [day, time] = at.split(" ");
+  return day === today() ? time! : `${dayName(day!)}, ${time}`;
+}
+const dayName = (day: string) => new Date(`${day}T12:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+function placeName(path: string): string {
+  const cloud = path.split("/com~apple~CloudDocs/")[1];
+  return cloud ? `iCloud Drive ▸ ${cloud.replaceAll("/", " ▸ ")}` : path;
+}
+
+function versionName(file: string): string {
+  const [, day, time, replaced] = /^jobview-(\d{4}-\d\d-\d\d)(?:-(\d{4})\d*)?(-replaced)?/.exec(file) ?? [];
+  return !day ? file : `${dayName(day)}${time ? `, ${time.slice(0, 2)}:${time.slice(2)}` : ""}${replaced ? " (replaced)" : ""}`;
+}
+
+/** Looks how the backup stands. Asks at once if the database here is new and there is a backup. */
+async function lookAtBackup(): Promise<void> {
+  const before = saved?.state;
+  saved = await api.backup();
+  drawStatus();
+  if (backupBox.open) drawBackup();
+  else if (saved.state === "found" && before !== "found" && (saved.fresh || saved.damaged) && !record.open) showBackup();
+}
+
+async function openBackup(): Promise<void> {
+  await lookAtBackup();
+  if (!backupBox.open) showBackup();
+}
+
+function showBackup(): void {
+  drawBackup();
+  backupBox.showModal();
+}
+
+function drawBackup(): void {
+  const s = saved!;
+  const { holds } = s;
+  const what = holds && [plural(holds.done, "finished order"), plural(holds.started, "started order"), plural(holds.purchases, "purchase"), plural(holds.prices, "saved price"), plural(holds.models, "model file")].filter((t) => !t.startsWith("0 ")).join(", ");
+  const found = s.state === "found";
+  const chosen = backupBox.querySelector<HTMLSelectElement>("select")?.value ?? "";
+  backupBox.innerHTML = html`<form><h2 id="backup-title">${found && s.fresh ? "Restore your backup?" : "Backup"}</h2>
+    ${s.damaged && html`<p class="note warn">The database couldn't be read. It was moved to ${s.damaged}.</p>`}
+    ${found && html`<p>${s.fresh ? "Nothing is recorded on this computer, and there is a backup" : "The backup isn't from the database on this computer. It is"} from ${when(s.at)}${what && html`: ${what}`}.</p>
+      ${!s.fresh && html`<p class="muted">Nothing is saved until you choose. Whichever you don't choose is kept as well.</p>`}`}
+    ${s.state === "saved" && html`<p>Everything you recorded was saved at ${when(s.at)}${s.uploaded ? ", and iCloud has it" : ""}. Changes are saved within seconds.</p>
+      ${s.upload_error ? html`<p class="note warn">It is only on this computer so far: iCloud isn't taking it. macOS says: “${s.upload_error}” Check in System Settings ▸ your name ▸ iCloud that you are signed in and that there is space left.</p>` : s.uploaded === false && html`<p class="muted">macOS is still uploading it to iCloud.</p>`}`}
+    ${s.state === "empty" && html`<p>Nothing is recorded yet. The first thing you record is saved.</p>`}
+    ${s.state === "off" && html`<p class="note warn">There is no backup. If this computer or its disk is lost, so is what you recorded.</p>`}
+    ${s.state === "failed" && html`<p class="note warn">${s.error}</p>`}
+    ${s.folder && html`<p class="muted">Folder: ${placeName(s.folder)}</p>`}
+    ${(s.versions.length > 0 || found) && html`<div class="fields"><label>Restore <select name="version">${html`<option value="">The newest${s.at && `, ${when(s.at)}`}</option>`}${s.versions.map((v) => html`<option value="${v}" ${v === chosen && "selected"}>${versionName(v)}</option>`)}</select></label>
+      <button type="button" data-backup-do="restore" class="${found && "primary"}">Restore</button>${found && html`<button type="button" data-backup-do="keep">${s.fresh ? "Start new" : "Keep what is here"}</button>`}</div>
+      <p class="muted">What is on this computer now is put aside first, in the folder <code>backups</code> next to the database.</p>`}
+    <div class="actions">${s.state === "failed" && html`<button type="button" data-backup-do="now">Try again</button>`}${s.state !== "off" && html`<button type="button" data-backup-do="off">Turn off</button>`}
+      ${s.usual && s.folder !== s.usual && html`<button type="button" data-backup-do="usual">Use ${placeName(s.usual).split(" ▸ ")[0]}</button>`}<button type="button" data-backup-do="folder">Choose another folder…</button><button type="button" data-backup-do="close">Close</button></div></form>`.text;
+}
+
+backupBox.addEventListener("click", async (event) => {
+  const button = (event.target as Element).closest<HTMLButtonElement>("[data-backup-do]");
+  if (!button) return;
+  const todo = button.dataset.backupDo!;
+  if (todo === "close") return backupBox.close();
+  let action: BackupAction;
+  if (todo === "folder") {
+    const path = await api.pickFolder("Choose where to keep the backup");
+    if (!path) return;
+    action = { do: "folder", path };
+  } else if (todo === "restore") action = { do: "restore", version: backupBox.querySelector("select")?.value || null };
+  else action = { do: todo as "now" | "keep" | "usual" | "off" };
+  saving = true;
+  for (const b of backupBox.querySelectorAll("button")) b.disabled = true;
+  try {
+    const missing = await api.backUp(action);
+    take(await api.load());
+    draw();
+    if (todo === "restore") {
+      backupBox.close();
+      say(missing ? `Restored. Not in the backup: ${plural(missing, "model file")}.` : "Restored.", missing > 0);
+    } else if (todo === "keep") backupBox.close();
+  } catch (e) {
+    backupBox.close();
+    say(String(e), true);
+  }
+  saving = false;
+  await lookAtBackup().catch((e) => say(String(e), true));
+});
 
 function drawDetail(): void {
   const it = selected ? items.get(selected) : undefined;
@@ -652,6 +761,8 @@ document.addEventListener("click", async (event) => {
       if (price !== null && !l.paid.value) l.paid.value = (price * Number(l.packs.value)).toFixed(2);
     }
     sumRecord();
+  } else if ("backup" in d) {
+    await openBackup();
   } else if ("folder" in d) {
     await chooseFolder();
   } else if (d.model) {
@@ -765,7 +876,7 @@ const chooseModel = async (item: string) => addModel(item, await api.pickModel(`
 
 /** The commands of the menu bar: src-tauri/src/menu.rs. */
 async function command(id: string): Promise<void> {
-  if (record.open) return;
+  if (record.open || backupBox.open) return;
   const item = current();
   if (PAGES.some(([k]) => k === id)) {
     if (id !== page) go({ page: id });
@@ -777,6 +888,7 @@ async function command(id: string): Promise<void> {
   } else if (id === "folder") await chooseFolder();
   else if (id === "export") await exportList();
   else if (id === "record") openRecord();
+  else if (id === "backup") await openBackup();
   else if (!item) say("Choose a part first.");
   else if (id === "add-model") await chooseModel(item);
   else if (id === "stepview") {
@@ -844,11 +956,12 @@ function moveTo(key: string): boolean {
 // Something else recorded a change. Not while the user is writing: drawing again would lose the text.
 let stale = false;
 async function refresh(): Promise<void> {
-  if (!stale || record.open || document.activeElement?.closest("form, textarea, [data-price]")) return;
+  if (!stale || record.open || saving || document.activeElement?.closest("form, textarea, [data-price]")) return;
   stale = false;
   try {
     take(await api.load());
     draw();
+    await lookAtBackup();
   } catch (e) {
     say(String(e), true);
   }
@@ -889,6 +1002,7 @@ try {
   open.add(`/${state.root}`);
   draw();
   // The edges and the parts without a colour of their own go by the theme.
+  void lookAtBackup();
   setTheme = themeButton($<HTMLButtonElement>("theme"), () => {
     views.forEach((v) => (v.shows = ""));
     [main, detail].forEach(place);

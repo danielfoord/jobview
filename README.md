@@ -60,9 +60,22 @@ On Windows and Linux: Node 24, Rust and [what Tauri needs](https://v2.tauri.app/
 
 ## Your data
 
-On macOS it is in `~/Library/Application Support/io.github.danielfoord.jobview`: the file `jobview.db`, and the folder `jobview.models` with the model files you added. Back up both. On Windows the folder is in `%APPDATA%`, on Linux in `~/.local/share`. JobView sends nothing anywhere.
+On macOS it is in `~/Library/Application Support/io.github.danielfoord.jobview`: the file `jobview.db`, and the folder `jobview.models` with the model files you added. On Windows the folder is in `%APPDATA%`, on Linux in `~/.local/share`.
 
-To try things without touching it, set `JOBVIEW_DB` to another file.
+### Backup
+
+On a Mac with iCloud Drive, JobView saves a copy of everything to the folder `JobView` there, within seconds of each change, whether you made it in the window or Claude Code did. macOS uploads it to your own iCloud account. Elsewhere, choose a folder that something else copies off the computer, such as Dropbox's. The status bar says when it was last saved, and warns if iCloud isn't taking it, for example because it is full; click it, or File ▸ Backup and Restore…, to restore, to choose another folder or to turn it off. JobView itself sends nothing anywhere.
+
+- **After losing the database or the computer:** install JobView and start it. It finds the backup and offers to restore it.
+- **Older versions:** the last copy of each day for 30 days, then one a month.
+- **It never overwrites a backup it didn't write.** With a new database, or after another computer saved to the same folder, it saves nothing until you choose which to keep. The other one is kept too.
+- Restoring first puts what is here in the folder `backups`, next to the database.
+
+It is a backup, not a way to work on two computers at once.
+
+By hand: `jobview.db` and `jobview.models` in the backup folder are the same as those above. Quit JobView and copy them back.
+
+To try things without touching it, set `JOBVIEW_DB` to another file. That one has no backup, unless `JOBVIEW_BACKUP` names a folder for it.
 
 ## Models
 
@@ -131,6 +144,8 @@ The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (t
 | `src-tauri/src/plan.rs` | Reading a project into a snapshot |
 | `src-tauri/src/store.rs` | The database and all the rules |
 | `src-tauri/src/stepview.rs` | Reading a model, and opening it in StepView |
+| `src-tauri/src/backup.rs` | The backup, and restoring it |
+| `src-tauri/src/cloud.rs` | Whether iCloud has a file yet |
 | `src-tauri/src/mcp.rs` | The MCP server for Claude Code |
 | `src-tauri/tests/project.rs` | The CJ4 plan checked against its design, and built to the end |
 | `src/main.ts` | The pages |
