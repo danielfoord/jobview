@@ -3,7 +3,7 @@ name = "jobcard"
 version = "0.1.0"
 description = "Parts lists, buying and works orders for a build"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.100"
 
 [lib]
 name = "jobcard_lib"
