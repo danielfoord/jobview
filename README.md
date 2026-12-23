@@ -194,6 +194,7 @@ Any part can show a STEP, STL, OBJ or 3MF file, to turn and zoom.
 - **Your own**, for any part: "Add a file…", or drop it on the window. It is copied into the project.
 - A part that sits in a bigger assembly is shown in orange, with the rest see-through.
 - **Open in StepView** opens the file there and selects the part. That needs a StepView that knows `stepview://` links; an older one just opens the file. On Windows and Linux the file opens in the app that your system has for it, without selecting.
+- **Open in BoardView** shows the circuit board that a STEP file was exported from, in [BoardView](https://github.com/danielfoord/boardview). It is there if a `.kicad_pcb` with the same name is in the same folder or the one above, inside the repository. There is nothing to set up. A part or a works order whose own file is a KiCad file (`.kicad_pcb`, `.kicad_sch` or `.kicad_pro`) has it too. On Windows and Linux it opens in the app that your system has for such files.
 
 ## Changing the list
 
@@ -267,6 +268,7 @@ The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (t
 | `src-tauri/src/store/sources.rs` | The part of the rules about where to buy a part |
 | `src-tauri/src/git/run.rs`, `src-tauri/src/process.rs` | Running git and other programs |
 | `src-tauri/src/stepview.rs` | Reading a model, and opening it in StepView |
+| `src-tauri/src/boardview.rs` | Which circuit board belongs to a file, and opening it in BoardView |
 | `src-tauri/src/mcp.rs`, `src-tauri/src/mcp/edits.rs` | The MCP server for Claude Code |
 | `src-tauri/src/claude.rs` | Adding JobView to Claude Code, and removing it |
 | `src-tauri/tests/project.rs` | A made-up project, `src-tauri/tests/observatory`, built to the end |

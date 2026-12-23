@@ -288,10 +288,12 @@ function modelCard(i: Item): Html {
   const base = (name: string) => name.split("/").pop()!;
   const label = (x: typeof m) => (x.parts.length ? `In ${base(x.name)}` : base(x.name));
   return html`<div class="card">
-    <div class="view" ${m.path && html`data-view="${i.key}" data-n="${n}"`}>${!m.path && html`<p>${m.name} isn't there.</p>`}</div>
+    <div class="view" ${m.path && !m.flat && html`data-view="${i.key}" data-n="${n}"`}>${!m.path ? html`<p>${m.name} isn't there.</p>` : m.flat && html`<p>${base(m.name)} is a KiCad file. BoardView shows it.</p>`}</div>
     <div class="model-bar">
       ${i.models.length > 1 && html`<div class="group" role="group" aria-label="Model file">${i.models.map((x, at) => html`<button class="small" data-model="${i.key}" data-n="${at}" aria-pressed="${String(at === n)}" title="${x.name}">${label(x)}</button>`)}</div>`}
-      ${m.path && html`<button class="small" data-stepview="${i.key}" data-n="${n}" title="${m.name}">Open in StepView</button><button class="small" data-fit>Fit</button>`}
+      ${m.path && !m.flat && html`<button class="small" data-stepview="${i.key}" data-n="${n}" title="${m.name}">Open in StepView</button>`}
+      ${m.board && html`<button class="small" data-boardview="${i.key}" data-n="${n}" title="${m.board}">Open in BoardView</button>`}
+      ${m.path && !m.flat && html`<button class="small" data-fit>Fit</button>`}
       ${add}<button class="small" data-replace-model="${i.key}" data-n="${n}">Replace…</button><button class="small" data-remove-model="${i.key}" data-n="${n}">${removing === `${i.key}\n${m.id ?? m.name}` ? "Really remove it?" : "Remove"}</button>
     </div></div>`;
 }
@@ -334,7 +336,7 @@ function orderPage(o: Order): Html {
         ${card("Steps", html`<ol class="steps">${o.steps.map((s, n) => html`<li><label><input type="checkbox" data-step="${n}" ${s.done && html`checked`} ${o.status !== "started" && html`disabled`} /><span>${prose(s.text)}</span></label></li>`)}</ol>`, html`<span class="plain">${taken ? `${o.steps.length - left} of ${o.steps.length}` : "Start the order to tick them"}</span>`)}
         ${commentsCard({ order: o.key }, o.comments)}
         ${(later.length > 0 || gates.length > 0) && card("Opens the way to", html`<ul class="rows">${later.map((l) => html`<li><span class="grow">${orderLink(l)}</span>${badge(l.status)}</li>`)}${gates.length > 6 ? html`<li>Buying ${plural(gates.length, "part")}</li>` : gates.map((i) => html`<li><span>Buying: ${itemLink(i)}</span></li>`)}</ul>`)}
-        ${o.file && html`<p class="muted foot">File: <code>${o.file}</code></p>`}
+        ${o.file && html`<p class="muted foot">File: <code>${o.file}</code> ${o.board && html`<button class="small" data-board-of="${o.key}" title="${o.board}">Open in BoardView</button>`}</p>`}
       </div>
       <div class="col">
         ${item && modelCard(item)}
@@ -896,6 +898,10 @@ document.addEventListener("click", async (event) => {
     drawDetail();
   } else if (d.stepview) {
     await openInStepView(d.stepview, Number(d.n));
+  } else if (d.boardview) {
+    await openInBoardView({ item: d.boardview, n: Number(d.n) });
+  } else if (d.boardOf) {
+    await openInBoardView({ order: d.boardOf });
   } else if ("fit" in d) {
     views.get(at.closest<HTMLElement>("#main, #detail")!)?.viewer.fit();
   } else if (d.editPart !== undefined) {
@@ -1042,6 +1048,11 @@ async function openInStepView(item: string, n: number): Promise<void> {
   await api.showInStepView(item, n).catch((e) => say(String(e), true));
 }
 
+async function openInBoardView(of: Parameters<typeof api.showInBoardView>[0]): Promise<void> {
+  say("");
+  await api.showInBoardView(of).catch((e) => say(String(e), true));
+}
+
 const chooseModel = async (item: string) => addModel(item, await api.pickModel(`A model of ${itemOf(item).name}`));
 
 const openLog = () => api.showLog().catch((e) => say(String(e)));
@@ -1080,7 +1091,7 @@ async function command(id: string): Promise<void> {
   else if (id === "stepview") {
     const shown = document.querySelector<HTMLElement>(`[data-stepview="${CSS.escape(item)}"]`);
     if (shown) await openInStepView(item, Number(shown.dataset.n));
-    else say("That part has no model file.");
+    else say("That part has no file for StepView.");
   }
 }
 api.onMenu(command);
