@@ -81,7 +81,7 @@ Any part can show a STEP, STL, OBJ or 3MF file, to turn and zoom.
 ## Updating it from the CJ4 repository
 
 ```sh
-npm run snapshot -- ../cj4
+devbox run snapshot ../cj4
 ```
 
 This reads [`projects/cj4/plan.toml`](projects/cj4/plan.toml) and the files it names, and writes `projects/cj4/snapshot.json`, which is built into the app. The app takes on the new plan when it next starts. Purchases, prices, ticks and notes stay, and order numbers never change. An order you have started keeps the parts and steps it had. A price you saved wins over the plan's.
@@ -99,12 +99,12 @@ Filament weights are for solid parts, without supports or waste from colour chan
 ```sh
 devbox run dev    # the app, reloading as you edit
 devbox run test   # everything: types, build, tests, formatting, lints
-npm run browser   # the back end for a browser; then `npm run dev` and http://127.0.0.1:1430
+devbox run browser   # the back end for a browser; then `devbox run npm run dev` and http://127.0.0.1:1430
 ```
 
 With Node 24 and Rust of your own, `npm run app` and `npm run ci` do the same. [CONTRIBUTING.md](CONTRIBUTING.md) has the rules and how to release.
 
-`npm run browser` forgets everything when it stops, unless `JOBVIEW_DB` is set. Adding models needs it set. A browser can't tell where a file is, so give the paths in the address: `?folder=/path/to/cj4&model=/path/to/part.step`. `PORT=1440` for both commands runs a second pair next to the first.
+`devbox run browser` forgets everything when it stops, unless `JOBVIEW_DB` is set. Adding models needs it set. A browser can't tell where a file is, so give the paths in the address: `?folder=/path/to/cj4&model=/path/to/part.step`. `PORT=1440` for both commands runs a second pair next to the first.
 
 The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (three times, all the same).
 
