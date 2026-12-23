@@ -3,7 +3,7 @@
   "packages": [
     "nodejs@24",
     "rustup@latest",
-    "opentofu@latest",
+    "opentofu@1.13.11",
     "git-cliff@2.13.1"
   ],
   "env": {
@@ -45,6 +45,9 @@
       ],
       "update-key": [
         "node scripts/updates.mjs key"
+      ],
+      "bootstrap": [
+        "scripts/bootstrap.sh \"$@\""
       ],
       "infra": [
         "tofu -chdir=infra/google \"$@\""

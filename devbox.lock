@@ -92,7 +92,7 @@
         }
       }
     },
-    "opentofu@latest": {
+    "opentofu@1.13.11": {
       "last_modified": "2026-12-17T07:46:21Z",
       "resolved": "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575#opentofu",
       "source": "devbox-search",
