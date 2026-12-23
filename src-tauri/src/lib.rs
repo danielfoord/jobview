@@ -49,6 +49,12 @@ fn change(store: tauri::State<Shared>, change: Change) -> Result<State, String> 
     store.get()?.change(change)
 }
 
+/// What a change would do. Leaves everything as it is.
+#[tauri::command]
+fn preview(store: tauri::State<Shared>, change: Change) -> Result<store::Done, String> {
+    store.get()?.make(change, true)
+}
+
 #[tauri::command]
 fn history(store: tauri::State<Shared>) -> Result<Vec<store::Entry>, String> {
     store.get()?.history()
@@ -205,6 +211,7 @@ pub fn run() {
             history,
             log_error,
             show_log,
+            preview,
             backup_state,
             back_up,
             claude_state,

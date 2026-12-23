@@ -64,6 +64,22 @@ pub fn create(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             )?,
             &Submenu::with_items(
                 app,
+                "List",
+                true,
+                &[
+                    &item("add-part", "Add Part…", Some("CmdOrCtrl+N"))?,
+                    &item("change-part", "Change Part…", Some("CmdOrCtrl+E"))?,
+                    &item("retire-part", "Retire Part…", None)?,
+                    &line()?,
+                    &item("add-order", "Add Works Order…", Some("Shift+CmdOrCtrl+N"))?,
+                    &item("change-order", "Change Works Order…", None)?,
+                    &item("order-parts", "Change Its Parts…", None)?,
+                    &line()?,
+                    &item("changes", "Changes Not Made Yet…", None)?,
+                ],
+            )?,
+            &Submenu::with_items(
+                app,
                 "View",
                 true,
                 &[

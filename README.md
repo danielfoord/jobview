@@ -127,6 +127,16 @@ Any part can show a STEP, STL, OBJ or 3MF file, to turn and zoom.
 - A part that sits in a bigger assembly is shown in orange, with the rest see-through.
 - **Open in StepView** opens the file there and selects the part. That needs a StepView that knows `stepview://` links; an older one just opens the file. On Windows and Linux the file opens in the app that your system has for it, without selecting.
 
+## Changing the list
+
+When the design changes, change the list: in the window, or by asking Claude Code. Both do the same, and both show what would happen, in words and in money, before anything does.
+
+- **Parts:** "Add…" on Buying, or "Change…" and "Retire…" beside a part. A part you retire is not needed, or another takes its place in every works order. It leaves the buying list and the totals, and what you bought of it stays recorded. Another pack size makes the price unknown until you set the new one.
+- **Works orders:** "Add…", "Change…" and "Remove…" on Works orders. "Change…" at its parts says which parts it takes, and how many for all that it makes. An order that would wait for itself is refused. One you have started keeps its parts until you put it back to not started.
+- **Several at once:** "Add to a set…" puts a change aside. The status bar says how many there are; click that to see what they do together and to make them. If one can't be made, none is.
+
+Your changes outlive a new version of the built-in plan.
+
 ## Claude Code
 
 JobView is also an MCP server, so that Claude Code can read and record what the app shows. Choose JobView ▸ Claude Code… (in the status bar on Windows and Linux) and add it. The same window removes it. It is then there in every project, from the next start of Claude Code. JobView lets Claude Code's own command change the settings, so you can do the same in a terminal. On macOS, with JobView in Applications:
@@ -140,6 +150,7 @@ Then, while working on the project, ask for example:
 
 - "Which CJ4 issues are settled in JobView but still open on GitHub?"
 - "The panel screws arrived. Record it."
+- "The panels use M3 × 12 screws now instead of M3 × 10. Change the list."
 - "I finished step 3 of WO-019. The regulator gives 3.31 V: note that."
 
 It has the app's rules: an order that isn't ready can't be started, and nothing is ever ordered. An open window shows a change within a second; it doesn't have to be open. JobView itself never talks to GitHub: it says what belongs to which issue, and Claude Code uses `gh`.
@@ -189,16 +200,18 @@ The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (t
 | `src-tauri/src/plan.rs` | Reading a project into a snapshot |
 | `src-tauri/src/store.rs` | The database and all the rules |
 | `src-tauri/src/log.rs`, `src/screen.ts` | The error log, and what a page shows when it can't be drawn |
+| `src-tauri/src/store/edit.rs` | Changing the list: its parts, what each works order takes, and the works orders |
 | `src-tauri/src/stepview.rs` | Reading a model, and opening it in StepView |
 | `src-tauri/src/backup.rs` | The backup, and restoring it |
 | `src-tauri/src/place.rs`, `src-tauri/src/google.rs` | Where the backup is kept: a folder, or Google Drive |
 | `infra/google` | The Google Cloud side of signing in, in OpenTofu. `tofu.yml` applies it |
 | `infra/bootstrap`, `scripts/bootstrap.sh` | What that needs first: the project, the state and who may do what |
 | `src-tauri/src/cloud.rs` | Whether iCloud has a file yet |
-| `src-tauri/src/mcp.rs` | The MCP server for Claude Code |
+| `src-tauri/src/mcp.rs`, `src-tauri/src/mcp/edits.rs` | The MCP server for Claude Code |
 | `src-tauri/src/claude.rs` | Adding JobView to Claude Code, and removing it |
 | `src-tauri/tests/project.rs` | The CJ4 plan checked against its design, and built to the end |
 | `src/main.ts` | The pages |
+| `src/edit.ts`, `src/edits.ts` | The dialogs that change the list |
 | `src/viewer.ts`, `src/model.ts` | The 3D view, and reading what the loader packs |
 | `src/thumbs.ts` | The small pictures in lists |
 | `src-tauri/src/updates.rs`, `src/updates.ts`, `scripts/updates.mjs` | Updating the app, which is the same in StepView |

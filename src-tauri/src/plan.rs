@@ -52,6 +52,11 @@ pub struct Item {
     pub gate: Option<String>,
     /// What it looks like. The best one is first.
     pub models: Vec<Model>,
+    /// The user no longer needs it, or has another in its place. A plan never says so.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub retired: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replaced_by: Option<String>,
 }
 
 /// A STEP, STL, OBJ or 3MF file of the project.
