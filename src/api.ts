@@ -4,7 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { type Model, readModel } from "./model.ts";
-import type { Backup, BackupAction, Change, Claude, ModelFile, State } from "./types.ts";
+import type { Backup, BackupAction, Change, Claude, Entry, ModelFile, State } from "./types.ts";
 
 /** In a browser, `npm run browser` answers in place of the app. */
 async function answer(body: object): Promise<Response> {
@@ -23,6 +23,21 @@ export async function load(): Promise<State> {
 
 export async function change(change: Change): Promise<State> {
   return isTauri() ? invoke("change", { change }) : JSON.parse(await ask({ command: "change", change }));
+}
+
+/** Every change, the newest first. */
+export async function history(): Promise<Entry[]> {
+  return isTauri() ? invoke("history") : JSON.parse(await ask({ command: "history" }));
+}
+
+/** Writes to the error log. Nobody waits for it, and it never fails. */
+export function log(text: string): void {
+  console.error(text);
+  void (isTauri() ? invoke("log_error", { text }) : ask({ command: "log_error", text })).catch(() => {});
+}
+
+export async function showLog(): Promise<void> {
+  await (isTauri() ? invoke("show_log") : ask({ command: "show_log" }));
 }
 
 export async function backup(): Promise<Backup> {

@@ -5,7 +5,8 @@ export type Status = "waiting" | "ready" | "started" | "done";
 export type Wait =
   | { kind: "order"; order: string }
   | { kind: "part"; item: string; short: number; coming: number }
-  | { kind: "hold"; text: string };
+  | { kind: "hold"; text: string }
+  | { kind: "missing"; key: string };
 
 export interface Item {
   key: string;
@@ -90,7 +91,42 @@ export interface State {
   lines: { parent: string; child: string; qty: number }[];
   orders: Order[];
   purchases: Purchase[];
-  money: { spent: number; paid_unknown: number; to_spend: number; unpriced: number; undesigned: number };
+  money: { spent: number; paid_unknown: number; to_spend: number; unpriced: number; undesigned: number; spent_complete: boolean; to_spend_complete: boolean };
+  problems: Problem[];
+  offer: Offer | null;
+}
+
+/** Something that is wrong with the list. */
+export interface Problem {
+  text: string;
+  todo: string;
+  item: string | null;
+  order: string | null;
+}
+
+/** What a newer built-in plan would change. */
+export interface Offer {
+  commit: string;
+  refused: boolean;
+  differs: Differs[];
+}
+
+export interface Differs {
+  kind: "part" | "order" | "line";
+  name: string;
+  how: "added" | "changed" | "removed";
+  detail: string;
+  /** Stays as it is: the user changed it too. */
+  kept: boolean;
+}
+
+/** A change in the history. */
+export interface Entry {
+  id: number;
+  at: string;
+  by: "app" | "mcp" | "update" | "restore";
+  what: string;
+  differs: Differs[];
 }
 
 export interface Bought {
@@ -110,7 +146,9 @@ export type Change =
   | { do: "unbuy"; id: number }
   | { do: "folder"; path: string }
   | { do: "add_model"; item: string; path: string }
-  | { do: "remove_model"; id: number };
+  | { do: "remove_model"; id: number }
+  | { do: "plan"; take: boolean }
+  | { do: "restore"; before: number };
 
 export interface Backup {
   state: "checking" | "off" | "empty" | "saved" | "found" | "failed";

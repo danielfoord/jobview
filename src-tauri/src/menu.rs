@@ -40,6 +40,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                     &line()?,
                     &item("record", "Record Purchases…", Some("CmdOrCtrl+B"))?,
                     &item("export", "Save as Spreadsheet…", Some("Shift+CmdOrCtrl+E"))?,
+                    &item("history", "History…", None)?,
                     &item("backup", "Backup and Restore…", None)?,
                     &line()?,
                     &P::close_window(app, None)?,
@@ -79,7 +80,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                 ],
             )?,
             &Submenu::with_id_and_items(app, WINDOW_SUBMENU_ID, "Window", true, &[&P::minimize(app, None)?, &P::maximize(app, None)?])?,
-            &Submenu::with_id_and_items(app, HELP_SUBMENU_ID, "Help", true, &[])?,
+            &Submenu::with_id_and_items(app, HELP_SUBMENU_ID, "Help", true, &[&item("log", "Open Error Log", None)?])?,
         ],
     )
 }

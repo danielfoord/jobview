@@ -1,20 +1,29 @@
 //! The back end over HTTP, for working on the pages in a browser with `npm run dev`.
 //! Listens on this machine only. Uses JOBVIEW_DB, or a database that is gone when it stops.
+//! JOBVIEW_PLAN: another snapshot.json in place of the built-in plan, to try what a newer one does.
 
 use jobview_lib::backup::Backup;
 use jobview_lib::claude::Claude;
+use jobview_lib::log::Log;
+use jobview_lib::plan::Snapshot;
 use jobview_lib::stepview;
 use jobview_lib::store::{Store, export};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Mutex;
 
+fn plan() -> Result<Snapshot, String> {
+    let Some(file) = std::env::var_os("JOBVIEW_PLAN") else { return jobview_lib::project() };
+    let text = std::fs::read_to_string(file).map_err(|e| format!("JOBVIEW_PLAN: {e}"))?;
+    serde_json::from_str(&text).map_err(|e| format!("JOBVIEW_PLAN: {e}"))
+}
+
 fn main() -> Result<(), String> {
     let mut store = match std::env::var_os("JOBVIEW_DB") {
         Some(file) => Store::open(file.as_ref())?,
         None => Store::in_memory()?,
     };
-    store.load(&jobview_lib::project()?)?;
+    store.load(&plan()?)?;
     // JOBVIEW_BACKUP: a folder for backups. Without it there are none.
     let backup = std::env::var_os("JOBVIEW_DB").map(|db| Backup::new(db.into(), std::env::var_os("JOBVIEW_BACKUP").map(Into::into), None));
     let port: u16 = std::env::var("PORT").ok().map_or(Ok(1430), |p| p.parse()).map_err(|e| format!("PORT: {e}"))?;
@@ -65,17 +74,27 @@ fn call(body: &[u8], store: &Mutex<Store>, backup: Option<&Backup>) -> Result<Ve
     match (args["command"].as_str(), backup) {
         (Some("backup_state"), Some(b)) => return text(serde_json::json!(b.last())),
         (Some("backup_state"), None) => return text(serde_json::json!(jobview_lib::backup::View { state: jobview_lib::backup::Stand::Off, ..Default::default() })),
-        (Some("back_up"), Some(b)) => return text(b.act(serde_json::from_value(args["action"].take()).map_err(|e| e.to_string())?, store, &jobview_lib::project()?)?.into()),
+        (Some("back_up"), Some(b)) => return text(b.act(serde_json::from_value(args["action"].take()).map_err(|e| e.to_string())?, store, &plan()?)?.into()),
         (Some("back_up"), None) => return Err("Set JOBVIEW_DB to try backups.".into()),
         (Some("claude_state"), _) => return text(serde_json::json!(Claude::find()?.view()?)),
         // Not in the real settings: this program is only for trying things out.
         (Some("set_claude"), _) if std::env::var_os("CLAUDE_CONFIG_DIR").is_none() => return Err("Set CLAUDE_CONFIG_DIR to another folder to try this.".into()),
         (Some("set_claude"), _) => return text(serde_json::json!(Claude::find()?.set(args["on"] == true)?)),
+        (Some(command @ ("log_error" | "show_log")), _) => {
+            let log = Log::new(std::env::var_os("JOBVIEW_DB").ok_or("Set JOBVIEW_DB to have a log.")?.as_ref());
+            if command == "show_log" {
+                log.show()?;
+            } else {
+                log.write(args["text"].as_str().unwrap_or_default());
+            }
+            return Ok(vec![]);
+        }
         _ => {}
     }
     let mut store = store.lock().map_err(|e| e.to_string())?;
     let state = match args["command"].as_str() {
         Some("load") => store.state()?,
+        Some("history") => return text(serde_json::json!(store.history()?)),
         Some("change") => store.change(serde_json::from_value(args["change"].take()).map_err(|e| e.to_string())?)?,
         Some("export") => return export(&store.state()?, args["what"].as_str().unwrap_or_default()).map(String::into_bytes),
         Some(what @ ("mesh" | "show")) => {

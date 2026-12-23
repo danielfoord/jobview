@@ -5,7 +5,7 @@
 //! says which issue everything belongs to, and the client does the rest.
 
 use crate::backup::{Backup, Stand};
-use crate::store::{Bought, Change, ItemView, OrderView, State, Status, Store, Wait};
+use crate::store::{Bought, By, Change, ItemView, OrderView, State, Status, Store, Wait};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -21,10 +21,12 @@ To compare the two, call `issues` and set it against `gh issue list` in the proj
 Several works orders and parts can share one issue. Read the issue's own acceptance criteria before proposing to close it, and ask the user first. \
 Record only what the user says or an issue shows has happened: never tick a step, record a purchase or set a price on a guess. \
 If the backup in `overview` is `found` and `fresh`, the database was lost: record nothing, and tell the user to open JobView and restore it. If the backup failed or has an `upload_error`, tell the user once. \
-An unknown price stays unknown. Nothing here orders anything.";
+If `overview` lists `problems`, the parts list has a fault: tell the user once. \
+An unknown price stays unknown, and a total is only complete if `to_spend_complete` says so. Nothing here orders anything.";
 
 /// Answers until the client closes the connection.
 pub fn serve(store: &mut Store, backup: &Backup) -> Res<()> {
+    store.by = By::Mcp;
     let mut out = std::io::stdout().lock();
     for line in std::io::stdin().lock().lines() {
         let line = line.map_err(|e| e.to_string())?;
@@ -342,6 +344,7 @@ fn wait(s: &State, w: &Wait) -> String {
         Wait::Part { item, short, coming } if *coming > 0.0 => format!("{short} of {}, {coming} on the way", name(s, item)),
         Wait::Part { item, short, .. } => format!("{short} of {}", name(s, item)),
         Wait::Hold { text } => text.clone(),
+        Wait::Missing { key } => format!("{key}, which isn't in the list"),
     }
 }
 
@@ -398,7 +401,7 @@ fn overview(s: &State, backup: &Backup) -> Value {
         "orders": { "waiting": of(Status::Waiting).count(), "ready": of(Status::Ready).count(), "started": of(Status::Started).count(), "done": of(Status::Done).count() },
         "ready": of(Status::Ready).map(|o| brief(s, o)).collect::<Vec<_>>(),
         "started": of(Status::Started).map(|o| brief(s, o)).collect::<Vec<_>>(),
-        "on_the_way": coming, "money": s.money, "backup": if backup.last().state == Stand::Checking { backup.run() } else { backup.last() },
+        "on_the_way": coming, "money": s.money, "problems": s.problems.iter().map(|p| &p.text).collect::<Vec<_>>(), "backup": if backup.last().state == Stand::Checking { backup.run() } else { backup.last() },
     })
 }
 
@@ -516,5 +519,24 @@ mod tests {
         let mut s = store();
         let e = ask(&mut s, "set_price", json!({ "part": "cap screw", "price": 1.0 })).unwrap_err();
         assert!(e.starts_with("Which one: ") && e.contains("M3"), "{e}");
+    }
+
+    #[test]
+    fn it_reads_the_same_list_as_the_pages_and_names_its_faults() {
+        let mut s = store();
+        s.db().execute("UPDATE item SET data = json_set(data, '$.name', 'My own mouse') WHERE key = 'mouse'", []).unwrap();
+        s.db().execute("DELETE FROM item WHERE key = 'gpu'", []).unwrap();
+        s.load(&crate::project().unwrap()).unwrap();
+        let state = s.state().unwrap();
+        let parts = ask(&mut s, "list_parts", json!({ "show": "all" })).unwrap();
+        let keys: Vec<_> = parts.as_array().unwrap().iter().map(|p| p["key"].as_str().unwrap()).collect();
+        assert_eq!(keys, state.items.iter().filter(|i| !i.item.made).map(|i| i.item.key.as_str()).collect::<Vec<_>>());
+        assert!(parts.as_array().unwrap().iter().any(|p| p["part"] == "My own mouse") && !keys.contains(&"gpu"));
+        let user = state.orders.iter().find(|o| o.order.parts.contains_key("gpu")).unwrap();
+        let whole = ask(&mut s, "get_order", json!({ "order": user.order.key })).unwrap();
+        assert!(whole["waits_for"].as_array().unwrap().contains(&json!("gpu, which isn't in the list")), "{whole}");
+        let overview = ask(&mut s, "overview", json!({})).unwrap();
+        assert!(overview["problems"].as_array().unwrap().iter().all(|p| p.as_str().unwrap().contains("`gpu`")));
+        assert_eq!((overview["problems"].as_array().unwrap().len(), &overview["money"]["to_spend_complete"]), (state.problems.len(), &json!(false)));
     }
 }
