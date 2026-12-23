@@ -229,6 +229,21 @@ export interface Backup {
   damaged: string | null;
 }
 
+/** The project's folder and its repository: src-tauri/src/repo.rs */
+export interface Repo {
+  state: "no_folder" | "no_git" | "not_git" | "local" | "connected";
+  folder: string | null;
+  /** `owner/name`, if it is on GitHub. */
+  repo: string | null;
+  branch: string | null;
+  behind: number;
+  /** How many commits there are since the plan, or null if the plan's isn't in the repository. */
+  newer: number | null;
+  /** The newest of those. */
+  commits: { id: string; on: string; subject: string }[];
+  error: string | null;
+}
+
 /** How Claude Code stands: src-tauri/src/claude.rs */
 export interface Claude {
   state: "missing" | "unsettled" | "off" | "on" | "other";

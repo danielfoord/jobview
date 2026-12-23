@@ -26,6 +26,7 @@ When a design changes, change the list with `change_list`: parts, what each work
 Put all that belongs together in one call. Call it with `preview` first, show the user what it says it would do, with the doubts and the money, and call it again with `preview` false only once they agree. \
 Take quantities and part numbers from the design or the user, never from a guess, and don't write to the database any other way. \
 If the backup in `overview` is `found` and `fresh`, the database was lost: record nothing, and tell the user to open JobView and restore it. If the backup failed or has an `upload_error`, tell the user once. \
+In `overview`, `repository` has the commits since the one the list was made from, as of when JobView's window last asked GitHub. Look at them in the project's folder to see whether they change parts or quantities, and propose that with `change_list`; don't say the list is wrong before you have. \
 If `overview` lists `problems`, the parts list has a fault: tell the user once. \
 A source is a real shop or page that sells the part, never a guess. A price in another currency is kept as quoted: never convert it. Totals are in pounds and count such parts as `foreign`. \
 An unknown price stays unknown, and a total is only complete if `to_spend_complete` says so. Nothing here orders anything.";
@@ -97,7 +98,7 @@ fn tools() -> Value {
     json!([
         tool(
             "overview",
-            "How the build stands: orders by status, what can start now, what is in progress, deliveries on their way, the money, and the backup.",
+            "How the build stands: orders by status, what can start now, what is in progress, deliveries on their way, the money, the backup, and what has changed in the project's repository since the list was made from it.",
             json!({}),
             &[],
             true
@@ -531,7 +532,7 @@ fn overview(s: &State, backup: &Backup) -> Value {
         "orders": { "waiting": of(Status::Waiting).count(), "ready": of(Status::Ready).count(), "started": of(Status::Started).count(), "done": of(Status::Done).count() },
         "ready": of(Status::Ready).map(|o| brief(s, o)).collect::<Vec<_>>(),
         "started": of(Status::Started).map(|o| brief(s, o)).collect::<Vec<_>>(),
-        "on_the_way": coming, "money": s.money, "parts_without_a_source": s.no_source, "problems": s.problems.iter().map(|p| &p.text).collect::<Vec<_>>(), "backup": if backup.last().state == Stand::Checking { backup.run() } else { backup.last() },
+        "on_the_way": coming, "money": s.money, "repository": crate::repo::view(s.folder.as_deref(), &s.commit, false), "parts_without_a_source": s.no_source, "problems": s.problems.iter().map(|p| &p.text).collect::<Vec<_>>(), "backup": if backup.last().state == Stand::Checking { backup.run() } else { backup.last() },
     })
 }
 

@@ -120,6 +120,14 @@ JobView looks for a new version on GitHub when it starts and then once a day, an
 
 An update is only installed if it is signed with JobView's own key. On Linux, a `.deb` or `.rpm` asks for your password. After an update macOS may ask again whether JobView may use what you allowed it before, since the app has no Apple certificate.
 
+## The project's repository
+
+Choose the project's folder once, on What's next or with File ▸ Project… (in the status bar on Windows and Linux). If it is a clone of a git repository, JobView shows the commits since the one that the list was made from, on What's next and in the status bar.
+
+- It asks the server when it starts and every 15 minutes, with the `git` on your computer and the sign-in that git already has. It never asks for a password: if git can't get in, File ▸ Project… says so.
+- It changes none of your files or branches, nor `origin/main`. What it fetches is kept under `refs/jobview/head`.
+- The list doesn't change by itself. Claude Code sees the same commits in `overview`, and can propose what they change.
+
 ## Models
 
 Any part can show a STEP, STL, OBJ or 3MF file, to turn and zoom.
@@ -211,6 +219,7 @@ The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (t
 | `src-tauri/src/log.rs`, `src/screen.ts` | The error log, and what a page shows when it can't be drawn |
 | `src-tauri/src/store/edit.rs` | Changing the list: its parts, what each works order takes, and the works orders |
 | `src-tauri/src/store/sources.rs` | The part of the rules about where to buy a part |
+| `src-tauri/src/repo.rs`, `src-tauri/src/process.rs` | The project's repository, and running git |
 | `src-tauri/src/stepview.rs` | Reading a model, and opening it in StepView |
 | `src-tauri/src/backup.rs` | The backup, and restoring it |
 | `src-tauri/src/place.rs`, `src-tauri/src/google.rs` | Where the backup is kept: a folder, or Google Drive |

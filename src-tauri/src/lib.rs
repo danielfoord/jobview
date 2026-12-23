@@ -8,6 +8,8 @@ mod mcp;
 mod menu;
 mod place;
 pub mod plan;
+mod process;
+pub mod repo;
 pub mod stepview;
 pub mod store;
 mod theme;
@@ -92,6 +94,13 @@ async fn claude_state() -> Result<claude::View, String> {
 #[tauri::command]
 async fn set_claude(on: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || claude::Claude::find()?.set(on)).await.map_err(|e| e.to_string())?
+}
+
+/// The project's folder and its repository. `look`: asks the server first, which can take a while.
+#[tauri::command]
+async fn repo_state(store: tauri::State<'_, Shared>, look: bool) -> Result<repo::View, String> {
+    let (folder, plan) = store.get()?.connection()?;
+    tauri::async_runtime::spawn_blocking(move || repo::view(folder.as_deref(), &plan, look)).await.map_err(|e| e.to_string())
 }
 
 /// The shapes in one of an item's model files, for `src/viewer.ts`.
@@ -216,6 +225,7 @@ pub fn run() {
             back_up,
             claude_state,
             set_claude,
+            repo_state,
             mesh,
             show,
             export,

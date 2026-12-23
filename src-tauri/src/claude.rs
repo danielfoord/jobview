@@ -3,11 +3,12 @@
 //! Claude Code's own command does it: its settings are only read here, never written. They are for the whole user,
 //! so the server is there in every project.
 
+use crate::process::{add_path, finish};
 use serde::Serialize;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
-use std::time::{Duration, Instant};
+use std::process::Command;
+use std::time::Duration;
 
 type Res<T> = Result<T, String>;
 
@@ -111,11 +112,7 @@ impl Claude {
         let mut command = Command::new(program);
         command.args(args);
         // A `claude` from npm needs `node`, which is mostly next to it.
-        let near = program.parent().map(Path::to_path_buf).into_iter().chain(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
-        let path = std::env::var_os("PATH").unwrap_or_default();
-        if let Ok(path) = std::env::join_paths(near.chain(std::env::split_paths(&path))) {
-            command.env("PATH", path);
-        }
+        add_path(&mut command, program.parent().map(Path::to_path_buf));
         // Not in a project, which could have a `jobview` of its own.
         if let Some(home) = dirs::home_dir() {
             command.current_dir(home);
@@ -150,25 +147,6 @@ fn from_shell() -> Option<PathBuf> {
     let out = finish(command, Duration::from_secs(5)).ok()?;
     // The user's own start-up files may print something too.
     String::from_utf8_lossy(&out.stdout).lines().rev().map(|l| PathBuf::from(l.trim())).find(|p| p.is_absolute() && p.is_file())
-}
-
-/// Runs it to the end, but not for longer than `limit`. For programs that say little.
-fn finish(mut command: Command, limit: Duration) -> Res<Output> {
-    let name = command.get_program().to_string_lossy().into_owned();
-    command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    #[cfg(windows)]
-    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // no console window
-    let mut child = command.spawn().map_err(|e| format!("Can't start {name}: {e}"))?;
-    let start = Instant::now();
-    while child.try_wait().map_err(|e| e.to_string())?.is_none() {
-        if start.elapsed() > limit {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(format!("{name} didn't answer."));
-        }
-        std::thread::sleep(Duration::from_millis(30));
-    }
-    child.wait_with_output().map_err(|e| e.to_string())
 }
 
 #[cfg(all(test, unix))]

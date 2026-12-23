@@ -387,6 +387,15 @@ dialog .q { width: 130px; } dialog .p { width: 120px; }
 .edits { margin-top: 10px; }
 button.link.waiting { color: var(--busy); }
 
+/* The project's repository */
+#project { width: min(560px, calc(100vw - 40px)); }
+#project p { margin: 8px 0 0; overflow-wrap: anywhere; }
+#project .scroll { max-height: calc(100vh - 400px); min-height: 90px; margin-top: 10px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+#project .actions { display: flex; gap: 8px; }
+.commits > li > .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.commits .link { max-width: 100%; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.commits > li > .muted { flex: none; }
+
 /* Claude Code */
 #claude { width: min(520px, calc(100vw - 40px)); }
 #claude p { margin: 8px 0 0; }
