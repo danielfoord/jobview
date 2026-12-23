@@ -1,6 +1,5 @@
 // The theme setting, as in StepView. `data-theme` on the root element selects the colours in styles.css.
-import { isTauri } from "@tauri-apps/api/core";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 
 const THEMES = ["system", "light", "dark"] as const;
 type Theme = (typeof THEMES)[number];
@@ -12,8 +11,8 @@ const ICONS: Record<Theme, string> = {
   dark: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>',
 };
 
-/** `onChange` is called when other colours are showing. */
-export function themeButton(button: HTMLButtonElement, onChange: () => void): void {
+/** `onChange` is called when other colours are showing. Gives what the menu needs to set the theme. */
+export function themeButton(button: HTMLButtonElement, onChange: () => void): (theme: string) => void {
   const system = matchMedia("(prefers-color-scheme: light)");
   const saved = localStorage.getItem(KEY) as Theme;
   let choice: Theme = THEMES.includes(saved) ? saved : "system";
@@ -23,15 +22,17 @@ export function themeButton(button: HTMLButtonElement, onChange: () => void): vo
     button.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[choice]}</svg>`;
     button.title = `Theme: ${choice}. Click for ${after()}.`;
     button.setAttribute("aria-label", `Theme: ${choice}`);
-    // The title bar and the dialogs.
-    if (isTauri()) void getCurrentWindow().setTheme(choice === "system" ? null : choice);
+    // The title bar, the menu and the dialogs.
+    if (isTauri()) void invoke("set_theme", { theme: choice });
     onChange();
   };
   system.addEventListener("change", apply);
-  button.addEventListener("click", () => {
-    choice = after();
+  const set = (theme: string) => {
+    choice = theme as Theme;
     localStorage.setItem(KEY, choice);
     apply();
-  });
+  };
+  button.addEventListener("click", () => set(after()));
   apply();
+  return set;
 }

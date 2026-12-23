@@ -1,9 +1,14 @@
+#[cfg(target_os = "macos")]
+mod menu;
 pub mod plan;
 pub mod stepview;
 pub mod store;
+mod theme;
 
 use std::sync::{Mutex, MutexGuard};
 use store::{Change, State, Store};
+#[cfg(target_os = "macos")]
+use tauri::Emitter;
 use tauri::Manager;
 
 /// The CJ4 project as last read by `npm run snapshot`.
@@ -56,10 +61,11 @@ fn export(store: tauri::State<Shared>, what: String, path: String) -> Result<(),
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
+            theme::init(app.handle());
             // JOBVIEW_DB: another database, to try things out without touching the real one.
             let file = match std::env::var_os("JOBVIEW_DB") {
                 Some(file) => file.into(),
@@ -80,7 +86,13 @@ pub fn run() {
             app.manage(Shared(Mutex::new(store)));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load, change, mesh, show, export])
-        .run(tauri::generate_context!())
-        .expect("can't start JobView");
+        .invoke_handler(tauri::generate_handler![load, change, mesh, show, export, theme::set_theme]);
+
+    // The page carries out what is chosen.
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(menu::create).on_menu_event(|app, event| {
+        let _ = app.emit("menu", event.id().0.as_str());
+    });
+
+    builder.run(tauri::generate_context!()).expect("can't start JobView");
 }

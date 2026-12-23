@@ -19,6 +19,8 @@ designs, is private, so links to its issues don't open for others and its models
 | Buying | Everything to buy, by kind or shop. Tick several to record them together; mark a whole delivery as arrived |
 | Bill of materials | What goes into what, and what each part of the station costs |
 
+Everything works from the keyboard too: ⌘1 to ⌘4 for the pages, arrow keys in the lists, ⌘F to search, ⌘[ to go back. The rest is in the menu bar; on Windows and Linux use Ctrl.
+
 **It never orders anything.** You buy the part, then record it here. A part without a price says so, and so does one that isn't designed yet. Totals say how many are missing.
 
 ## Install
@@ -117,7 +119,8 @@ The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (t
 | `src/main.ts` | The pages |
 | `src/viewer.ts`, `src/model.ts` | The 3D view, and reading what the loader packs |
 | `src/thumbs.ts` | The small pictures in lists |
-| `src/styles.css`, `src/theme.ts` | The look, which is StepView's |
+| `src-tauri/src/menu.rs` | The menu bar. `src/main.ts` carries out what is chosen |
+| `src/styles.css`, `src/theme.ts`, `src-tauri/src/theme.rs` | The look, which is StepView's |
 
 ## Licence
 
