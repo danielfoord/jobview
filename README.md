@@ -60,7 +60,7 @@ On Windows and Linux: Node 24, Rust and [what Tauri needs](https://v2.tauri.app/
 
 On macOS it is in `~/Library/Application Support/io.github.danielfoord.jobview`: the file `jobview.db`, and the folder `jobview.models` with the model files you added. Back up both. On Windows the folder is in `%APPDATA%`, on Linux in `~/.local/share`. JobView sends nothing anywhere.
 
-To try things without touching it, set `JOBVIEW_DB` to another file. If you used it when it was called Jobcard, the first start copies your data over and leaves the old file alone.
+To try things without touching it, set `JOBVIEW_DB` to another file.
 
 ## Models
 
