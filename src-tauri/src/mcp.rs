@@ -489,7 +489,9 @@ fn whole_part(s: &State, i: &ItemView) -> Value {
     v["maker_part_number"] = json!(i.item.mpn);
     v["comments"] = json!(i.item.comments);
     v["replaced_by"] = json!(i.item.replaced_by.as_ref().map(|k| name(s, k)));
-    v["models"] = json!(i.models.iter().map(|m| json!({ "model": m.id.map_or(json!(m.name), |id| json!(id)), "file": m.name, "there": m.path.is_some() })).collect::<Vec<_>>());
+    v["models"] = json!(
+        i.models.iter().map(|m| json!({ "model": m.id.map_or(json!(m.name), |id| json!(id)), "file": m.name, "there": m.path.is_some(), "board": m.board })).collect::<Vec<_>>()
+    );
     v
 }
 

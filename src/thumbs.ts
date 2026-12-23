@@ -16,7 +16,7 @@ const about = (m: ModelFile) => `${KEEP}${m.path}|${m.parts.join("|")}|`;
 
 /** The picture of a part: of its first model file that is there. */
 function first(i: Item): { n: number; m: ModelFile } | null {
-  const n = i.models.findIndex((m) => m.path);
+  const n = i.models.findIndex((m) => m.path && !m.flat);
   return n < 0 ? null : { n, m: i.models[n]! };
 }
 

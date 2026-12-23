@@ -1,3 +1,4 @@
+pub mod boardview;
 pub mod claude;
 pub mod git;
 pub mod import;
@@ -183,6 +184,12 @@ fn show(shared: tauri::State<Shared>, item: String, n: usize) -> Result<(), Stri
     stepview::show(&shared.with(|s| s.model(&item, n))?)
 }
 
+/// Opens a circuit board in BoardView.
+#[tauri::command]
+fn show_board(shared: tauri::State<Shared>, of: store::BoardOf) -> Result<(), String> {
+    boardview::show(&shared.with(|s| s.board(&of))?)
+}
+
 /// Writes a list as a CSV file, where the user chose in the save dialog.
 #[tauri::command]
 fn export(shared: tauri::State<Shared>, what: String, path: String) -> Result<(), String> {
@@ -272,6 +279,7 @@ pub fn run() {
             set_claude,
             mesh,
             show,
+            show_board,
             export,
             theme::set_theme,
             updates::about_updates,

@@ -67,6 +67,10 @@ export interface ModelFile {
   /** Null if the file isn't there. */
   path: string | null;
   version: string;
+  /** The KiCad file that BoardView can open for it. */
+  board: string | null;
+  /** A KiCad file has no shape to show. */
+  flat: boolean;
 }
 
 export interface Order {
@@ -91,6 +95,8 @@ export interface Order {
   waits: Wait[];
   /** Parts still to buy without a source. */
   no_source: string[];
+  /** Its file, if that is a KiCad file and is there. */
+  board: string | null;
 }
 
 export interface Purchase {

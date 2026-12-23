@@ -5,7 +5,7 @@
 use jobview_lib::claude::Claude;
 use jobview_lib::log::Log;
 use jobview_lib::store::{Store, export};
-use jobview_lib::{began, git, import, open, stepview};
+use jobview_lib::{began, boardview, git, import, open, stepview};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -115,6 +115,11 @@ fn call(body: &[u8], served: &Served) -> Result<Vec<u8>, String> {
             let model = s.model(&given("item"), args["n"].as_u64().unwrap_or_default() as usize)?;
             drop(store);
             if command == "mesh" { stepview::mesh(&model) } else { stepview::show(&model).map(|()| vec![]) }
+        }
+        "show_board" => {
+            let board = s.board(&serde_json::from_value(args["of"].clone()).map_err(|e| e.to_string())?)?;
+            drop(store);
+            boardview::show(&board).map(|()| vec![])
         }
         _ => Err("No such command.".into()),
     }

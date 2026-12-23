@@ -125,6 +125,11 @@ export async function showInStepView(item: string, n: number): Promise<void> {
   await (isTauri() ? invoke("show", { item, n }) : ask({ command: "show", item, n }));
 }
 
+/** Of a part's model, or of a works order. */
+export async function showInBoardView(of: { item: string; n: number } | { order: string }): Promise<void> {
+  await (isTauri() ? invoke("show_board", { of }) : ask({ command: "show_board", of }));
+}
+
 export async function pickFolder(title: string): Promise<string | null> {
   return isTauri() ? open({ title, directory: true }) : fromAddress("folder");
 }

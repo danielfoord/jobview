@@ -496,6 +496,51 @@ fn a_file_of_the_design_is_looked_for_in_the_repository() {
 }
 
 #[test]
+fn a_board_is_found_from_its_step_file_inside_the_repository() {
+    let mut p = plan();
+    let top = format!("jobview-top-{}", std::process::id());
+    let files = ["pcb/fab/lamp-1.2 ü.step", "pcb/lamp-1.2 ü.STP", "pcb/fab/old/lamp-1.2 ü.step", "pcb/lamp-1.2 ü.stl", "pcb/lamp-1.2 ü.kicad_pcb", &format!("{top}.step")];
+    p.parts[1].design_files = files.map(|f| DesignFile { file: f.into(), parts: vec![] }).into();
+    p.orders[0].source = "pcb/lamp.kicad_sch".into();
+    p.orders[1].source = "pcb/fab/lamp-1.2 ü.step".into();
+    let s = keep(&p);
+    let root = s.path().parent().unwrap().to_path_buf();
+    std::fs::create_dir(root.join(".git")).unwrap();
+    std::fs::create_dir_all(root.join("pcb/fab/old")).unwrap();
+    for file in p.parts[1].design_files.iter().map(|f| f.file.as_str()).chain(["pcb/lamp.kicad_sch"]) {
+        std::fs::write(root.join(file), "").unwrap();
+    }
+    // Beside the repository, so one folder above the last of them.
+    let outside = root.with_file_name(format!("{}-outside", root.file_name().unwrap().to_string_lossy()));
+    std::fs::create_dir(&outside).unwrap();
+
+    let state = s.state().unwrap();
+    let models = &state.items.iter().find(|i| i.item.key == "lid").unwrap().models;
+    let board = root.join("pcb/lamp-1.2 ü.kicad_pcb");
+    let found: Vec<_> = models.iter().map(|m| m.board.as_deref().map(Path::new)).collect();
+    let own = Some(board.as_path());
+    assert_eq!(found, [own, own, None, None, own, None], "one folder up, beside it, not two up, not for STL, the board itself, and none at all");
+    assert_eq!(models.iter().map(|m| m.flat).collect::<Vec<_>>(), [false, false, false, false, true, false]);
+    assert_eq!(Path::new(&s.board(&BoardOf::Model { item: "lid".into(), n: 0 }).unwrap()), board);
+    assert_eq!(s.board(&BoardOf::Model { item: "lid".into(), n: 2 }).unwrap_err(), "That circuit board isn't there.");
+
+    let of = |key: &str| s.board(&BoardOf::Order { order: key.into() });
+    assert_eq!(Path::new(&of("WO-001").unwrap()), root.join("pcb/lamp.kicad_sch"));
+    assert!(of("WO-002").is_err(), "an order's STEP file is shown by the part it makes");
+    #[cfg(unix)]
+    {
+        std::fs::write(outside.join("x.kicad_pcb"), "").unwrap();
+        std::os::unix::fs::symlink(outside.join("x.kicad_pcb"), root.join(format!("{top}.kicad_pcb"))).unwrap();
+        assert!(s.board(&BoardOf::Model { item: "lid".into(), n: 5 }).is_err(), "a link out of the repository isn't followed");
+    }
+    let above = root.with_file_name(format!("{top}.kicad_pcb"));
+    std::fs::write(&above, "").unwrap();
+    assert!(s.board(&BoardOf::Model { item: "lid".into(), n: 5 }).is_err(), "nor is the folder above it looked in");
+    std::fs::remove_file(above).unwrap();
+    std::fs::remove_dir_all(outside).unwrap();
+}
+
+#[test]
 fn the_project_beside_a_design_is_found_from_the_design() {
     let s = store(&plan());
     let root = s.path().parent().unwrap().to_path_buf();

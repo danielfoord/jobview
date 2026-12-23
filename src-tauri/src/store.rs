@@ -3,6 +3,7 @@
 //! Nothing is kept in memory. Each look reads the files, and each change reads them again behind a lock, so that the
 //! window, `jobview mcp` and an editor can all be at work on the same project.
 
+use crate::boardview;
 use crate::project::{self, Folder, ModelFile, Order, Part, Progress, Project, Purchase, Search, Step, digest, ids, is_date, order_key};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -129,6 +130,14 @@ impl ItemView {
     }
 }
 
+/// What the page wants to see the circuit board of.
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+pub enum BoardOf {
+    Model { item: String, n: usize },
+    Order { order: String },
+}
+
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ModelView {
     /// Of a file in the project.
@@ -140,6 +149,10 @@ pub struct ModelView {
     pub path: Option<String>,
     /// Other when the file has changed.
     pub version: String,
+    /// The KiCad file to open for it in BoardView: itself, or the board that a STEP file was exported from.
+    pub board: Option<String>,
+    /// It is a KiCad file, so there is no shape to show.
+    pub flat: bool,
 }
 
 /// Of one. Bought parts count as the share of a pack that is used.
@@ -163,6 +176,8 @@ pub struct OrderView {
     pub waits: Vec<Wait>,
     /// Which of its parts are still to be bought and have no source. Nothing once it is started.
     pub no_source: Vec<String>,
+    /// Its file of the design, if that is a KiCad file and is there.
+    pub board: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -340,6 +355,16 @@ impl Store {
         found.filter(|m| m.path.is_some()).ok_or_else(|| "That model file isn't there.".into())
     }
 
+    /// The KiCad file of an item's model, by its place in the list, or that of a works order.
+    pub fn board(&self, of: &BoardOf) -> Res<String> {
+        let state = self.state()?;
+        let found = match of {
+            BoardOf::Model { item, n } => state.items.into_iter().find(|i| i.item.key == *item).and_then(|i| i.models.into_iter().nth(*n)).and_then(|m| m.board),
+            BoardOf::Order { order } => state.orders.into_iter().find(|o| o.order.key == *order).and_then(|o| o.board),
+        };
+        found.ok_or_else(|| "That circuit board isn't there.".into())
+    }
+
     /// The one way to write. All of it or nothing.
     pub fn change(&mut self, change: Change) -> Res<State> {
         self.make(change, false).map(|done| done.state)
@@ -415,6 +440,7 @@ fn in_order_of_work(p: &Project) -> Vec<&Order> {
 fn state(p: &Project, folder: &Path) -> State {
     let design = project::design(folder);
     let inside = std::fs::canonicalize(design).ok();
+    let board = |file: &Path| boardview::board_of(file, inside.as_ref()?).map(|b| b.to_string_lossy().into_owned());
     let mut problems = Vec::new();
     let all_lines = lines_of(p);
     let mut purchases: Vec<Purchase> = p.purchases.iter().zip(ids("purchase", &p.purchases)).map(|(p, id)| Purchase { id, ..p.clone() }).collect();
@@ -428,7 +454,8 @@ fn state(p: &Project, folder: &Path) -> State {
                 Some(Progress::Started) => Status::Started,
                 None => Status::Waiting,
             };
-            OrderView { number: project::number_of(&o.key).unwrap_or_default(), order, status, waits: vec![], no_source: vec![] }
+            let file = Some(design.join(&o.source)).filter(|f| boardview::is_kicad(f));
+            OrderView { number: project::number_of(&o.key).unwrap_or_default(), order, status, waits: vec![], no_source: vec![], board: file.and_then(|f| board(&f)) }
         })
         .collect();
 
@@ -475,7 +502,8 @@ fn state(p: &Project, folder: &Path) -> State {
             let file = std::fs::canonicalize(design.join(&m.file)).ok().filter(|f| inside.as_ref().is_some_and(|i| f.starts_with(i)));
             seen(view, file.map(|_| design.join(&m.file)))
         });
-        let models = own.chain(of_design).collect();
+        let models =
+            own.chain(of_design).map(|m| ModelView { board: m.path.as_ref().and_then(|p| board(Path::new(p))), flat: boardview::is_kicad(Path::new(&m.name)), ..m }).collect();
         let k = item.key.as_str();
         let needed = of(&used_up, k).max(of(&most, k));
         let short = needed - of(&bought, k);
