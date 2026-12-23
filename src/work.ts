@@ -1,0 +1,80 @@
+// What the pages say about works orders, ticked parts and recent projects, in words. No page is needed for it: see work.test.ts.
+import { day, orderNumber, plural, sum, today } from "./format.ts";
+import type { Item, Order, Recent, Status } from "./types.ts";
+
+export const STATUS: Record<Status, string> = { waiting: "Waiting", ready: "Ready", started: "Started", done: "Done" };
+
+/** The places of the steps to show in short: the last one that is ticked, and the next three. */
+export function nextSteps(steps: Order["steps"]): number[] {
+  const last = steps.findLastIndex((s) => s.done);
+  const open = steps.flatMap((s, n) => (s.done ? [] : [n])).slice(0, 3);
+  return (last < 0 ? open : [last, ...open]).sort((a, b) => a - b);
+}
+
+/** What an order still lacks. */
+export interface Lacking {
+  buy: unknown[];
+  /** Those of them that may be bought now. */
+  now: unknown[];
+  coming: unknown[];
+  make: unknown[];
+  orders: { number: number }[];
+  holds: string[];
+  gone: string[];
+}
+
+/**
+ * How an order stands. If it waits for one kind of thing only, just that. `short` names only one of the things that
+ * it waits for: what can be bought now, as that is what the button beside it is for, or else what holds it up most.
+ */
+export function stateText(o: Pick<Order, "status" | "steps" | "no_source">, l: Lacking, short = false): string {
+  if (o.status === "started") return `Started${o.steps.length ? `, ${o.steps.filter((s) => s.done).length} of ${plural(o.steps.length, "step")}` : ""}`;
+  if (o.status !== "waiting") return STATUS[o.status];
+  const kinds = [l.gone, l.holds, l.orders, l.make, l.buy, l.coming].filter((k) => k.length).length;
+  if (short && kinds > 1) {
+    const none = { gone: [], holds: [], orders: [], make: [], buy: [], now: [], coming: [] };
+    const first = l.now.length ? "buy" : (["gone", "holds", "orders", "make", "buy", "coming"] as const).find((k) => l[k].length)!;
+    return stateText({ ...o, no_source: [] }, { ...none, [first]: l[first] });
+  }
+  const source = !short && o.no_source.length > 0 && `${o.no_source.length} without a source`;
+  if (kinds === 1) {
+    if (l.holds.length) return "Not designed yet";
+    if (l.make.length) return `${plural(l.make.length, "part")} to make`;
+    if (l.buy.length) return [`${plural(l.buy.length, "part")} to buy`, source].filter(Boolean).join(", ");
+    if (l.coming.length) return `${plural(l.coming.length, "part")} on the way`;
+  }
+  if (!kinds) return STATUS.waiting;
+  const first = l.orders.map((a) => orderNumber(a.number));
+  return `Waits for ${[l.gone.length && "something that isn't in the list", l.holds.length && "a design", first.length > 3 ? plural(first.length, "order") : first.join(", "), l.make.length && `${l.make.length} to make`, l.buy.length && `${l.buy.length} to buy`, source, l.coming.length && `${l.coming.length} on the way`].filter(Boolean).join(", ")}`;
+}
+
+/** The one thing to do next with an order, if there is one. */
+export function mainAction(status: Status, l: Pick<Lacking, "now">): "start" | "buy" | "finish" | null {
+  if (status === "ready") return "start";
+  if (status === "started") return "finish";
+  return status === "waiting" && l.now.length ? "buy" : null;
+}
+
+/** What isn't known yet about an amount of money. */
+export function unknowns({ unpriced = 0, foreign = 0, undesigned = 0 }): string {
+  return [unpriced && `${unpriced} without a price`, foreign && `${foreign} not priced in pounds`, undesigned && `${undesigned} not designed`].filter(Boolean).join(", ");
+}
+
+type Priced = Pick<Item, "price" | "sources" | "packs_to_buy">;
+
+/** Its price is known, but not in pounds. It is shown as quoted and is in no total. */
+export const isForeign = (i: Pick<Item, "price" | "sources">) => i.price === null && i.sources[0]?.price != null;
+export const unpricedOf = (of: Pick<Item, "price" | "sources">[]) => ({ unpriced: of.filter((i) => i.price === null && !isForeign(i)).length, foreign: of.filter(isForeign).length });
+export const priced = (cost: number, unknown: { unpriced: number; foreign: number }) => (cost > 0 || unknowns(unknown) ? sum(cost, unknowns(unknown)) : "");
+
+/** What is still to buy of these. */
+export const total = (of: Priced[]) => priced(of.reduce((t, i) => t + (i.price ?? 0) * i.packs_to_buy, 0), unpricedOf(of.filter((i) => i.packs_to_buy > 0)));
+
+/** What the ticked parts cost, in the numbers that Record begins with: one of what isn't needed. */
+export const tickedTotal = (of: Priced[]) => total(of.map((i) => ({ ...i, packs_to_buy: i.packs_to_buy || 1 })));
+
+/** Its folder, and when it was open last. */
+export function lastOpened({ path, opened }: Recent, now = today()): string {
+  const on = opened === null ? "" : today(new Date(opened * 1000));
+  return [path.split(/[\\/]/).filter(Boolean).pop() ?? path, on && (on === now ? "today" : day(on))].filter(Boolean).join(", ");
+}

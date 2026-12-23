@@ -10,6 +10,7 @@ import { after, fillThumbs } from "./thumbs.ts";
 import type { Change, Claude, Item, Order, Source, State, Status } from "./types.ts";
 import { offerUpdates } from "./updates.ts";
 import { Viewer } from "./viewer.ts";
+import { STATUS, isForeign, mainAction, nextSteps, priced, stateText, tickedTotal, total, unknowns, unpricedOf } from "./work.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const [nav, tools, list, main, detail, status, message] = [$("nav"), $("tools"), $("list"), $("main"), $("detail"), $("status"), $("message")];
@@ -59,7 +60,6 @@ const ICONS: Record<string, string> = {
   bom: "M5 5h5v4H5zM14 10h5v4h-5zM14 16.5h5v4h-5zM7.5 9v9.5H14M7.5 12H14",
   commits: "M12 3.500v5M12 15.5v5M12 8.500a3.500 3.500 0 1 0 0 7a3.500 3.500 0 1 0 0-7",
 };
-const STATUS: Record<Status, string> = { waiting: "Waiting", ready: "Ready", started: "Started", done: "Done" };
 
 // ------------------------------------------------------------------ pieces
 
@@ -75,11 +75,6 @@ const prose = (text: string) => text.split("`").map((t, n) => (n % 2 ? html`<cod
 const makers = (key: string) => [...orders.values()].filter((o) => o.makes === key);
 const coming = (i: Item) => (i.made ? 0 : i.bought - i.arrived);
 
-/** What isn't known yet about an amount of money. */
-function unknowns({ unpriced = 0, foreign = 0, undesigned = 0 }): string {
-  return [unpriced && `${unpriced} without a price`, foreign && `${foreign} not priced in pounds`, undesigned && `${undesigned} not designed`].filter(Boolean).join(", ");
-}
-
 function costText(i: Item, times = 1): Html {
   const { known, unpriced, foreign } = i.cost;
   const rest = unknowns(i.cost);
@@ -87,9 +82,6 @@ function costText(i: Item, times = 1): Html {
   return html`${rest && html`<span class="muted">at least </span>`}${money(known * times)}${rest && html` <span class="muted">+ ${rest}</span>`}`;
 }
 
-/** Its price is known, but not in pounds. It is shown as quoted and is in no total. */
-const isForeign = (i: Item) => i.price === null && i.sources[0]?.price != null;
-const unpricedOf = (of: Item[]) => ({ unpriced: of.filter((i) => i.price === null && !isForeign(i)).length, foreign: of.filter(isForeign).length });
 const quote = ({ price, currency }: Source) => (price === null ? "price unknown" : money(price, currency));
 /** Those of a works order or a part, or the box to write them in. */
 function commentsCard(of: { order: string } | { part: string }, text: string): Html {
@@ -119,14 +111,6 @@ function lacks(o: Order) {
   };
 }
 
-const priced = (cost: number, unknown: { unpriced: number; foreign: number }) => (cost > 0 || unknowns(unknown) ? sum(cost, unknowns(unknown)) : "");
-
-function waitsShort(o: Order): string {
-  const { buy, coming, make, orders: after, holds, gone } = lacks(o);
-  const first = after.map((a) => orderNumber(a.number));
-  return [gone.length && "something that isn't in the list", holds.length && "a design", first.length > 3 ? plural(first.length, "order") : first.join(", "), make.length && `${make.length} to make`, buy.length && `${buy.length} to buy`, o.no_source.length && `${o.no_source.length} without a source`, coming.length && `${coming.length} on the way`].filter(Boolean).join(", ");
-}
-
 // ------------------------------------------------------------------ pages
 
 function next(): Html {
@@ -151,7 +135,7 @@ function next(): Html {
     </dl>
     <div class="cols">
       <div class="col">
-        ${is("started").length > 0 && card("In progress", html`<ul class="rows">${is("started").map((o) => row(o, `${o.steps.filter((s) => s.done).length} of ${plural(o.steps.length, "step")}`))}</ul>`)}
+        ${is("started").length > 0 && card("In progress", is("started").map((o) => html`<ul class="rows">${row(o, `${o.steps.filter((s) => s.done).length} of ${plural(o.steps.length, "step")}`)}</ul><ol class="steps" aria-label="Next steps of ${orderNumber(o.number)}">${nextSteps(o.steps).map((n) => stepRow(o, n))}</ol>`))}
         ${card("Ready to start", is("ready").length ? html`<ul class="rows">${is("ready").map((o) => row(o, o.stage))}</ul>` : none(all.length ? "Nothing. Everything left waits for parts or other orders." : "No works orders yet. Add the first one in Works orders."))}
         ${holds.length > 0 && card("Not designed yet", html`<ul class="rows">${holds.map((o) => html`<li data-order="${o.key}"><span class="grow">${orderLink(o)}<br /><span class="muted">${o.hold}</span></span></li>`)}</ul>`)}
       </div>
@@ -161,6 +145,9 @@ function next(): Html {
       </div>
     </div>`;
 }
+
+/** A step to tick. */
+const stepRow = (o: Order, n: number) => html`<li><label><input type="checkbox" data-step="${n}" data-of="${o.key}" ${o.steps[n]!.done && html`checked`} ${o.status !== "started" && html`disabled`} /><span>${prose(o.steps[n]!.text)}</span></label></li>`;
 
 /** In front of a total that isn't complete. */
 const atLeast = html`<small>at least </small>`;
@@ -188,7 +175,7 @@ function toolbar(): Html {
   if (page !== "buying") return html``;
   return html`${choice("Show", "filter", [["buy", "To buy"], ["ticked", "Ticked"], ["way", "On its way"], ["here", "Here"], ["unpriced", "No price"], ["unsourced", "No source"], ["all", "All"]], filter.buying!)}
     ${choice("Sort by", "by", [["kind", "By kind"], ["shop", "By shop"]], byShop ? "shop" : "kind")}
-    <button data-edit-part="" title="Add a part to buy (⌘N)">Add…</button>${save}<button class="primary" data-record ${!basket.size && html`disabled`} title="Record the ticked parts as bought (⌘B)">Record purchases…</button>${basket.size > 0 && html`<button data-untick>Untick ${basket.size}</button>`}`;
+    <button data-edit-part="" title="Add a part to buy (⌘N)">Add…</button>${save}<button data-record ${!basket.size && html`disabled`} title="Record the ticked parts as bought (⌘B)">Record purchases…</button>`;
 }
 
 const shownOrders = () => [...orders.values()].filter((o) => (filter.orders === "all" || o.status === filter.orders) && found(orderNumber(o.number), o.name, o.stage));
@@ -199,7 +186,7 @@ function ordersList(): Html {
   return html`${state.stages.map((s, n) => {
     const of = shown.filter((o) => o.stage === s);
     return of.length > 0 && html`<div id="stage-${n}"><div class="head"><span>${s}</span></div><ul class="order-list">${of.map((o) => html`<li data-order="${o.key}" class="${openOrder === o.key && "on"}" aria-current="${String(openOrder === o.key)}">
-      <span class="dot ${o.status}" title="${STATUS[o.status]}"></span><span class="number">${orderNumber(o.number)}</span><span class="grow"><span class="name">${o.name}</span><span class="muted name">${o.status === "waiting" ? `Waits for ${waitsShort(o)}` : STATUS[o.status]}</span></span></li>`)}</ul></div>`;
+      <span class="dot ${o.status}" title="${STATUS[o.status]}"></span><span class="number">${orderNumber(o.number)}</span><span class="grow"><span class="name">${o.name}</span><span class="muted name">${stateText(o, lacks(o))}</span></span></li>`)}</ul></div>`;
   })}`;
 }
 
@@ -216,7 +203,8 @@ function shownItems(): Item[] {
   return state.items.filter((i) => !i.made && pick[filter.buying!]!(i) && found(i.name, i.mpn, i.supplier, i.category));
 }
 
-const total = (of: Item[]) => priced(of.reduce((t, i) => t + (i.price ?? 0) * i.packs_to_buy, 0), unpricedOf(of.filter((i) => i.packs_to_buy > 0)));
+/** Under the list while something is ticked, whichever parts it shows. */
+const tickedBar = () => basket.size > 0 && html`<div class="ticked-bar" role="group" aria-label="Ticked parts"><span>${plural(basket.size, "part")} ticked</span><span class="amount grow">${tickedTotal([...basket].map((k) => itemOf(k)))}</span><button data-untick>Clear</button><button class="primary" data-record>Record…</button></div>`;
 
 function buyingPage(): Html {
   const view = filter.buying!;
@@ -224,7 +212,7 @@ function buyingPage(): Html {
   if (view === "way") return html`<div class="col">${shown.length ? deliveries() : none("Nothing is on its way.")}</div>`;
   if (!shown.length) return none(view === "ticked" ? "Nothing is ticked. Tick what you bought to record it together." : "None.");
   const dash = html`<span class="muted">–</span>`;
-  const row = (i: Item) => about(i.name) ?? html`<tr data-item="${i.key}" class="${selected === i.key && "on"}" aria-selected="${String(selected === i.key)}">
+  const row = (i: Item) => about(i.name) ?? html`<tr data-item="${i.key}" class="${selected === i.key && "on"} ${basket.has(i.key) && "ticked"}" aria-selected="${String(selected === i.key)}">
     <td class="tick"><input type="checkbox" data-tick="${i.key}" tabindex="-1" aria-label="Tick ${i.name}" ${basket.has(i.key) && html`checked`} /></td>
     <td><div class="named">${thumb(i)}<span class="name" title="${i.name}">${i.name}</span>${i.retired ? html`<span class="badge">${retiredText(i)}</span>` : !i.released && i.packs_to_buy > 0 && html`<span class="badge started" title="Don't order it before this is done">after ${gateName(i)}</span>`}${sourceBadge(i)}</div></td>
     <td class="muted name">${byShop ? i.category : i.supplier}</td>
@@ -291,7 +279,7 @@ function modelCard(i: Item): Html {
     <div class="view" ${m.path && !m.flat && html`data-view="${i.key}" data-n="${n}"`}>${!m.path ? html`<p>${m.name} isn't there.</p>` : m.flat && html`<p>${base(m.name)} is a KiCad file. BoardView shows it.</p>`}</div>
     <div class="model-bar">
       ${i.models.length > 1 && html`<div class="group" role="group" aria-label="Model file">${i.models.map((x, at) => html`<button class="small" data-model="${i.key}" data-n="${at}" aria-pressed="${String(at === n)}" title="${x.name}">${label(x)}</button>`)}</div>`}
-      ${m.path && !m.flat && html`<button class="small" data-stepview="${i.key}" data-n="${n}" title="${m.name}">Open in StepView</button>`}
+      ${m.path && !m.flat && html`<button class="small" data-stepview="${i.key}" data-n="${n}" title="${m.name}"><svg aria-hidden="true"><use href="#stepview"/></svg>Open in StepView</button>`}
       ${m.board && html`<button class="small" data-boardview="${i.key}" data-n="${n}" title="${m.board}">Open in BoardView</button>`}
       ${m.path && !m.flat && html`<button class="small" data-fit>Fit</button>`}
       ${add}<button class="small" data-replace-model="${i.key}" data-n="${n}">Replace…</button><button class="small" data-remove-model="${i.key}" data-n="${n}">${removing === `${i.key}\n${m.id ?? m.name}` ? "Really remove it?" : "Remove"}</button>
@@ -324,16 +312,18 @@ function orderPage(o: Order): Html {
   const gates = state.items.filter((i) => i.do_not_order_before === o.key);
   const taken = o.status === "started" || o.status === "done";
   const left = o.steps.filter((s) => !s.done).length;
+  const next = mainAction(o.status, lacks(o));
   const item = o.makes && items.get(o.makes);
   return html`
-    <header class="doc"><div class="grow"><h1><span class="number">${orderNumber(o.number)}</span> ${o.name}</h1><p class="muted">${badge(o.status)} ${o.stage}${o.started_on && ` · started ${day(o.started_on)}`}${o.done_on && ` · done ${day(o.done_on)}`}${o.status === "started" && left > 0 && ` · ${plural(left, "step")} to go`}</p></div>
-      ${taken && html`<button data-do="reopen">Back to not started</button>`}
+    <header class="doc"><div class="grow"><h1><span class="number">${orderNumber(o.number)}</span> ${o.name}</h1><span class="badge ${o.status}" title="${stateText(o, lacks(o))}">${stateText(o, lacks(o), true)}</span><p class="muted">${o.stage}${o.started_on && ` · started ${day(o.started_on)}`}${o.done_on && ` · done ${day(o.done_on)}`}</p></div>
+      <div class="actions">${taken && html`<button data-do="reopen">Back to not started</button>`}
       <button data-edit-order="${o.key}">Change…</button>${!taken && html`<button data-remove-order="${o.key}">Remove…</button>`}
-      ${o.status === "ready" && html`<button class="primary" data-do="start">Start</button>`}
-      ${o.status === "started" && html`<button class="primary" data-do="finish" ${left > 0 && html`disabled`}>Finish</button>`}</header>
+      ${next === "start" && html`<button class="primary" data-do="start">Start</button>`}
+      ${next === "buy" && html`<button class="primary" data-tick-order="${o.key}">Show what to buy</button>`}
+      ${next === "finish" && html`<button class="primary" data-do="finish" ${left > 0 && html`disabled`}>Mark as done</button>`}</div></header>
     <div class="cols order">
       <div class="col">
-        ${card("Steps", html`<ol class="steps">${o.steps.map((s, n) => html`<li><label><input type="checkbox" data-step="${n}" ${s.done && html`checked`} ${o.status !== "started" && html`disabled`} /><span>${prose(s.text)}</span></label></li>`)}</ol>`, html`<span class="plain">${taken ? `${o.steps.length - left} of ${o.steps.length}` : "Start the order to tick them"}</span>`)}
+        ${card("Steps", html`<ol class="steps">${o.steps.map((_, n) => stepRow(o, n))}</ol>`, html`<span class="plain">${taken ? `${o.steps.length - left} of ${o.steps.length}` : "Start the order to tick them"}</span>`)}
         ${commentsCard({ order: o.key }, o.comments)}
         ${(later.length > 0 || gates.length > 0) && card("Opens the way to", html`<ul class="rows">${later.map((l) => html`<li><span class="grow">${orderLink(l)}</span>${badge(l.status)}</li>`)}${gates.length > 6 ? html`<li>Buying ${plural(gates.length, "part")}</li>` : gates.map((i) => html`<li><span>Buying: ${itemLink(i)}</span></li>`)}</ul>`)}
         ${o.file && html`<p class="muted foot">File: <code>${o.file}</code> ${o.board && html`<button class="small" data-board-of="${o.key}" title="${o.board}">Open in BoardView</button>`}</p>`}
@@ -530,7 +520,7 @@ function drawList(): void {
 
 function drawMain(): void {
   const order = openOrder && orders.get(openOrder);
-  const what = () => (page === "orders" ? (order ? orderPage(order) : none("No works order is chosen.")) : { next, buying: buyingPage, bom: bomPage, commits: () => changes.page(state.project, card) }[page]!());
+  const what = () => (page === "orders" ? (order ? orderPage(order) : none("No works order is chosen.")) : { next, buying: () => html`${buyingPage()}${tickedBar()}`, bom: bomPage, commits: () => changes.page(state.project, card) }[page]!());
   main.className = page;
   fill(main, html`${problemsNotice()}${drawn(pageName(), what)}`);
   try {
@@ -563,8 +553,8 @@ function drawStatus(): void {
     buying: () => {
       const shown = shownItems();
       const ticked = [...basket].map((k) => itemOf(k));
-      const cost = (of: Item[]) => (total(of) ? `: ${total(of)}` : "");
-      return `${plural(shown.length, "part")}${cost(shown)}${ticked.length ? `  ·  ${ticked.length} ticked${cost(ticked)}` : ""}${filter.buying === "unpriced" ? "  ·  Write a price and press Tab for the next one" : ""}`;
+      const cost = (all: string) => all && `: ${all}`;
+      return `${plural(shown.length, "part")}${cost(total(shown))}${ticked.length ? `  ·  ${ticked.length} ticked${cost(tickedTotal(ticked))}` : ""}${filter.buying === "unpriced" ? "  ·  Write a price and press Tab for the next one" : ""}`;
     },
     bom: () => "Costs are for what is used: part of a reel counts as part of its price",
     commits: () => state.project,
@@ -741,9 +731,9 @@ async function apply(change: Change, redraw = true): Promise<boolean> {
   if (redraw) {
     // Drawing again would lose the place of someone using the keyboard.
     const at = document.activeElement as HTMLElement | null;
-    const step = at?.dataset.step;
+    const { step, of } = at?.dataset ?? {};
     draw();
-    if (step) main.querySelector<HTMLElement>(`[data-step="${step}"]`)?.focus();
+    if (step) main.querySelector<HTMLElement>(`[data-step="${step}"][data-of="${of}"]`)?.focus();
   }
   return true;
 }
@@ -858,6 +848,7 @@ document.addEventListener("click", async (event) => {
     basket.clear();
     if (filter.buying === "ticked") filter.buying = "buy";
     draw();
+    main.focus();
   } else if ("record" in d) {
     openRecord();
   } else if ("cancel" in d) {
@@ -988,7 +979,7 @@ document.addEventListener("change", async (event) => {
     drawMain();
     main.querySelector<HTMLElement>(at.dataset.tick ? `[data-tick="${CSS.escape(at.dataset.tick)}"]` : `[data-tick-all="${CSS.escape(at.dataset.tickAll!)}"]`)?.focus();
   } else if (at.dataset.step) {
-    const o = orderOf(openOrder!);
+    const o = orderOf(at.dataset.of!);
     await apply({ do: "step", order: o.key, step: o.steps[Number(at.dataset.step)]!.text, done: at.checked });
   }
 });
