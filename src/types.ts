@@ -127,4 +127,11 @@ export interface Backup {
   damaged: string | null;
 }
 
+/** How Claude Code stands: src-tauri/src/claude.rs */
+export interface Claude {
+  state: "missing" | "unsettled" | "off" | "on" | "other";
+  command: string | null;
+  by_hand: string;
+}
+
 export type BackupAction = { do: "now" | "keep" | "usual" | "off" | "google" | "google_sign_out" } | { do: "google_client"; path: string } | { do: "restore"; version: string | null } | { do: "folder"; path: string };

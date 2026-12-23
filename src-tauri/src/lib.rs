@@ -1,4 +1,5 @@
 pub mod backup;
+pub mod claude;
 mod cloud;
 mod google;
 mod mcp;
@@ -57,6 +58,17 @@ fn backup_state(backup: tauri::State<Arc<Backup>>) -> backup::View {
 async fn back_up(app: tauri::AppHandle, action: backup::Action) -> Result<usize, String> {
     let work = move || app.state::<Arc<Backup>>().act(action, &app.state::<Shared>().0, &project()?);
     tauri::async_runtime::spawn_blocking(work).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn claude_state() -> Result<claude::View, String> {
+    tauri::async_runtime::spawn_blocking(|| claude::Claude::find()?.view()).await.map_err(|e| e.to_string())?
+}
+
+/// Adds JobView to Claude Code, or takes it out.
+#[tauri::command]
+async fn set_claude(on: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || claude::Claude::find()?.set(on)).await.map_err(|e| e.to_string())?
 }
 
 /// The shapes in one of an item's model files, for `src/viewer.ts`.
@@ -172,6 +184,8 @@ pub fn run() {
             change,
             backup_state,
             back_up,
+            claude_state,
+            set_claude,
             mesh,
             show,
             export,

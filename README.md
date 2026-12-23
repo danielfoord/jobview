@@ -118,13 +118,14 @@ Any part can show a STEP, STL, OBJ or 3MF file, to turn and zoom.
 
 ## Claude Code
 
-JobView is also an MCP server, so that Claude Code can read and record what the app shows. On macOS, with JobView in Applications:
+JobView is also an MCP server, so that Claude Code can read and record what the app shows. Choose JobView ▸ Claude Code… (in the status bar on Windows and Linux) and add it. The same window removes it. It is then there in every project, from the next start of Claude Code. JobView lets Claude Code's own command change the settings, so you can do the same in a terminal. On macOS, with JobView in Applications:
 
 ```sh
 claude mcp add --scope user jobview -- /Applications/JobView.app/Contents/MacOS/jobview mcp
+claude mcp remove --scope user jobview
 ```
 
-On Windows and Linux, give the path of the installed `jobview` instead. Then, while working on the project, ask for example:
+Then, while working on the project, ask for example:
 
 - "Which CJ4 issues are settled in JobView but still open on GitHub?"
 - "The panel screws arrived. Record it."
@@ -179,6 +180,7 @@ The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (t
 | `infra/google` | The Google Cloud project for signing in, in OpenTofu |
 | `src-tauri/src/cloud.rs` | Whether iCloud has a file yet |
 | `src-tauri/src/mcp.rs` | The MCP server for Claude Code |
+| `src-tauri/src/claude.rs` | Adding JobView to Claude Code, and removing it |
 | `src-tauri/tests/project.rs` | The CJ4 plan checked against its design, and built to the end |
 | `src/main.ts` | The pages |
 | `src/viewer.ts`, `src/model.ts` | The 3D view, and reading what the loader packs |
