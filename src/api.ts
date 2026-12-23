@@ -4,7 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { type Model, readModel } from "./model.ts";
-import type { Backup, BackupAction, Change, Claude, Entry, ModelFile, State } from "./types.ts";
+import type { Backup, BackupAction, Change, Claude, Edit, Entry, ModelFile, Preview, State } from "./types.ts";
 
 /** In a browser, `npm run browser` answers in place of the app. */
 async function answer(body: object): Promise<Response> {
@@ -38,6 +38,12 @@ export function log(text: string): void {
 
 export async function showLog(): Promise<void> {
   await (isTauri() ? invoke("show_log") : ask({ command: "show_log" }));
+}
+
+/** What these changes to the list would do together. Changes nothing. */
+export async function preview(edits: Edit[]): Promise<Preview> {
+  const change = { do: "edit", edits };
+  return isTauri() ? invoke("preview", { change }) : JSON.parse(await ask({ command: "preview", change }));
 }
 
 export async function backup(): Promise<Backup> {

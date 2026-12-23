@@ -1,5 +1,6 @@
 import * as api from "./api.ts";
 import { Html, type Value, amount, day, html, money, orderNumber, plural, readMoney, sum, today } from "./format.ts";
+import * as edit from "./edit.ts";
 import { about, lookUp, screen } from "./screen.ts";
 import { themeButton } from "./theme.ts";
 import { after, fillThumbs } from "./thumbs.ts";
@@ -46,7 +47,7 @@ const basket = new Set<string>();
 /** Which of its model files each part shows. */
 const chosen = new Map<string, number>();
 /** Asked once whether to remove this model file. */
-let removing: number | null = null;
+let removing: string | null = null;
 
 const PAGES: [string, string][] = [["next", "What's next"], ["orders", "Works orders"], ["buying", "Buying"], ["bom", "Bill of materials"]];
 const ICONS: Record<string, string> = {
@@ -170,12 +171,12 @@ const choice = (name: string, value: string, options: [string, string][], now: s
 /** What the toolbar has for each page. */
 function toolbar(): Html {
   const save = html`<button data-export title="Save this list as a spreadsheet (⇧⌘E)">Save as spreadsheet…</button>`;
-  if (page === "orders") return html`${choice("Show", "filter", [["all", "All"], ["ready", "Ready"], ["started", "Started"], ["waiting", "Waiting"], ["done", "Done"]], filter.orders!)}${save}`;
+  if (page === "orders") return html`${choice("Show", "filter", [["all", "All"], ["ready", "Ready"], ["started", "Started"], ["waiting", "Waiting"], ["done", "Done"]], filter.orders!)}<button data-edit-order="" title="Add a works order (⇧⌘N)">Add…</button>${save}`;
   if (page === "bom") return save;
   if (page !== "buying") return html``;
   return html`${choice("Show", "filter", [["buy", "To buy"], ["ticked", "Ticked"], ["way", "On its way"], ["here", "Here"], ["unpriced", "No price"], ["all", "All"]], filter.buying!)}
     ${choice("Sort by", "by", [["kind", "By kind"], ["shop", "By shop"]], byShop ? "shop" : "kind")}
-    ${save}<button class="primary" data-record ${!basket.size && html`disabled`} title="Record the ticked parts as bought (⌘B)">Record purchases…</button>${basket.size > 0 && html`<button data-untick>Untick ${basket.size}</button>`}`;
+    <button data-edit-part="" title="Add a part to buy (⌘N)">Add…</button>${save}<button class="primary" data-record ${!basket.size && html`disabled`} title="Record the ticked parts as bought (⌘B)">Record purchases…</button>${basket.size > 0 && html`<button data-untick>Untick ${basket.size}</button>`}`;
 }
 
 const shownOrders = () => [...orders.values()].filter((o) => (filter.orders === "all" || o.status === filter.orders) && found(orderNumber(o.number), o.name, o.stage));
@@ -212,7 +213,7 @@ function buyingPage(): Html {
   const dash = html`<span class="muted">–</span>`;
   const row = (i: Item) => about(i.name) ?? html`<tr data-item="${i.key}" class="${selected === i.key && "on"}" aria-selected="${String(selected === i.key)}">
     <td class="tick"><input type="checkbox" data-tick="${i.key}" tabindex="-1" aria-label="Tick ${i.name}" ${basket.has(i.key) && html`checked`} /></td>
-    <td><div class="named">${thumb(i)}<span class="name" title="${i.name}">${i.name}</span>${i.dropped ? html`<span class="badge">not in the plan</span>` : !i.released && i.packs_to_buy > 0 && html`<span class="badge started" title="Don't order it before this is done">after ${gateName(i)}</span>`}</div></td>
+    <td><div class="named">${thumb(i)}<span class="name" title="${i.name}">${i.name}</span>${i.retired ? html`<span class="badge">${retiredText(i)}</span>` : i.dropped ? html`<span class="badge">not in the plan</span>` : !i.released && i.packs_to_buy > 0 && html`<span class="badge started" title="Don't order it before this is done">after ${gateName(i)}</span>`}</div></td>
     <td class="muted name">${byShop ? i.category : i.supplier}</td>
     <td class="n">${amount(i.needed, i.unit)}</td><td class="n">${i.arrived ? amount(i.arrived, i.unit) : dash}</td>
     <td class="n">${i.packs_to_buy ? packs(i, i.packs_to_buy) : dash}</td>
@@ -229,6 +230,7 @@ function gateName(i: Item): string {
   return gate ? orderNumber(gate.number) : `${i.gate}, which isn't there`;
 }
 
+const retiredText = (i: Item) => (i.replaced_by ? "replaced" : "not needed");
 const packs = (i: Item, n: number) => (i.pack === 1 ? amount(n, i.unit) : `${amount(n)} × ${amount(i.pack, i.unit)}`);
 
 function bomPage(): Html {
@@ -277,7 +279,7 @@ function modelCard(i: Item): Html {
     <div class="model-bar">
       ${i.models.length > 1 && html`<div class="group" role="group" aria-label="Model file">${i.models.map((x, at) => html`<button class="small" data-model="${i.key}" data-n="${at}" aria-pressed="${String(at === n)}" title="${x.name}">${label(x)}</button>`)}</div>`}
       ${m.path && html`<button class="small" data-stepview="${i.key}" data-n="${n}" title="${m.name}">Open in StepView</button><button class="small" data-fit>Fit</button>`}
-      ${add}${m.id !== null && html`<button class="small" data-remove-model="${m.id}">${removing === m.id ? "Really remove this copy?" : "Remove"}</button>`}
+      ${add}<button class="small" data-replace-model="${i.key}" data-n="${n}">Replace…</button><button class="small" data-remove-model="${i.key}" data-n="${n}">${removing === `${i.key}\n${m.id ?? m.name}` ? "Really remove it?" : "Remove"}</button>
     </div></div>`;
 }
 
@@ -310,6 +312,7 @@ function orderPage(o: Order): Html {
   return html`
     <header class="doc"><div class="grow"><h1><span class="number">${orderNumber(o.number)}</span> ${o.name}</h1><p class="muted">${badge(o.status)} ${o.stage}${o.started_on && ` · started ${day(o.started_on)}`}${o.done_on && ` · done ${day(o.done_on)}`}${o.status === "started" && left > 0 && ` · ${plural(left, "step")} to go`}</p></div>
       ${taken && html`<button data-do="reopen">Back to not started</button>`}
+      <button data-edit-order="${o.key}">Change…</button>${!taken && html`<button data-remove-order="${o.key}">Remove…</button>`}
       ${o.status === "ready" && html`<button class="primary" data-do="start">Start</button>`}
       ${o.status === "started" && html`<button class="primary" data-do="finish" ${left > 0 && html`disabled`}>Finish</button>`}</header>
     ${o.note && html`<p class="notice">${o.note}</p>`}
@@ -323,12 +326,12 @@ function orderPage(o: Order): Html {
       <div class="col">
         ${item && modelCard(item)}
         ${missing(o)}
-        ${parts.length > 0 && card("Parts", html`<table><thead><tr><th>Part</th><th class="n">Needs</th><th class="n">${taken ? "" : "Here"}</th></tr></thead><tbody>${parts.map(([k, q, used]) => {
+        ${(parts.length > 0 || !taken) && card("Parts", !parts.length ? none("It takes none.") : html`<table><thead><tr><th>Part</th><th class="n">Needs</th><th class="n">${taken ? "" : "Here"}</th></tr></thead><tbody>${parts.map(([k, q, used]) => {
           const i = items.get(k);
           if (!i) return html`<tr><td class="bad">${k}: not in the parts list</td><td class="n">${amount(q)}</td><td></td></tr>`;
           const here = used ? i.free : i.arrived;
           return html`<tr><td><div class="named">${thumb(i)}<span>${itemLink(i)}${!used && html` <span class="muted">not used up</span>`}</span></div></td><td class="n">${amount(q, i.unit)}</td><td class="n ${!taken && here < q - 1e-6 && "bad"}">${!taken && amount(here, i.unit)}</td></tr>`;
-        })}</tbody></table>`)}
+        })}</tbody></table>`, !taken && html`<button class="small" data-edit-parts="${o.key}">Change…</button>`)}
       </div>
     </div>`;
 }
@@ -342,6 +345,8 @@ function itemDetail(i: Item): Html {
   return html`
     <header><div><p class="muted">${i.category}</p><h2>${i.name}</h2></div>${!docked() && html`<button class="icon" data-close aria-label="Close">✕</button>`}</header>
     ${modelCard(i)}
+    ${i.retired && html`<p class="note">${i.replaced_by && items.has(i.replaced_by) ? html`Replaced by ${itemLink(items.get(i.replaced_by)!)}.` : "Not needed any more."} What you bought of it stays recorded.</p>`}
+    <div class="actions edits"><button class="small" data-edit-part="${i.key}">Change…</button>${i.key !== state.root && html`<button class="small" data-retire="${i.key}">${i.retired ? "Bring back…" : "Retire…"}</button>`}</div>
     <dl class="facts">
       ${i.mpn && html`<div><dt>Part number</dt><dd>${i.mpn}</dd></div>`}
       ${!i.dropped && html`<div><dt>Needed</dt><dd>${amount(i.needed || 1, i.unit)}</dd></div>`}
@@ -368,7 +373,7 @@ function itemDetail(i: Item): Html {
       </form></section>`}
     ${bought.length > 0 && html`<section><div class="head"><span>Bought</span></div><ul class="rows">${bought.map((p) => html`<li><span class="grow">${amount(p.qty, i.unit)}, ${p.paid === null ? "amount unknown" : money(p.paid)}<br /><span class="muted">${day(p.ordered_on)}${p.arrived_on ? ` · arrived ${day(p.arrived_on)}` : ""}</span></span>
       <span>${!p.arrived_on && html`<button class="small" data-arrive="${p.id}">It arrived</button> `}<button class="small" data-unbuy="${p.id}">Remove</button></span></li>`)}</ul></section>`}
-    ${uses.length > 0 && html`<section><div class="head"><span>Used in</span></div><ul class="rows">${uses.map((o) => html`<li><span class="grow">${orderLink(o)}</span><span class="muted">${amount(o.parts[i.key] ?? o.needs[i.key]!, i.unit)}</span></li>`)}</ul></section>`}
+    ${uses.length > 0 && html`<section><div class="head"><span>Used in</span></div><ul class="rows">${uses.map((o) => html`<li><span class="grow">${orderLink(o)}</span><span class="muted">${amount(o.parts[i.key] ?? o.needs[i.key]!, i.unit)}</span>${(o.status === "waiting" || o.status === "ready") && html`<button class="small" data-edit-parts="${o.key}" title="Change how many it takes">Change…</button>`}</li>`)}</ul></section>`}
     <p class="muted foot">${issueLink(i.issue)}</p>`;
 }
 
@@ -524,7 +529,7 @@ function drawStatus(): void {
   }[page]!();
   const [text, bad] = backupText();
   status.innerHTML = html`<span class="grow">${left || `Spent ${sum(spent, paid_unknown ? `${plural(paid_unknown, "purchase")} without an amount` : "")}, still to buy ${sum(to_spend, unknowns({ unpriced, undesigned }))}`}</span>
-    <button class="link" data-folder title="Choose the folder with the project's files">${state.folder ? `Models: ${state.folder.split(/[\\/]/).pop()}` : "Models: no folder chosen"}</button><button class="link ${bad && "bad"}" data-backup title="Backup and restore">${text}</button><span title="The version of the project that the quantities are from">Plan ${state.commit}</span>${!api.hasMenu() && html`<button class="link" data-history>History</button><button class="link" data-log>Error log</button><button class="link" data-claude>Claude Code</button><button class="link" data-updates>Check for updates</button>`}`.text;
+    ${edit.waits() > 0 && html`<button class="link waiting" data-waiting title="See them, and make them together">${plural(edit.waits(), "change")} not made yet</button>`}<button class="link" data-folder title="Choose the folder with the project's files">${state.folder ? `Models: ${state.folder.split(/[\\/]/).pop()}` : "Models: no folder chosen"}</button><button class="link ${bad && "bad"}" data-backup title="Backup and restore">${text}</button><span title="The version of the project that the quantities are from">Plan ${state.commit}</span>${!api.hasMenu() && html`<button class="link" data-history>History</button><button class="link" data-log>Error log</button><button class="link" data-claude>Claude Code</button><button class="link" data-updates>Check for updates</button>`}`.text;
 }
 
 function backupText(): [string, boolean] {
@@ -987,15 +992,37 @@ document.addEventListener("click", async (event) => {
     await openInStepView(d.stepview, Number(d.n));
   } else if ("fit" in d) {
     views.get(at.closest<HTMLElement>("#main, #detail")!)?.viewer.fit();
+  } else if (d.editPart !== undefined) {
+    edit.openPart(d.editPart || null);
+  } else if (d.retire) {
+    edit.openRetire(d.retire);
+  } else if (d.editOrder !== undefined) {
+    edit.openOrder(d.editOrder || null);
+  } else if (d.editParts) {
+    edit.openParts(d.editParts);
+  } else if (d.removeOrder) {
+    edit.openRemoveOrder(d.removeOrder);
+  } else if ("waiting" in d) {
+    await edit.openWaiting();
+  } else if (d.replaceModel) {
+    const { id, name } = items.get(d.replaceModel)!.models[Number(d.n)]!;
+    const path = await api.pickModel(`Another model in place of ${name}`);
+    if (path && await apply({ do: "edit", edits: [{ do: "replace_model", part: d.replaceModel, model: id ?? name, path }] })) {
+      chosen.delete(d.replaceModel);
+      draw();
+      say("Replaced. JobView keeps its own copy.");
+    }
   } else if (d.addModel) {
     await chooseModel(d.addModel);
   } else if (d.removeModel) {
-    const id = Number(d.removeModel);
-    if (removing === id) {
-      [...chosen.keys()].filter((k) => items.get(k)?.models.some((m) => m.id === id)).forEach((k) => chosen.delete(k));
-      await apply({ do: "remove_model", id });
+    const { id, name } = items.get(d.removeModel)!.models[Number(d.n)]!;
+    const which = `${d.removeModel}\n${id ?? name}`;
+    if (removing === which) {
+      chosen.delete(d.removeModel);
+      removing = null;
+      await apply({ do: "edit", edits: [{ do: "remove_model", part: d.removeModel, model: id ?? name }] });
     } else {
-      removing = id;
+      removing = which;
       drawMain();
       drawDetail();
     }
@@ -1023,6 +1050,7 @@ api.onDrop(async (paths) => {
 document.addEventListener("input", (event) => {
   const at = event.target as HTMLInputElement;
   if (record.contains(at)) return sumRecord();
+  if (at.closest("dialog")) return;
   if (at.id !== "search") return;
   search = at.value;
   shut.clear();
@@ -1106,10 +1134,20 @@ async function command(id: string): Promise<void> {
   else if (id === "export") await exportList();
   else if (id === "record") openRecord();
   else if (id === "history") await openHistory().catch((e) => say(String(e), true));
+  else if (id === "add-part") edit.openPart(null);
+  else if (id === "add-order") edit.openOrder(null);
+  else if (id === "changes") edit.waits() ? await edit.openWaiting() : say("No changes are put aside. “Add to a set…” in a change to the list does that.");
+  else if (id === "change-order" || id === "order-parts") {
+    if (page !== "orders" || !openOrder) say("Open a works order first.");
+    else if (id === "change-order") edit.openOrder(openOrder);
+    else edit.openParts(openOrder);
+  }
   else if (id === "backup") await openBackup();
   else if (id === "claude") await openClaude();
   else if (id === "updates") await checkForUpdates();
   else if (!item) say("Choose a part first.");
+  else if (id === "change-part") edit.openPart(item);
+  else if (id === "retire-part") edit.openRetire(item);
   else if (id === "add-model") await chooseModel(item);
   else if (id === "stepview") {
     const shown = document.querySelector<HTMLElement>(`[data-stepview="${CSS.escape(item)}"]`);
@@ -1120,7 +1158,7 @@ async function command(id: string): Promise<void> {
 api.onMenu(command);
 
 /** The keys of those commands where there is no menu bar. */
-const KEYS: Record<string, string> = { "1": "next", "2": "orders", "3": "buying", "4": "bom", "[": "back", f: "find", o: "add-model", O: "stepview", b: "record", E: "export" };
+const KEYS: Record<string, string> = { "1": "next", "2": "orders", "3": "buying", "4": "bom", "[": "back", f: "find", o: "add-model", O: "stepview", b: "record", E: "export", e: "change-part", n: "add-part", N: "add-order" };
 
 document.addEventListener("keydown", (event) => {
   if (document.querySelector("dialog[open]") || !state) return;
@@ -1176,7 +1214,7 @@ function moveTo(key: string): boolean {
 // Something else recorded a change. Not while the user is writing: drawing again would lose the text.
 let stale = false;
 async function refresh(): Promise<void> {
-  if (!stale || record.open || historyBox.open || planBox.open || saving || document.activeElement?.closest("form, textarea, [data-price]")) return;
+  if (!stale || record.open || historyBox.open || planBox.open || edit.isOpen() || saving || document.activeElement?.closest("form, textarea, [data-price]")) return;
   stale = false;
   try {
     take(await api.load());
@@ -1215,6 +1253,19 @@ for (const split of document.querySelectorAll<HTMLElement>("[data-split]")) {
     };
   });
 }
+
+edit.start({
+  state: () => state,
+  take: (s, says) => {
+    take(s);
+    draw();
+    say(says);
+  },
+  changed: () => {
+    drawStatus();
+    void refresh();
+  },
+});
 
 const checkForUpdates = offerUpdates("JobView", searchBox);
 let setTheme = (_: string): void => {};

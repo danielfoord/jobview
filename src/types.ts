@@ -34,6 +34,9 @@ export interface Item {
   cost: { known: number; unpriced: number; undesigned: number };
   dropped: boolean;
   models: ModelFile[];
+  /** Not needed any more, or replaced. */
+  retired?: boolean;
+  replaced_by?: string;
 }
 
 export interface ModelFile {
@@ -148,7 +151,41 @@ export type Change =
   | { do: "add_model"; item: string; path: string }
   | { do: "remove_model"; id: number }
   | { do: "plan"; take: boolean }
-  | { do: "restore"; before: number };
+  | { do: "restore"; before: number }
+  | { do: "edit"; edits: Edit[] };
+
+export interface Need {
+  part: string;
+  /** For all that the order makes. 0 takes the part out. */
+  quantity: number;
+  used_up?: boolean;
+}
+
+/** Changes to the list itself: src-tauri/src/store/edit.rs. What is left out stays as it is. */
+export type Edit =
+  | {
+      do: "add_part"; name: string; made?: boolean; category: string; mpn?: string; unit?: string; pack?: number; note?: string; issue?: number | null; do_not_order_before?: string | null;
+      price?: number | null; shop?: string; url?: string; orders?: { order: string; quantity: number }[];
+    }
+  | { do: "change_part"; part: string; name?: string; category?: string; mpn?: string; unit?: string; pack?: number; note?: string; issue?: number | null; do_not_order_before?: string | null }
+  | { do: "retire_part"; part: string; replaced_by?: string; each?: number }
+  | { do: "bring_back_part"; part: string }
+  | { do: "set_order_parts"; order: string; parts: Need[] }
+  | {
+      do: "add_order"; name: string; stage: string; makes?: string | null; quantity?: number | null; issue?: number | null; hold?: string; plan_note?: string; file?: string; after?: string[];
+      steps: string[]; parts?: Need[];
+    }
+  | { do: "change_order"; order: string; name?: string; stage?: string; quantity?: number; issue?: number | null; hold?: string; plan_note?: string; file?: string; after?: string[]; steps?: string[] }
+  | { do: "remove_order"; order: string }
+  | { do: "replace_model"; part: string; model: number | string; path: string }
+  | { do: "remove_model"; part: string; model: number | string };
+
+/** What a change would do. */
+export interface Preview {
+  state: State;
+  says: string[];
+  doubts: string[];
+}
 
 export interface Backup {
   state: "checking" | "off" | "empty" | "saved" | "found" | "failed";
