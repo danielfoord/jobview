@@ -554,6 +554,13 @@ impl Store {
         state(&self.db, self.models.as_deref(), self.built_in.as_ref())
     }
 
+    /// The project's folder, and the commit that the list was made from. For `repo::view`.
+    pub fn connection(&self) -> Res<(Option<String>, String)> {
+        let folder = self.db.query_row("SELECT value FROM setting WHERE key = 'folder'", [], |r| r.get(0)).optional().map_err(sql)?;
+        let commit: Option<String> = self.db.query_row("SELECT json_extract(data, '$.commit') FROM project", [], |r| r.get(0)).optional().map_err(sql)?.flatten();
+        Ok((folder, commit.unwrap_or_default()))
+    }
+
     /// Every change, the newest first.
     pub fn history(&self) -> Res<Vec<Entry>> {
         history(&self.db)
@@ -1493,7 +1500,7 @@ fn missing_models(items: &[ItemView], folder: Option<&str>, kept: bool) -> Vec<P
     let mut all = Vec::new();
     let there = folder.is_some_and(|f| Path::new(f).is_dir());
     if let Some(folder) = folder.filter(|_| !there) {
-        let todo = "Click Models in the status bar and choose the folder again.".into();
+        let todo = "Click Project in the status bar and choose the folder again.".into();
         all.push(Problem { todo, ..Problem::new(format!("The folder with the project's files isn't there: {folder}.")) });
     }
     for i in items {
@@ -1836,7 +1843,7 @@ pub fn export(state: &State, what: &str) -> Res<String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// `price` became `source`: sources.rs has the test of that.
@@ -1900,7 +1907,7 @@ mod tests {
         db
     }
 
-    pub(super) fn folder(name: &str) -> PathBuf {
+    pub(crate) fn folder(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("jobview-store-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();

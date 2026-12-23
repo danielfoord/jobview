@@ -94,6 +94,11 @@ fn call(body: &[u8], store: &Mutex<Store>, backup: Option<&Backup>) -> Result<Ve
     let mut store = store.lock().map_err(|e| e.to_string())?;
     let state = match args["command"].as_str() {
         Some("load") => store.state()?,
+        Some("repo_state") => {
+            let (folder, plan) = store.connection()?;
+            drop(store); // asking the server can take seconds
+            return text(serde_json::json!(jobview_lib::repo::view(folder.as_deref(), &plan, args["look"] == true)));
+        }
         Some("history") => return text(serde_json::json!(store.history()?)),
         Some("change") => store.change(serde_json::from_value(args["change"].take()).map_err(|e| e.to_string())?)?,
         Some("preview") => {
