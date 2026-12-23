@@ -28,6 +28,15 @@ export function today(now = new Date()): string {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
+/**
+ * A sum of money as people should read it. If anything is missing from it, it is "at least" that much, and what is
+ * missing comes with it. So it never looks complete when it isn't.
+ */
+export function sum(known: number, missing: string): string {
+  if (!missing) return money(known);
+  return known > 0 ? `at least ${money(known)} + ${missing}` : missing;
+}
+
 /** What someone typed as pounds. Null if empty, NaN if it isn't an amount. */
 export function readMoney(text: string): number | null {
   const t = text.trim().replace(/^£\s*/, "").replace(/,(?=\d{3}\b)/g, "");

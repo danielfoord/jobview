@@ -2,6 +2,7 @@ pub mod backup;
 pub mod claude;
 mod cloud;
 mod google;
+pub mod log;
 mod mcp;
 #[cfg(target_os = "macos")]
 mod menu;
@@ -46,6 +47,22 @@ fn load(store: tauri::State<Shared>) -> Result<State, String> {
 #[tauri::command]
 fn change(store: tauri::State<Shared>, change: Change) -> Result<State, String> {
     store.get()?.change(change)
+}
+
+#[tauri::command]
+fn history(store: tauri::State<Shared>) -> Result<Vec<store::Entry>, String> {
+    store.get()?.history()
+}
+
+/// The page tells what it couldn't show.
+#[tauri::command]
+fn log_error(log: tauri::State<log::Log>, text: String) {
+    log.write(&text);
+}
+
+#[tauri::command]
+fn show_log(log: tauri::State<log::Log>) -> Result<(), String> {
+    log.show()
 }
 
 #[tauri::command]
@@ -166,8 +183,14 @@ pub fn run() {
             app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
             app.manage(updates::Offer::default());
             let file = database()?;
-            let (mut store, damaged) = backup::open(&file)?;
-            store.load(&project()?)?;
+            let log = log::Log::new(&file);
+            let open = || {
+                let (mut store, damaged) = backup::open(&file)?;
+                store.load(&project()?)?;
+                Ok::<_, String>((store, damaged))
+            };
+            let (store, damaged) = open().inspect_err(|e| log.write(&format!("Can't start. {e}")))?;
+            app.manage(log);
             app.manage(Shared(Mutex::new(store)));
             watch(app.handle().clone());
             let backup = Arc::new(Backup::new(file, backup_folder(), damaged));
@@ -179,6 +202,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             load,
             change,
+            history,
+            log_error,
+            show_log,
             backup_state,
             back_up,
             claude_state,

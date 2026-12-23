@@ -1,12 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { amount, day, html, money, orderNumber, plural, readMoney, today } from "./format.ts";
+import { amount, day, html, money, orderNumber, plural, readMoney, sum, today } from "./format.ts";
 
 test("money", () => {
   assert.equal(money(5277.5), "£5,277.50");
   assert.equal(money(0.21), "£0.21");
   assert.equal(money(0.2892), "£0.289");
   assert.equal(money(0), "£0.00");
+});
+
+test("a sum with something missing never looks complete", () => {
+  assert.equal(sum(12, ""), "£12.00");
+  assert.equal(sum(0, ""), "£0.00");
+  assert.equal(sum(12, "3 without a price"), "at least £12.00 + 3 without a price");
+  assert.equal(sum(0, "3 without a price"), "3 without a price");
 });
 
 test("numbers and dates", () => {

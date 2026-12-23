@@ -21,7 +21,7 @@ designs, is private, so links to its issues don't open for others and its models
 
 Everything works from the keyboard too: ⌘1 to ⌘4 for the pages, arrow keys in the lists, ⌘F to search, ⌘[ to go back. The rest is in the menu bar; on Windows and Linux use Ctrl.
 
-**It never orders anything.** You buy the part, then record it here. A part without a price says so, and so does one that isn't designed yet. Totals say how many are missing.
+**It never orders anything.** You buy the part, then record it here. A part without a price says so, and so does one that isn't designed yet. A total that lacks any of those reads "at least", with how many are missing.
 
 ## Install
 
@@ -61,6 +61,16 @@ On Windows and Linux: Node 24, Rust and [what Tauri needs](https://v2.tauri.app/
 ## Your data
 
 On macOS it is in `~/Library/Application Support/io.github.danielfoord.jobview`: the file `jobview.db`, and the folder `jobview.models` with the model files you added. On Windows the folder is in `%APPDATA%`, on Linux in `~/.local/share`.
+
+The parts list is there once: every page, the spreadsheets and Claude Code read the same one. The plan that comes with the app only fills a new database. After that the list is yours, and a start or an update never replaces it.
+
+### History
+
+File ▸ History… (in the status bar on Windows and Linux) shows what changed, when, and by what: the window, Claude Code or a newer plan. **Go back to before this** takes the parts list and the works orders back to how they were. Purchases, prices, progress and notes stay, a part you bought stays on the list, and an order you started keeps its parts and steps. Going back is in the history as well, so you can undo it. The database is copied to the folder `backups` first.
+
+### If something is wrong
+
+JobView checks the list each time it reads it: lines to parts that aren't there, works orders that wait for each other or need more than is made, parts that contain themselves, and missing model files. It names each at the top of every page, and the rest goes on working. A page that can't be drawn says what failed and where. Help ▸ Open Error Log has the details: `jobview.log`, next to the database.
 
 ### Backup
 
@@ -147,7 +157,10 @@ It has the app's rules: an order that isn't ready can't be started, and nothing 
 devbox run snapshot ../cj4
 ```
 
-This reads [`projects/cj4/plan.toml`](projects/cj4/plan.toml) and the files it names, and writes `projects/cj4/snapshot.json`, which is built into the app. The app takes on the new plan when it next starts. Purchases, prices, ticks and notes stay, and order numbers never change. An order you have started keeps the parts and steps it had. A price you saved wins over the plan's.
+This reads [`projects/cj4/plan.toml`](projects/cj4/plan.toml) and the files it names, and writes `projects/cj4/snapshot.json`, which is built into the app. A new database starts with it. With a list that is there already, the app shows what the new plan would change and asks:
+
+- **Take it on**: what you changed yourself stays as you have it, and the window says which those are. What goes into a part and the works orders that make it belong together: if you changed one of them, all of them stay. Purchases, prices, ticks and notes stay, and order numbers never change. An order you have started keeps the parts and steps it had. A price you saved wins over the plan's. A copy of the database is made first.
+- **Keep my list**: nothing changes, and it doesn't ask again about this plan. What's next still has the button to look at it.
 
 | From the CJ4 repository | From `plan.toml` |
 |---|---|
@@ -167,7 +180,7 @@ devbox run browser   # the back end for a browser; then `devbox run npm run dev`
 
 With Node 24 and Rust of your own, `npm run app` and `npm run ci` do the same. [CONTRIBUTING.md](CONTRIBUTING.md) has the rules and how to release.
 
-`devbox run browser` forgets everything when it stops, unless `JOBVIEW_DB` is set. Adding models needs it set. A browser can't tell where a file is, so give the paths in the address: `?folder=/path/to/cj4&model=/path/to/part.step`. `PORT=1440` for both commands runs a second pair next to the first.
+`devbox run browser` forgets everything when it stops, unless `JOBVIEW_DB` is set. Adding models needs it set. A browser can't tell where a file is, so give the paths in the address: `?folder=/path/to/cj4&model=/path/to/part.step`. `JOBVIEW_PLAN=/path/to/snapshot.json` takes that in place of the built-in plan, to see what a newer one does. `PORT=1440` for both commands runs a second pair next to the first.
 
 The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (three times, all the same).
 
@@ -175,6 +188,7 @@ The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (t
 |---|---|
 | `src-tauri/src/plan.rs` | Reading a project into a snapshot |
 | `src-tauri/src/store.rs` | The database and all the rules |
+| `src-tauri/src/log.rs`, `src/screen.ts` | The error log, and what a page shows when it can't be drawn |
 | `src-tauri/src/stepview.rs` | Reading a model, and opening it in StepView |
 | `src-tauri/src/backup.rs` | The backup, and restoring it |
 | `src-tauri/src/place.rs`, `src-tauri/src/google.rs` | Where the backup is kept: a folder, or Google Drive |

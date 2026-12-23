@@ -335,6 +335,25 @@ dialog .q { width: 130px; } dialog .p { width: 120px; }
 #backup select { height: 26px; padding: 0 6px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
 #backup .actions { display: flex; gap: 8px; margin-top: 20px; }
 
+/* A screen that can't be drawn, and what is wrong with the list */
+.failed { display: grid; justify-items: start; gap: 8px; margin: 12px; padding: 14px 16px; border-radius: var(--radius); background: var(--error); border: 1px solid var(--error-line); overflow-wrap: anywhere; }
+.failed p { user-select: text; -webkit-user-select: text; }
+.notice.wrong { background: var(--error); border-color: var(--error-line); }
+
+/* A total that isn't complete */
+.totals small { font-size: 12px; font-weight: 400; color: var(--busy); }
+.totals p.part-of { color: var(--busy); }
+
+/* The history, a newer plan, and what is wrong */
+:is(#history, #problems, #plan) p { margin: 8px 0 0; }
+:is(#history, #problems, #plan) .scroll { max-height: calc(100vh - 340px); margin-top: 12px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+.history li { display: flex; align-items: start; gap: 12px; padding: 7px 10px 8px; }
+.history li + li { border-top: 1px solid var(--line); }
+.history li p { margin: 0; overflow-wrap: anywhere; }
+.history details > summary { padding: 2px 0; }
+.differs td { padding: 4px 10px; vertical-align: top; border-top: 1px solid var(--hover-soft); }
+.differs .how { width: 76px; color: var(--muted); }
+
 /* Claude Code */
 #claude { width: min(520px, calc(100vw - 40px)); }
 #claude p { margin: 8px 0 0; }
