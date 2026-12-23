@@ -1151,7 +1151,7 @@ mod tests {
 
     #[test]
     fn model_files_are_added_replaced_and_removed() {
-        let dir = folder("models");
+        let dir = folder("edit-models");
         let file = |name: &str| {
             std::fs::write(dir.join(name), name).unwrap();
             dir.join(name).to_string_lossy().into_owned()
