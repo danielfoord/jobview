@@ -774,7 +774,7 @@ pub fn lock(data: &Path, project: &Path) -> Res<fs::File> {
     fs::create_dir_all(&dir).map_err(|e| failed("make", &dir, &e))?;
     let project = fs::canonicalize(project).unwrap_or_else(|_| project.into());
     let path = dir.join(format!("{}.lock", digest(&project.to_string_lossy())));
-    let file = fs::OpenOptions::new().create(true).append(true).open(&path).map_err(|e| failed("open", &path, &e))?;
+    let file = fs::OpenOptions::new().create(true).write(true).truncate(false).open(&path).map_err(|e| failed("open", &path, &e))?;
     let start = Instant::now();
     loop {
         match file.try_lock() {
