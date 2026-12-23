@@ -180,7 +180,7 @@ const choice = (name: string, value: string, options: [string, string][], now: s
 
 /** What the toolbar has for each page. */
 function toolbar(): Html {
-  const save = html`<button data-export title="Save this list as a spreadsheet (⇧⌘E)">Save as spreadsheet…</button>`;
+  const save = html`<button data-export title="Save this list as a spreadsheet (⇧⌘E)">Spreadsheet…</button>`;
   if (page === "orders") return html`${choice("Show", "filter", [["all", "All"], ["ready", "Ready"], ["started", "Started"], ["waiting", "Waiting"], ["done", "Done"]], filter.orders!)}<button data-edit-order="" title="Add a works order (⇧⌘N)">Add…</button>${save}`;
   if (page === "bom") return save;
   if (page !== "buying") return html``;

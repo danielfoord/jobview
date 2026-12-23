@@ -160,7 +160,8 @@ input[type="checkbox"] { width: 15px; height: 15px; flex: none; margin: 1px 0 0;
 .brand span { color: var(--text); }
 .brand svg { width: 20px; height: 20px; }
 .spacer { flex: 1; }
-.toolbar .tools { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* In a narrow window what doesn't fit goes on a second row, not over the search box. */
+.toolbar .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
 .toolbar input { width: 190px; flex: 0 1 auto; min-width: 90px; }
 .brand { margin-right: 4px; }
 .columns { flex: 1; display: flex; min-height: 0; }
@@ -329,6 +330,9 @@ dialog .q { width: 130px; } dialog .p { width: 120px; }
   .cols > .col { overflow: visible; }
   .cols > .col + .col { border-left: 0; border-top: 1px solid var(--line); }
   .pick .shop, .pick td.muted.name { display: none; }
+  /* The badges go under the name, which they would push out. */
+  .pick .named { flex-wrap: wrap; row-gap: 1px; padding-block: 2px; }
+  .pick .named > .name { max-width: 100%; }
 }
 @media (max-width: 1180px) {
   .brand span, .nav .grow, .nav .count, .nav .head, .nav .stages { display: none; }
