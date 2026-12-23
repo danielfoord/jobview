@@ -46,6 +46,9 @@
       "update-key": [
         "node scripts/updates.mjs key"
       ],
+      "update-password": [
+        "node scripts/updates.mjs password"
+      ],
       "infra": [
         "tofu -chdir=infra/google \"$@\""
       ]
