@@ -179,7 +179,7 @@ input[type="checkbox"] { width: 15px; height: 15px; flex: none; margin: 1px 0 0;
 .toolbar { display: flex; align-items: center; gap: 6px; flex: none; min-height: 46px; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
 /* As tall as the toolbar, out to its edges. */
 .brand { flex: none; align-self: stretch; display: flex; align-items: center; gap: 7px; margin: -6px 6px -6px -12px; padding: 0 13px 0 9px; color: var(--on-brand); background: var(--brand); }
-.brand span { font-family: var(--names); font-size: 15px; font-weight: 800; font-stretch: 112%; letter-spacing: -0.025em; line-height: 1; }
+.brand span { font-family: var(--names); font-size: 13px; font-weight: 800; font-stretch: 112%; letter-spacing: -0.025em; line-height: 1; }
 .brand i { font-style: normal; font-weight: 400; }
 .brand svg { width: 28px; height: 28px; }
 .spacer { flex: 1; }
@@ -336,7 +336,7 @@ details > summary { padding: 3px 12px; color: var(--muted); }
 .view p { position: absolute; inset: 0; display: grid; place-content: center; padding: 20px; text-align: center; color: var(--muted); }
 .model-bar .group { max-width: 100%; }
 .model-bar .group button { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.model-bar button svg { width: 15px; height: 15px; }
+:is(.model-bar, .foot) button svg { width: 15px; height: 15px; }
 .model-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 7px 12px 2px; }
 
 /* ------------------------------------------------------------------- forms */

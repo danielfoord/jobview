@@ -280,7 +280,7 @@ function modelCard(i: Item): Html {
     <div class="model-bar">
       ${i.models.length > 1 && html`<div class="group" role="group" aria-label="Model file">${i.models.map((x, at) => html`<button class="small" data-model="${i.key}" data-n="${at}" aria-pressed="${String(at === n)}" title="${x.name}">${label(x)}</button>`)}</div>`}
       ${m.path && !m.flat && html`<button class="small" data-stepview="${i.key}" data-n="${n}" title="${m.name}"><svg aria-hidden="true"><use href="#stepview"/></svg>Open in StepView</button>`}
-      ${m.board && html`<button class="small" data-boardview="${i.key}" data-n="${n}" title="${m.board}">Open in BoardView</button>`}
+      ${m.board && html`<button class="small" data-boardview="${i.key}" data-n="${n}" title="${m.board}"><svg aria-hidden="true"><use href="#boardview"/></svg>Open in BoardView</button>`}
       ${m.path && !m.flat && html`<button class="small" data-fit>Fit</button>`}
       ${add}<button class="small" data-replace-model="${i.key}" data-n="${n}">Replace…</button><button class="small" data-remove-model="${i.key}" data-n="${n}">${removing === `${i.key}\n${m.id ?? m.name}` ? "Really remove it?" : "Remove"}</button>
     </div></div>`;
@@ -326,7 +326,7 @@ function orderPage(o: Order): Html {
         ${card("Steps", html`<ol class="steps">${o.steps.map((_, n) => stepRow(o, n))}</ol>`, html`<span class="plain">${taken ? `${o.steps.length - left} of ${o.steps.length}` : "Start the order to tick them"}</span>`)}
         ${commentsCard({ order: o.key }, o.comments)}
         ${(later.length > 0 || gates.length > 0) && card("Opens the way to", html`<ul class="rows">${later.map((l) => html`<li><span class="grow">${orderLink(l)}</span>${badge(l.status)}</li>`)}${gates.length > 6 ? html`<li>Buying ${plural(gates.length, "part")}</li>` : gates.map((i) => html`<li><span>Buying: ${itemLink(i)}</span></li>`)}</ul>`)}
-        ${o.file && html`<p class="muted foot">File: <code>${o.file}</code> ${o.board && html`<button class="small" data-board-of="${o.key}" title="${o.board}">Open in BoardView</button>`}</p>`}
+        ${o.file && html`<p class="muted foot">File: <code>${o.file}</code> ${o.board && html`<button class="small" data-board-of="${o.key}" title="${o.board}"><svg aria-hidden="true"><use href="#boardview"/></svg>Open in BoardView</button>`}</p>`}
       </div>
       <div class="col">
         ${item && modelCard(item)}
