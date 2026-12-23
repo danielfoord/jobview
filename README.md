@@ -73,6 +73,22 @@ Any part can show a STEP, STL, OBJ or 3MF file, to turn and zoom.
 - A part that sits in a bigger assembly is shown in orange, with the rest see-through.
 - **Open in StepView** opens the file there and selects the part. That needs a StepView that knows `stepview://` links; an older one just opens the file. On Windows and Linux the file opens in the app that your system has for it, without selecting.
 
+## Claude Code
+
+JobView is also an MCP server, so that Claude Code can read and record what the app shows. On macOS, with JobView in Applications:
+
+```sh
+claude mcp add --scope user jobview -- /Applications/JobView.app/Contents/MacOS/jobview mcp
+```
+
+On Windows and Linux, give the path of the installed `jobview` instead. Then, while working on the project, ask for example:
+
+- "Which CJ4 issues are settled in JobView but still open on GitHub?"
+- "The panel screws arrived. Record it."
+- "I finished step 3 of WO-019. The regulator gives 3.31 V: note that."
+
+It has the app's rules: an order that isn't ready can't be started, and nothing is ever ordered. An open window shows a change within a second; it doesn't have to be open. JobView itself never talks to GitHub: it says what belongs to which issue, and Claude Code uses `gh`.
+
 ## How it decides
 
 - **Ready** means every order it follows is done and every part is here.
@@ -115,6 +131,7 @@ The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (t
 | `src-tauri/src/plan.rs` | Reading a project into a snapshot |
 | `src-tauri/src/store.rs` | The database and all the rules |
 | `src-tauri/src/stepview.rs` | Reading a model, and opening it in StepView |
+| `src-tauri/src/mcp.rs` | The MCP server for Claude Code |
 | `src-tauri/tests/project.rs` | The CJ4 plan checked against its design, and built to the end |
 | `src/main.ts` | The pages |
 | `src/viewer.ts`, `src/model.ts` | The 3D view, and reading what the loader packs |

@@ -841,6 +841,25 @@ function moveTo(key: string): boolean {
   return true;
 }
 
+// Something else recorded a change. Not while the user is writing: drawing again would lose the text.
+let stale = false;
+async function refresh(): Promise<void> {
+  if (!stale || record.open || document.activeElement?.closest("form, textarea, [data-price]")) return;
+  stale = false;
+  try {
+    take(await api.load());
+    draw();
+  } catch (e) {
+    say(String(e), true);
+  }
+}
+api.onChange(() => {
+  stale = true;
+  void refresh();
+});
+document.addEventListener("focusout", () => setTimeout(refresh, 300));
+record.addEventListener("close", () => void refresh());
+
 // An app has no page to reload or go back from.
 document.addEventListener("contextmenu", (event) => {
   if (!(event.target as Element).matches("input, textarea")) event.preventDefault();

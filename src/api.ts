@@ -89,3 +89,8 @@ export function onMenu(run: (id: string) => void): void {
 
 /** Whether the menu bar has the keys. */
 export const hasMenu = () => isTauri() && navigator.platform.startsWith("Mac");
+
+/** Calls `run` when another program, such as Claude Code, has changed something. */
+export function onChange(run: () => void): void {
+  if (isTauri()) void listen("changed", run);
+}

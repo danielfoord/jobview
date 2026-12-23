@@ -272,6 +272,20 @@ impl Store {
         Ok(true)
     }
 
+    /// Whether a plan was ever taken on.
+    pub fn is_new(&self) -> Res<bool> {
+        self.db.query_row("SELECT NOT EXISTS (SELECT 1 FROM plan)", [], |r| r.get(0)).map_err(sql)
+    }
+
+    /// Other once another program, such as `jobview mcp`, has changed the database.
+    pub fn version(&self) -> Res<i64> {
+        self.db.pragma_query_value(None, "data_version", |r| r.get(0)).map_err(sql)
+    }
+
+    pub fn today(&self) -> Res<String> {
+        self.db.query_row("SELECT date('now', 'localtime')", [], |r| r.get(0)).map_err(sql)
+    }
+
     pub fn state(&self) -> Res<State> {
         state(&self.db, self.models.as_deref())
     }
@@ -284,7 +298,8 @@ impl Store {
     }
 
     pub fn change(&mut self, change: Change) -> Res<State> {
-        let tx = self.db.transaction().map_err(sql)?;
+        // Holds off the other program from the first look, not only from the first write.
+        let tx = self.db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(sql)?;
         let dir = self.models.as_deref();
         let before = state(&tx, dir)?;
         let removed = match change {
