@@ -2,7 +2,7 @@ import * as api from "./api.ts";
 import { Html, type Value, amount, day, html, money, orderNumber, plural, readMoney, today } from "./format.ts";
 import { themeButton } from "./theme.ts";
 import { after, fillThumbs } from "./thumbs.ts";
-import type { Backup, BackupAction, Change, Item, Order, State, Status } from "./types.ts";
+import type { Backup, BackupAction, Change, Claude, Item, Order, State, Status } from "./types.ts";
 import { offerUpdates } from "./updates.ts";
 import { Viewer } from "./viewer.ts";
 
@@ -11,6 +11,7 @@ const [nav, tools, list, main, detail, status, message] = [$("nav"), $("tools"),
 const searchBox = $<HTMLInputElement>("search");
 const record = $<HTMLDialogElement>("record");
 const backupBox = $<HTMLDialogElement>("backup");
+const claudeBox = $<HTMLDialogElement>("claude");
 
 let state!: State;
 let items = new Map<string, Item>();
@@ -476,7 +477,7 @@ function drawStatus(): void {
   }[page]!();
   const [text, bad] = backupText();
   status.innerHTML = html`<span class="grow">${left || `Spent ${money(spent)}, still to buy at least ${money(to_spend)}${unknowns({ unpriced, undesigned }) && ` + ${unknowns({ unpriced, undesigned })}`}`}</span>
-    <button class="link" data-folder title="Choose the folder with the project's files">${state.folder ? `Models: ${state.folder.split(/[\\/]/).pop()}` : "Models: no folder chosen"}</button><button class="link ${bad && "bad"}" data-backup title="Backup and restore">${text}</button><span title="The version of the project that the quantities are from">Plan ${state.commit}</span>${!api.hasMenu() && html`<button class="link" data-updates>Check for updates</button>`}`.text;
+    <button class="link" data-folder title="Choose the folder with the project's files">${state.folder ? `Models: ${state.folder.split(/[\\/]/).pop()}` : "Models: no folder chosen"}</button><button class="link ${bad && "bad"}" data-backup title="Backup and restore">${text}</button><span title="The version of the project that the quantities are from">Plan ${state.commit}</span>${!api.hasMenu() && html`<button class="link" data-claude>Claude Code</button><button class="link" data-updates>Check for updates</button>`}`.text;
 }
 
 function backupText(): [string, boolean] {
@@ -589,6 +590,45 @@ backupBox.addEventListener("click", async (event) => {
   }
   saving = false;
   await lookAtBackup().catch((e) => say(String(e), true));
+});
+
+async function openClaude(): Promise<void> {
+  const now = await api.claude();
+  drawClaude(now);
+  if (!claudeBox.open) claudeBox.showModal();
+}
+
+function drawClaude({ state, command, by_hand }: Claude, note: Html | string = "", bad = false): void {
+  const says = {
+    missing: html`<p class="note warn">JobView can't find Claude Code on this computer. If it is installed, run this in a terminal:</p><p><code>${by_hand}</code></p>`,
+    unsettled: html`<p class="note warn">Move JobView to Applications and start it from there. Then you can add it here.</p>`,
+    off: html`<p>JobView isn't in Claude Code yet.</p>`,
+    on: html`<p>JobView is in Claude Code, for every project on this computer.</p>`,
+    other: html`<p class="note warn">Claude Code uses another JobView: <code>${command}</code></p>`,
+  }[state];
+  claudeBox.innerHTML = html`<form><h2 id="claude-title">Claude Code</h2>
+    <p class="muted">Claude Code can read what JobView shows, and record purchases and finished work when you ask it to. Your data stays in JobView, but what Claude Code reads goes to Anthropic, like the rest of your conversation with it.</p>
+    ${says}${note && html`<p class="note ${bad && "warn"}" role="status">${note}</p>`}
+    <div class="actions">${(state === "on" || state === "other") && html`<button type="button" data-claude-do="remove">Remove from Claude Code</button>`}<button type="button" data-claude-do="close">Close</button>${(state === "off" || state === "other") && html`<button type="button" class="primary" data-claude-do="add">${state === "off" ? "Add to Claude Code" : "Use this JobView"}</button>`}</div></form>`.text;
+}
+
+claudeBox.addEventListener("click", async (event) => {
+  const todo = (event.target as Element).closest<HTMLElement>("[data-claude-do]")?.dataset.claudeDo;
+  if (!todo) return;
+  if (todo === "close") return claudeBox.close();
+  for (const b of claudeBox.querySelectorAll("button")) b.disabled = b.dataset.claudeDo !== "close";
+  let [note, bad] = [todo === "add" ? "Added. Claude Code has it from its next start." : "Removed. A Claude Code that is running keeps it until it ends.", false];
+  try {
+    await api.setClaude(todo === "add");
+  } catch (e) {
+    [note, bad] = [String(e), true];
+  }
+  try {
+    drawClaude(await api.claude(), note, bad);
+  } catch (e) {
+    claudeBox.close();
+    say(String(e), true);
+  }
 });
 
 function drawDetail(): void {
@@ -774,6 +814,8 @@ document.addEventListener("click", async (event) => {
     sumRecord();
   } else if ("updates" in d) {
     await checkForUpdates();
+  } else if ("claude" in d) {
+    await openClaude();
   } else if ("backup" in d) {
     await openBackup();
   } else if ("folder" in d) {
@@ -902,6 +944,7 @@ async function command(id: string): Promise<void> {
   else if (id === "export") await exportList();
   else if (id === "record") openRecord();
   else if (id === "backup") await openBackup();
+  else if (id === "claude") await openClaude();
   else if (id === "updates") await checkForUpdates();
   else if (!item) say("Choose a part first.");
   else if (id === "add-model") await chooseModel(item);

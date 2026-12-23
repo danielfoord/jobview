@@ -2,6 +2,7 @@
 //! Listens on this machine only. Uses JOBVIEW_DB, or a database that is gone when it stops.
 
 use jobview_lib::backup::Backup;
+use jobview_lib::claude::Claude;
 use jobview_lib::stepview;
 use jobview_lib::store::{Store, export};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -66,6 +67,10 @@ fn call(body: &[u8], store: &Mutex<Store>, backup: Option<&Backup>) -> Result<Ve
         (Some("backup_state"), None) => return text(serde_json::json!(jobview_lib::backup::View { state: jobview_lib::backup::Stand::Off, ..Default::default() })),
         (Some("back_up"), Some(b)) => return text(b.act(serde_json::from_value(args["action"].take()).map_err(|e| e.to_string())?, store, &jobview_lib::project()?)?.into()),
         (Some("back_up"), None) => return Err("Set JOBVIEW_DB to try backups.".into()),
+        (Some("claude_state"), _) => return text(serde_json::json!(Claude::find()?.view()?)),
+        // Not in the real settings: this program is only for trying things out.
+        (Some("set_claude"), _) if std::env::var_os("CLAUDE_CONFIG_DIR").is_none() => return Err("Set CLAUDE_CONFIG_DIR to another folder to try this.".into()),
+        (Some("set_claude"), _) => return text(serde_json::json!(Claude::find()?.set(args["on"] == true)?)),
         _ => {}
     }
     let mut store = store.lock().map_err(|e| e.to_string())?;

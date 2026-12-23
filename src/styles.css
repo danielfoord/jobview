@@ -335,6 +335,11 @@ dialog .q { width: 130px; } dialog .p { width: 120px; }
 #backup select { height: 26px; padding: 0 6px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
 #backup .actions { display: flex; gap: 8px; margin-top: 20px; }
 
+/* Claude Code */
+#claude { width: min(520px, calc(100vw - 40px)); }
+#claude p { margin: 8px 0 0; }
+#claude .actions { display: flex; gap: 8px; }
+
 /* Updates */
 .updates { width: min(480px, calc(100vw - 40px)); }
 .updates p { margin: 8px 0 0; }
