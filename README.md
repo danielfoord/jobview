@@ -1,3 +1,5 @@
+![JobView: Know what’s next.](docs/banner.png)
+
 # JobView
 
 Parts lists, buying and works orders for a build, for macOS, Windows and Linux. Built with Rust, Tauri 2 and
