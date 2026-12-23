@@ -226,11 +226,12 @@ td.n { white-space: nowrap; }
 .pick tr:not(.part-head) td { border-bottom: 1px solid var(--hover-soft); }
 .pick tr { scroll-margin: 54px 0 4px; }
 .order-list li { scroll-margin: 30px 0 4px; }
-.pick .q { width: 68px; } .pick .p { width: 82px; } .pick .c { width: 320px; } .pick .tick { width: 36px; } .pick .shop { width: 122px; }
+.pick .q { width: 68px; } .pick .p { width: 82px; } .pick .c { width: 372px; } .pick .tick { width: 36px; } .pick .shop { width: 122px; }
 .pick :is(th, td) { padding-inline: 8px; }
 .pick :is(th, td):is(:first-child, :last-child) { padding-inline: 12px; }
 .pick td.tick { padding-right: 0; }
 .bom .q { width: 90px; }
+.bom td.cost { white-space: normal; }
 .pick td.tick input { display: block; margin: 0; }
 .pick td input:not([type]) { height: 21px; padding: 0 6px; text-align: right; }
 .named { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -349,7 +350,7 @@ dialog .q { width: 130px; } dialog .p { width: 120px; }
 :is(#history, #problems, #plan) .scroll { max-height: calc(100vh - 340px); margin-top: 12px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); }
 .history li { display: flex; align-items: start; gap: 12px; padding: 7px 10px 8px; }
 .history li + li { border-top: 1px solid var(--line); }
-.history li p { margin: 0; overflow-wrap: anywhere; }
+:is(#history, #problems) .history p { margin: 0; overflow-wrap: anywhere; }
 .history details > summary { padding: 2px 0; }
 .differs td { padding: 4px 10px; vertical-align: top; border-top: 1px solid var(--hover-soft); }
 .differs .how { width: 76px; color: var(--muted); }

@@ -155,7 +155,7 @@ const atLeast = html`<small>at least </small>`;
 /** What is on its way, by shop and day. */
 function deliveries(): Html[] {
   const by = Map.groupBy(state.purchases.filter((p) => !p.arrived_on), (p) => `${p.supplier}\n${p.ordered_on}`);
-  return [...by.values()].map((of) => card(`On its way: ${of[0]!.supplier || "shop not noted"}, ${day(of[0]!.ordered_on)}`, html`<ul class="rows">${of.map((p) => {
+  return [...by.values()].map((of) => about(items.get(of[0]!.item)?.name ?? of[0]!.item) ?? card(`On its way: ${of[0]!.supplier || "shop not noted"}, ${day(of[0]!.ordered_on)}`, html`<ul class="rows">${of.map((p) => {
     const i = items.get(p.item);
     if (!i) return html`<li><span class="grow bad">${p.item}: not in the parts list</span></li>`;
     return html`<li data-item="${i.key}">${thumb(i)}<span class="grow">${itemLink(i)}</span><span class="muted">${amount(p.qty, i.unit)}</span><button class="small" data-arrive="${p.id}">Arrived</button></li>`;
@@ -505,7 +505,7 @@ function drawMain(): void {
 /** On every page, since the figures on any of them may be wrong. */
 function problemsNotice(): Value {
   const [first, ...rest] = state.problems;
-  return first && html`<p class="notice wrong" role="alert"><span class="grow">${first.text}${rest.length > 0 && ` And ${plural(rest.length, "more problem")}.`}</span><button class="small" data-problems>What to do…</button></p>`;
+  return first && html`<p class="notice wrong" role="alert"><span class="grow">${prose(first.text)}${rest.length > 0 && ` And ${plural(rest.length, "more problem")}.`}</span><button class="small" data-problems>What to do…</button></p>`;
 }
 
 function drawStatus(): void {
@@ -727,7 +727,7 @@ function openProblems(): void {
   const link = (key: string | null, of: ReadonlyMap<string, { name: string }>, what: "item" | "order") => key !== null && of.has(key) && html`<button type="button" class="small" data-show-${new Html(what)}="${key}">Show</button>`;
   problemsBox.innerHTML = html`<form><h2 id="problems-title">${plural(state.problems.length, "problem")} with the list</h2>
     <p class="muted">Everything else works. Figures that these touch may be wrong.</p>
-    <div class="scroll"><ul class="history">${state.problems.map((p) => html`<li><div class="grow"><p>${p.text}</p><p class="muted">${p.todo}</p></div>${link(p.order, orders, "order") || link(p.item, items, "item")}</li>`)}</ul></div>
+    <div class="scroll"><ul class="history">${state.problems.map((p) => html`<li><div class="grow"><p>${prose(p.text)}</p><p class="muted">${p.todo}</p></div>${link(p.order, orders, "order") || link(p.item, items, "item")}</li>`)}</ul></div>
     <div class="actions"><button type="button" data-history>History…</button><button type="button" data-dialog-close>Close</button></div></form>`.text;
   if (!problemsBox.open) problemsBox.showModal();
 }

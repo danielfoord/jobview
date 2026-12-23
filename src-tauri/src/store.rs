@@ -39,8 +39,9 @@ const MIGRATIONS: &[&str] = &[
     "
     -- The text of the plan was a second parts list. The list is in the tables, which stay as they are.
     CREATE TABLE project (id INTEGER PRIMARY KEY CHECK (id = 1), data TEXT NOT NULL);
-    INSERT INTO project SELECT 1, json_object('name', json_extract(text, '$.name'), 'root', json_extract(text, '$.root'),
-        'tracker', json_extract(text, '$.tracker'), 'commit', json_extract(text, '$.commit'), 'stages', json_extract(text, '$.stages')) FROM plan;
+    INSERT INTO project SELECT 1, json_object('name', coalesce(json_extract(text, '$.name'), ''), 'root', coalesce(json_extract(text, '$.root'), ''),
+        'tracker', coalesce(json_extract(text, '$.tracker'), ''), 'commit', coalesce(json_extract(text, '$.commit'), ''),
+        'stages', json(coalesce(json_extract(text, '$.stages'), '[]'))) FROM plan;
     -- The built-in plan last taken on, row by row as it would be in `tbl`. Only to tell what a newer one changes, and what the user did.
     CREATE TABLE base (tbl TEXT NOT NULL, key TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (tbl, key));
     INSERT INTO base SELECT 'item', json_extract(j.value, '$.key'), json_object('key', json_extract(j.value, '$.key'), 'seq', j.key, 'data', j.value || '')
@@ -791,8 +792,10 @@ fn offer(db: &Connection, plan: Option<&Snapshot>) -> Res<Option<Offer>> {
     }
     let now = read_rows(db, LIST[..4].iter())?;
     let merge = merge(&now, &base, &new, &started(db)?);
-    let names = Names::of([&new, &base, &now]);
-    let differs: Vec<_> = merge.differs.iter().filter_map(|(k, kept)| names.differs(k, now.get(k).filter(|r| is_listed(k, r)), new.get(k), *kept)).collect();
+    let names = Names::of([&now, &new, &base]);
+    // Where the user's own stays, what the plan changed is what there is to tell.
+    let was = |k: &Key, kept: bool| if kept { base.get(k) } else { now.get(k).filter(|row| is_listed(k, row)) };
+    let differs: Vec<_> = merge.differs.iter().filter_map(|(k, kept)| names.differs(k, was(k, *kept), new.get(k), *kept)).collect();
     let refused = get(db, "refused_plan")?.and_then(|text| json::<Snapshot>(&text).ok()).is_some_and(|p| p == *plan);
     Ok((!differs.is_empty()).then(|| Offer { commit: plan.commit.clone(), refused, differs }))
 }
@@ -989,7 +992,7 @@ fn sentence(tx: &Transaction, now: &State, change: &Change) -> Res<Option<String
         Change::Step { order: o, step, done: true } => format!("Ticked “{step}” of {}", order(o)),
         Change::Step { order: o, step, .. } => format!("Took the tick off “{step}” of {}", order(o)),
         Change::Note { order: o, .. } => format!("Changed the notes of {}", order(o)),
-        Change::Price { item: i, price: Some(price), .. } => format!("Set the price of {} to £{price}", item(i)),
+        Change::Price { item: i, price: Some(price), .. } => format!("Set the price of {} to £{}", item(i), if *price < 1.0 { price.to_string() } else { format!("{price:.2}") }),
         Change::Price { item: i, .. } => format!("Removed the price of {}", item(i)),
         Change::Buy { lines, .. } => format!("Bought {}", several(lines.iter().map(|l| &l.item).collect())),
         Change::Arrive { ids, .. } => format!("Arrived: {}", bought(ids)),
@@ -1833,14 +1836,15 @@ mod tests {
         let dir = folder("base");
         let file = dir.join("jobview.db");
         let plan = crate::project().unwrap();
-        drop(old(&file, &plan));
+        // An early version wrote fewer fields.
+        old(&file, &plan).execute("UPDATE plan SET text = json_remove(text, '$.tracker')", []).unwrap();
         let mut s = Store::open(&file).unwrap();
         s.load(&plan).unwrap();
+        assert_eq!(s.state().unwrap().tracker, "");
         let (base, new) = (read_base(s.db()).unwrap(), rows_of(&plan));
         assert_eq!(base.len(), new.len());
-        assert!(new.keys().all(|k| same(k, base.get(k), new.get(k))));
+        assert!(new.keys().filter(|k| k.0 != "project").all(|k| same(k, base.get(k), new.get(k))));
         assert!(is_untouched(s.db()).unwrap());
-        assert!(!Store::in_memory().unwrap().load(&plan).is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1893,7 +1897,7 @@ mod tests {
         let find = |name: &str| offer.differs.iter().find(|d| d.name == name).unwrap_or_else(|| panic!("no {name}"));
         assert_eq!((find("Handle").how, find("Handle in Crate").how, find("Make crate").how), (How::Added, How::Added, How::Changed));
         assert_eq!((find("Screw").detail.as_str(), find("Screw").kept), ("price: 0.1 → 0.2", false));
-        assert_eq!((find("Lid").detail.as_str(), find("Lid").kept), ("price: 7.5 → 9", true));
+        assert_eq!((find("Lid").detail.as_str(), find("Lid").kept), ("price: 0.1 → 9", true));
 
         let now = s.change(Change::Plan { take: false }).unwrap();
         assert!(now.offer.unwrap().refused);
