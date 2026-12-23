@@ -24,6 +24,7 @@ rusqlite = { version = "0.44", features = ["bundled"] }
 toml = { version = "1", features = ["preserve_order"] }
 indexmap = { version = "2", features = ["serde"] }
 csv = "1"
+dirs = "7"
 zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 quick-xml = "0.43"
 # Reads STEP, STL, OBJ and 3MF files. From the app StepView.

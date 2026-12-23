@@ -1,3 +1,4 @@
+mod mcp;
 #[cfg(target_os = "macos")]
 mod menu;
 pub mod plan;
@@ -5,14 +6,16 @@ pub mod stepview;
 pub mod store;
 mod theme;
 
+use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 use store::{Change, State, Store};
-#[cfg(target_os = "macos")]
-use tauri::Emitter;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 /// The CJ4 project as last read by `npm run snapshot`.
 pub const PROJECT: &str = include_str!("../../projects/cj4/snapshot.json");
+
+/// As in tauri.conf.json. Names the folder with the data.
+const IDENTIFIER: &str = "io.github.danielfoord.jobview";
 
 pub fn project() -> Result<plan::Snapshot, String> {
     serde_json::from_str(PROJECT).map_err(|e| format!("snapshot.json: {e}"))
@@ -59,6 +62,54 @@ fn export(store: tauri::State<Shared>, what: String, path: String) -> Result<(),
     std::fs::write(&path, format!("\u{feff}{text}")).map_err(|e| format!("Can't write {path}: {e}"))
 }
 
+/// JOBVIEW_DB: another database, to try things out without touching the real one.
+fn database() -> Result<PathBuf, String> {
+    if let Some(file) = std::env::var_os("JOBVIEW_DB") {
+        return Ok(file.into());
+    }
+    let dir = dirs::data_dir().ok_or("There is no folder for the data of apps.")?.join(IDENTIFIER);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("Can't make {}: {e}", dir.display()))?;
+    let file = dir.join("jobview.db");
+    // What was recorded when the app was called Jobcard.
+    let old = dir.with_file_name("io.github.danielfoord.jobcard").join("jobcard.db");
+    if !file.exists() && old.exists() {
+        store::copy(&old, &file)?;
+    }
+    Ok(file)
+}
+
+/// Tells the page when another program has changed the database.
+fn watch(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        let version = || app.state::<Shared>().get().and_then(|s| s.version()).ok();
+        let mut seen = version();
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(1));
+            let now = version();
+            if now.is_some() && now != seen {
+                seen = now;
+                let _ = app.emit("changed", ());
+            }
+        }
+    });
+}
+
+/// `jobview mcp`: see mcp.rs.
+pub fn serve_mcp() {
+    let run = || {
+        let mut store = Store::open(&database()?)?;
+        // The app's own plan may be newer than this program's.
+        if store.is_new()? {
+            store.load(&project()?)?;
+        }
+        mcp::serve(&mut store)
+    };
+    if let Err(e) = run() {
+        eprintln!("jobview: {e}");
+        std::process::exit(1);
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -66,24 +117,10 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             theme::init(app.handle());
-            // JOBVIEW_DB: another database, to try things out without touching the real one.
-            let file = match std::env::var_os("JOBVIEW_DB") {
-                Some(file) => file.into(),
-                None => {
-                    let dir = app.path().app_data_dir()?;
-                    std::fs::create_dir_all(&dir)?;
-                    let file = dir.join("jobview.db");
-                    // What was recorded when the app was called Jobcard.
-                    let old = dir.with_file_name("io.github.danielfoord.jobcard").join("jobcard.db");
-                    if !file.exists() && old.exists() {
-                        store::copy(&old, &file)?;
-                    }
-                    file
-                }
-            };
-            let mut store = Store::open(&file)?;
+            let mut store = Store::open(&database()?)?;
             store.load(&project()?)?;
             app.manage(Shared(Mutex::new(store)));
+            watch(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![load, change, mesh, show, export, theme::set_theme]);
@@ -95,4 +132,13 @@ pub fn run() {
     });
 
     builder.run(tauri::generate_context!()).expect("can't start JobView");
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_data_is_where_tauri_keeps_it() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(conf["identifier"], super::IDENTIFIER);
+    }
 }
