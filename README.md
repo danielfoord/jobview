@@ -79,15 +79,18 @@ By hand, from a folder: `jobview.db` and `jobview.models` in the backup folder a
 
 File ▸ Backup and Restore… ▸ Use Google Drive… opens Google's sign-in in your browser. JobView then saves to the folder `JobView` in your Drive. It asks only for the permission `drive.file`: it can see the files it made there, and nothing else of yours. What keeps it signed in is in the system's keychain. "Sign out of Google" takes the permission back; the backup stays in your Drive.
 
-Google has to know the app first, as a "client" in a Google Cloud project. That is done once and costs nothing:
+Google has to know the app first, as a "client" in a Google Cloud project. That is done once. GitHub Actions keeps the project as [OpenTofu](infra/google/main.tf) says: a pull request shows what would change, the merge applies it, and every Monday it checks that nobody changed it by hand ([tofu.yml](.github/workflows/tofu.yml)). There is no key to keep: Google trusts that workflow in this repository. Someone has to tell it to, once, and again whenever [infra/bootstrap](infra/bootstrap/main.tf) changes:
 
 ```sh
+gcloud auth login
 gcloud auth application-default login
-devbox run infra init
-devbox run infra apply -var project_id=jobview-<something of your own>
+devbox run bootstrap <billing account>   # without one, it lists yours
+gh workflow run tofu.yml
 ```
 
-[OpenTofu](infra/google/main.tf) makes the project and switches on the Drive API. Google lets nobody automate the rest, so open the three links it prints:
+That makes the project, a bucket for OpenTofu's state, and the two identities of the workflow: one that only reads, and one, for `main` only, that can switch APIs on and off. The state holds no secrets, but it does have the number of the billing account. For a fork, change the names under `locals` in both `main.tf` files, and the identities in `tofu.yml`.
+
+Google lets nobody automate the rest, so open the three links in the summary of that run:
 
 1. **Sign-in page:** the app's name `JobView`, your email address, and the audience External.
 2. **Publish app**, under Audience. Left on Testing, Google signs you out every 7 days and the backups stop.
@@ -96,8 +99,6 @@ devbox run infra apply -var project_id=jobview-<something of your own>
 Then choose that file in JobView: Backup and Restore… ▸ Set up Google Drive…. Keep it somewhere other than this computer too: after losing the computer you need it, or a new secret for the same client, to reach the backup. A client of another project can't see these files, though you still can, in your Drive.
 
 To build the client into the app, so that nobody has to choose a file, set `JOBVIEW_GOOGLE_CLIENT_ID` and `JOBVIEW_GOOGLE_CLIENT_SECRET` when building. Releases take them from the repository's secrets of the same names.
-
-OpenTofu's state stays in `infra/google` on your computer, outside git. It holds no secrets.
 
 To try things without touching it, set `JOBVIEW_DB` to another file. That one has no backup, unless `JOBVIEW_BACKUP` names a folder for it.
 
@@ -176,7 +177,8 @@ The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (t
 | `src-tauri/src/stepview.rs` | Reading a model, and opening it in StepView |
 | `src-tauri/src/backup.rs` | The backup, and restoring it |
 | `src-tauri/src/place.rs`, `src-tauri/src/google.rs` | Where the backup is kept: a folder, or Google Drive |
-| `infra/google` | The Google Cloud project for signing in, in OpenTofu |
+| `infra/google` | The Google Cloud side of signing in, in OpenTofu. `tofu.yml` applies it |
+| `infra/bootstrap`, `scripts/bootstrap.sh` | What that needs first: the project, the state and who may do what |
 | `src-tauri/src/cloud.rs` | Whether iCloud has a file yet |
 | `src-tauri/src/mcp.rs` | The MCP server for Claude Code |
 | `src-tauri/tests/project.rs` | The CJ4 plan checked against its design, and built to the end |
