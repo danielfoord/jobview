@@ -1,5 +1,5 @@
-//! A copy of everything the user recorded, in a folder that another program takes off this computer: iCloud Drive,
-//! unless the user chose another.
+//! A copy of everything the user recorded, off this computer: in Google Drive, or in a folder that another program
+//! copies, such as iCloud Drive's, which is used unless the user chose.
 //!
 //! ```text
 //! JobView/jobview.db        as it is now
@@ -11,18 +11,25 @@
 //! the id of the copy it last wrote. If the folder holds any other, nothing is written until the user has chosen.
 
 use crate::cloud;
+use crate::google::Google;
+use crate::place::{Folder, Place, Res, io};
 use crate::store::{self, Store, get, set, sql};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-type Res<T> = Result<T, String>;
+/// In place of a folder, in the settings and for the page.
+const GOOGLE: &str = "google-drive:";
 
+const LATEST: &str = "jobview.db";
+const MODELS: &str = "jobview.models/";
+const VERSIONS: &str = "versions/";
 const DAYS: usize = 30;
 
 #[derive(Serialize, Clone, Copy, Default, PartialEq, Debug)]
@@ -56,6 +63,8 @@ pub struct View {
     pub uploaded: Option<bool>,
     /// Why not, as macOS puts it.
     pub upload_error: Option<String>,
+    /// Whether signing in to Google is possible: this JobView has a Google client.
+    pub google: bool,
     /// Where a database that couldn't be read was put.
     pub damaged: Option<String>,
 }
@@ -84,6 +93,13 @@ pub enum Action {
         path: String,
     },
     Usual,
+    /// Signs in, in the browser, and saves there from then on.
+    Google,
+    /// The file that Google gives for a new client.
+    GoogleClient {
+        path: String,
+    },
+    GoogleSignOut,
     Off,
 }
 
@@ -91,28 +107,8 @@ pub struct Backup {
     db: PathBuf,
     usual: Option<PathBuf>,
     damaged: Option<PathBuf>,
+    google: Google,
     last: Mutex<View>,
-}
-
-fn io(what: &Path) -> impl FnOnce(std::io::Error) -> String + '_ {
-    move |e| format!("{}: {e}", what.display())
-}
-
-/// Never leaves half a file under the real name.
-fn put(from: &Path, to: &Path) -> Res<()> {
-    let part = to.with_extension("part");
-    fs::copy(from, &part).map_err(io(to))?;
-    File::options().write(true).open(&part).and_then(|f| f.sync_all()).map_err(io(to))?;
-    fs::rename(&part, to).map_err(io(to))
-}
-
-/// iCloud used to leave `.name.icloud` for a file that is only on the server.
-fn there(file: &Path) -> Res<bool> {
-    let name = file.file_name().unwrap_or_default().to_string_lossy();
-    if !file.exists() && file.with_file_name(format!(".{name}.icloud")).exists() {
-        return Err("The backup is still being downloaded from iCloud.".into());
-    }
-    file.try_exists().map_err(io(file))
 }
 
 fn now(db: &Connection, format: &str) -> Res<String> {
@@ -175,14 +171,9 @@ fn is_daily(name: &str) -> bool {
     day.len() == 10 && day.char_indices().all(|(n, c)| if n == 4 || n == 7 { c == '-' } else { c.is_ascii_digit() })
 }
 
-fn versions(folder: &Path) -> Vec<String> {
-    let mut all: Vec<_> = fs::read_dir(folder.join("versions"))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|f| f.file_name().to_string_lossy().into_owned())
-        .filter(|n| n.starts_with("jobview-") && n.ends_with(".db"))
-        .collect();
+fn versions(files: &HashMap<String, u64>) -> Vec<String> {
+    let mut all: Vec<_> =
+        files.keys().filter_map(|n| n.strip_prefix(VERSIONS)).filter(|n| n.starts_with("jobview-") && n.ends_with(".db") && !n.contains('/')).map(String::from).collect();
     all.sort_by(|a, b| b.cmp(a));
     all
 }
@@ -223,7 +214,7 @@ impl Backup {
     /// `usual`: where to, unless the user chose. Its parent must exist, or it isn't used.
     pub fn new(db: PathBuf, usual: Option<PathBuf>, damaged: Option<PathBuf>) -> Self {
         let usual = usual.filter(|u| u.parent().is_some_and(Path::is_dir));
-        Self { db, usual, damaged, last: Mutex::default() }
+        Self { google: Google::new(&db), db, usual, damaged, last: Mutex::default() }
     }
 
     /// As last seen. Doesn't wait for the folder, which can be slow.
@@ -260,6 +251,7 @@ impl Backup {
         let mut view = View {
             usual: self.usual.as_ref().map(|u| u.to_string_lossy().into_owned()),
             damaged: self.damaged.as_ref().map(|d| d.to_string_lossy().into_owned()),
+            google: self.google.has_client(),
             ..View::default()
         };
         if let Err(e) = self.save(&mut view) {
@@ -275,7 +267,13 @@ impl Backup {
     }
 
     fn look_up(&self, view: &mut View) {
-        let Some(folder) = view.folder.as_ref().map(PathBuf::from) else { return };
+        let Some(folder) = view.folder.as_ref() else { return };
+        if folder == GOOGLE {
+            // It has said so itself.
+            view.uploaded = Some(true);
+            return;
+        }
+        let folder = PathBuf::from(folder);
         let models = self.open().and_then(|db| model_files(&db)).unwrap_or_default();
         let files = std::iter::once(folder.join("jobview.db")).chain(models.iter().map(|m| folder.join("jobview.models").join(m)));
         for state in files.filter_map(|f| cloud::uploaded(&f)) {
@@ -294,6 +292,10 @@ impl Backup {
             Some(chosen) => Some(chosen.into()),
             None => self.usual.clone(),
         })
+    }
+
+    fn place(&self, folder: &Path) -> Box<dyn Place + '_> {
+        if folder == Path::new(GOOGLE) { Box::new(&self.google) } else { Box::new(Folder(folder.into())) }
     }
 
     /// One program at a time. Free again when the file is dropped.
@@ -315,12 +317,12 @@ impl Backup {
     }
 
     /// Copied here first: SQLite would leave files of its own next to one it opens.
-    fn read(&self, file: &Path, desk: &Path) -> Res<Connection> {
+    fn read(&self, place: &dyn Place, name: &str, desk: &Path) -> Res<Connection> {
         let here = desk.join("read.db");
-        fs::copy(file, &here).map_err(io(file))?;
+        place.fetch(name, &here)?;
         let db = Connection::open(&here).map_err(sql)?;
-        let sound: String = db.query_row("PRAGMA quick_check(1)", [], |r| r.get(0)).map_err(|e| format!("The copy in {} can't be read: {e}", file.display()))?;
-        if sound == "ok" { Ok(db) } else { Err(format!("The copy in {} is damaged: {sound}", file.display())) }
+        let sound: String = db.query_row("PRAGMA quick_check(1)", [], |r| r.get(0)).map_err(|e| format!("The backup {name} can't be read: {e}"))?;
+        if sound == "ok" { Ok(db) } else { Err(format!("The backup {name} is damaged: {sound}")) }
     }
 
     fn save(&self, view: &mut View) -> Res<()> {
@@ -332,14 +334,12 @@ impl Backup {
             return Ok(());
         };
         view.folder = Some(folder.to_string_lossy().into_owned());
-        if !folder.parent().is_some_and(Path::is_dir) {
-            return Err(format!("{} isn't there. Is the disk connected?", folder.display()));
-        }
-        view.versions = versions(&folder);
+        let place = self.place(&folder);
+        let mut files = place.files()?;
+        view.versions = versions(&files);
         let desk = self.desk()?;
-        let latest = folder.join("jobview.db");
-        let theirs = if there(&latest)? {
-            let copy = self.read(&latest, &desk)?;
+        let theirs = if files.contains_key(LATEST) {
+            let copy = self.read(&*place, LATEST, &desk)?;
             view.at = get(&copy, "backup_at")?;
             view.holds = Some(holds(&copy)?);
             Some(get(&copy, "backup_id")?.unwrap_or_default())
@@ -356,14 +356,13 @@ impl Backup {
             return Ok(());
         }
 
-        let from = self.db.with_extension("models");
-        let to = folder.join("jobview.models");
-        let size = |file: &Path| fs::metadata(file).ok().map(|m| m.len());
+        let models = self.db.with_extension("models");
         for name in model_files(&db)? {
-            let (from, to) = (from.join(&name), to.join(&name));
-            if size(&from).is_some() && size(&from) != size(&to) {
-                fs::create_dir_all(folder.join("jobview.models")).map_err(io(&to))?;
-                put(&from, &to)?;
+            let (from, to) = (models.join(&name), format!("{MODELS}{name}"));
+            if let Ok(meta) = fs::metadata(&from)
+                && files.get(&to) != Some(&meta.len())
+            {
+                place.store(&from, &to)?;
             }
         }
         let sum = digest(&db)?;
@@ -383,17 +382,19 @@ impl Backup {
         let copy = desk.join("copy.db");
         store::copy(&self.db, &copy)?;
         // What the copy holds, which may be newer than the sum above.
-        let sum = digest(&self.read(&copy, &desk)?)?;
-        let days = folder.join("versions");
-        fs::create_dir_all(&days).map_err(io(&days))?;
-        put(&copy, &latest)?;
-        put(&copy, &days.join(format!("jobview-{}.db", &at[..10])))?;
+        let sum = digest(&self.read(&Folder(desk.to_path_buf()), "copy.db", &desk)?)?;
+        let today = format!("{VERSIONS}jobview-{}.db", &at[..10]);
+        place.store(&copy, LATEST)?;
+        place.store(&copy, &today)?;
         set(&db, "backup_digest", Some(&sum))?;
-        view.versions = versions(&folder);
+        files.insert(today, 0);
+        view.versions = versions(&files);
         for old in outdated(&view.versions) {
-            let _ = fs::remove_file(days.join(old));
+            // One that stays is tried again tomorrow.
+            let _ = place.remove(&format!("{VERSIONS}{old}"));
         }
-        view.versions = versions(&folder);
+        let gone: Vec<_> = outdated(&view.versions).into_iter().cloned().collect();
+        view.versions.retain(|v| !gone.contains(v));
         (view.state, view.at, view.holds) = (Stand::Saved, Some(at), Some(holds(&db)?));
         Ok(())
     }
@@ -416,15 +417,13 @@ impl Backup {
                 let _lock = self.lock()?;
                 let db = self.open()?;
                 let folder = self.folder(&db)?.ok_or("No backup folder is chosen.")?;
-                let days = folder.join("versions");
-                fs::create_dir_all(&days).map_err(io(&days))?;
-                let aside = days.join(format!("jobview-{}-replaced.db", now(&db, "%Y-%m-%d-%H%M%S")?));
-                let models = folder.join("jobview.models");
-                if models.exists() {
-                    fs::rename(&models, aside.with_extension("models")).map_err(io(&models))?;
+                let place = self.place(&folder);
+                let files = place.files()?;
+                let aside = format!("{VERSIONS}jobview-{}-replaced", now(&db, "%Y-%m-%d-%H%M%S")?);
+                for name in files.keys().filter_map(|n| n.strip_prefix(MODELS)) {
+                    place.rename(&format!("{MODELS}{name}"), &format!("{aside}.models/{name}"))?;
                 }
-                let latest = folder.join("jobview.db");
-                fs::rename(&latest, &aside).map_err(io(&latest))?;
+                place.rename(LATEST, &format!("{aside}.db"))?;
             }
             Action::Folder { path } => {
                 let path = PathBuf::from(path);
@@ -438,6 +437,15 @@ impl Backup {
                 set(&self.open()?, "backup_folder", Some(&own.to_string_lossy()))?;
             }
             Action::Usual => set(&self.open()?, "backup_folder", None)?,
+            Action::Google => {
+                self.google.sign_in(|url| tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| format!("Can't open the browser: {e}")))?;
+                set(&self.open()?, "backup_folder", Some(GOOGLE))?;
+            }
+            Action::GoogleClient { path } => self.google.set_client(Path::new(&path))?,
+            Action::GoogleSignOut => {
+                set(&self.open()?, "backup_folder", Some(""))?;
+                self.google.sign_out()?;
+            }
             Action::Off => set(&self.open()?, "backup_folder", Some(""))?,
         }
         self.run();
@@ -446,32 +454,32 @@ impl Backup {
 
     fn fetch(&self, version: Option<&str>) -> Res<Fetched> {
         let folder = self.folder(&self.open()?)?.ok_or("No backup folder is chosen.")?;
-        let latest = folder.join("jobview.db");
-        let from = match version {
-            None => latest.clone(),
-            Some(v) if versions(&folder).iter().any(|n| n == v) => folder.join("versions").join(v),
-            Some(_) => return Err("There is no such backup.".into()),
-        };
-        if !there(&from)? {
-            return Err("There is no backup in that folder.".into());
+        let place = self.place(&folder);
+        let files = place.files()?;
+        let from = version.map_or(LATEST.to_string(), |v| format!("{VERSIONS}{v}"));
+        if !files.contains_key(&from) || version.is_some_and(|v| !versions(&files).iter().any(|n| n == v)) {
+            return Err("There is no such backup.".into());
         }
         let dir = self.desk()?;
         // A newest copy that can't be read mustn't keep an older one from being restored.
-        let newest = if latest.exists() { self.read(&latest, &dir).ok().map(|db| get(&db, "backup_id").map(Option::unwrap_or_default)).transpose()? } else { None };
-        let copy = self.read(&from, &dir)?;
+        let newest =
+            if files.contains_key(LATEST) { self.read(&*place, LATEST, &dir).ok().map(|db| get(&db, "backup_id").map(Option::unwrap_or_default)).transpose()? } else { None };
+        let copy = self.read(&*place, &from, &dir)?;
         // One that was replaced has model files of its own.
-        let models = Some(from.with_extension("models")).filter(|m| m.is_dir()).unwrap_or_else(|| folder.join("jobview.models"));
+        let own = format!("{}.models/", from.trim_end_matches(".db"));
+        let models = if files.keys().any(|n| n.starts_with(&own)) { own } else { MODELS.into() };
         let to = dir.join("models");
         fs::create_dir_all(&to).map_err(io(&to))?;
         let mut missing = 0;
         for name in model_files(&copy)? {
-            if there(&models.join(&name))? {
-                fs::copy(models.join(&name), to.join(&name)).map_err(io(&models.join(&name)))?;
+            let from = format!("{models}{name}");
+            if files.contains_key(&from) {
+                place.fetch(&from, &to.join(&name))?;
             } else {
                 missing += 1;
             }
         }
-        let highest = fs::read_dir(folder.join("jobview.models")).into_iter().flatten().flatten().filter_map(|f| f.path().file_stem()?.to_str()?.parse().ok()).max().unwrap_or(0);
+        let highest = files.keys().filter_map(|n| n.strip_prefix(MODELS)?.split('.').next()?.parse().ok()).max().unwrap_or(0);
         Ok(Fetched { dir, newest, highest, missing })
     }
 
@@ -679,7 +687,7 @@ mod tests {
         one.price(1.0);
         one.backup.run();
         let days = root.join("cloud/JobView/versions");
-        let today = versions(&root.join("cloud/JobView"))[0].clone();
+        let today = one.backup.last().versions[0].clone();
         fs::rename(days.join(today), days.join("jobview-2020-01-01.db")).unwrap();
         one.price(2.0);
         one.add_model("solid two");
@@ -708,7 +716,7 @@ mod tests {
         assert_eq!(two.backup.run().state, Stand::Found);
         two.act(Action::Keep).unwrap();
         assert_eq!(two.backup.last().state, Stand::Saved);
-        let replaced = versions(&root.join("cloud/JobView")).into_iter().find(|v| v.ends_with("-replaced.db")).unwrap();
+        let replaced = two.backup.last().versions.into_iter().find(|v| v.ends_with("-replaced.db")).unwrap();
         two.act(Action::Restore { version: Some(replaced) }).unwrap();
         assert_eq!((two.priced(), two.models()), (Some(1.0), vec!["solid one".to_string()]));
         clear(&root);
@@ -745,6 +753,51 @@ mod tests {
         one.act(Action::Off).unwrap();
         assert_eq!(one.backup.last().state, Stand::Off);
         assert!(one.act(Action::Folder { path: one.dir.to_string_lossy().into() }).is_err());
+        clear(&root);
+    }
+
+    #[test]
+    fn google_drive_keeps_it_as_well() {
+        let (root, server) = (cloud("google"), crate::google::fake::start());
+        let signed_in = |name: &str| {
+            let mut c = computer(&root, name);
+            c.backup.google = server.google(&c.backup.db);
+            c.backup.google.sign_in(crate::google::fake::browser("code=x")).unwrap();
+            set(&c.backup.open().unwrap(), "backup_folder", Some(GOOGLE)).unwrap();
+            c
+        };
+        let old = signed_in("old");
+        assert_eq!(old.backup.run().state, Stand::Empty);
+        old.price(12.5);
+        old.add_model("solid one");
+        let view = old.backup.run();
+        assert_eq!((view.state, view.uploaded, view.error), (Stand::Saved, Some(true), None));
+        // The model, the newest and the day's. Then nothing, for nothing is new.
+        assert_eq!(server.drive.lock().unwrap().uploads, 3);
+        old.backup.run();
+        assert_eq!(server.drive.lock().unwrap().uploads, 3);
+
+        let new = signed_in("new");
+        assert_eq!(new.backup.run().state, Stand::Found);
+        assert_eq!(new.act(Action::Restore { version: None }).unwrap(), 0);
+        assert_eq!((new.priced(), new.models(), new.backup.last().state), (Some(12.5), vec!["solid one".to_string()], Stand::Saved));
+        new.price(13.0);
+        assert_eq!(new.backup.run().state, Stand::Saved);
+
+        old.price(1.0);
+        assert_eq!(old.backup.run().state, Stand::Found);
+        old.act(Action::Keep).unwrap();
+        assert_eq!(old.backup.last().state, Stand::Saved);
+        let replaced = old.backup.last().versions.into_iter().find(|v| v.ends_with("-replaced.db")).unwrap();
+        old.act(Action::Restore { version: Some(replaced) }).unwrap();
+        assert_eq!((old.priced(), old.models()), (Some(13.0), vec!["solid one".to_string()]));
+
+        server.drive.lock().unwrap().full = true;
+        old.price(3.0);
+        let view = old.backup.run();
+        assert!(view.state == Stand::Failed && view.error.unwrap().contains("Drive is full"));
+        old.act(Action::GoogleSignOut).unwrap();
+        assert_eq!(old.backup.last().state, Stand::Off);
         clear(&root);
     }
 

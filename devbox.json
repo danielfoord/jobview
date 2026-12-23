@@ -2,7 +2,8 @@
   "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/0.23.0/.schema/devbox.schema.json",
   "packages": [
     "nodejs@24",
-    "rustup@latest"
+    "rustup@latest",
+    "opentofu@latest"
   ],
   "env": {
     "RUSTUP_HOME": "$DEVBOX_PROJECT_ROOT/.rustup"
@@ -37,6 +38,9 @@
       "browser": [
         ". \"$DEVBOX_PROJECT_ROOT/scripts/xcode-env.sh\"",
         "npm run browser"
+      ],
+      "infra": [
+        "tofu -chdir=infra/google \"$@\""
       ]
     }
   }
