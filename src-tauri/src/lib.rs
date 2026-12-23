@@ -9,6 +9,7 @@ pub mod plan;
 pub mod stepview;
 pub mod store;
 mod theme;
+mod updates;
 
 use backup::Backup;
 use std::path::PathBuf;
@@ -102,6 +103,11 @@ fn backup_folder() -> Option<PathBuf> {
     given.or_else(|| if std::env::var_os("JOBVIEW_DB").is_some() { None } else { backup::usual() })
 }
 
+/// Before a newer version changes the database, a copy goes next to it, in `backups`.
+fn before_update(app: &tauri::AppHandle, version: &str) -> Result<(), String> {
+    app.state::<Arc<Backup>>().before_update(version)
+}
+
 /// Tells the page when another program has changed the database.
 fn watch(app: tauri::AppHandle) {
     std::thread::spawn(move || {
@@ -148,6 +154,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             theme::init(app.handle());
+            app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+            app.manage(updates::Offer::default());
             let file = database()?;
             let (mut store, damaged) = backup::open(&file)?;
             store.load(&project()?)?;
@@ -159,7 +167,20 @@ pub fn run() {
             std::thread::spawn(move || backup.watch(|| drop(app.emit("changed", ()))));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load, change, backup_state, back_up, mesh, show, export, theme::set_theme]);
+        .invoke_handler(tauri::generate_handler![
+            load,
+            change,
+            backup_state,
+            back_up,
+            mesh,
+            show,
+            export,
+            theme::set_theme,
+            updates::about_updates,
+            updates::set_auto_update,
+            updates::check_update,
+            updates::install_update
+        ]);
 
     // The page carries out what is chosen.
     #[cfg(target_os = "macos")]

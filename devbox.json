@@ -39,6 +39,9 @@
         ". \"$DEVBOX_PROJECT_ROOT/scripts/xcode-env.sh\"",
         "npm run browser"
       ],
+      "update-key": [
+        "node scripts/updates.mjs key"
+      ],
       "infra": [
         "tofu -chdir=infra/google \"$@\""
       ]
