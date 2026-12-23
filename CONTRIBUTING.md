@@ -28,8 +28,8 @@ The [README](README.md#working-on-it) has the way to run it in a browser and a m
 ## Pull requests
 
 - Branch off `main`, and keep to one change per pull request.
-- Run `devbox run test` before you push. GitHub runs the same command, and
-  the tests on Windows and Linux.
+- Run `devbox run test` before you push. GitHub only runs the tests, on Linux: macOS and Windows have their turn
+  every Monday and at a release. After a change to how releases are made, start the Release workflow by hand on your branch.
 - Add tests for logic. Tests sit next to the code: `*.test.ts` for the page, `mod tests` in Rust.
   `src-tauri/tests/project.rs` checks the rules on the whole project.
 - For changes to the interface, add screenshots in the light and the dark theme.
@@ -49,6 +49,9 @@ Once, before the first release: `devbox run update-key`. It makes the key that u
 GitHub as a secret, and writes its public half to `src-tauri/tauri.conf.json`, to be merged. **Keep the key and its
 password somewhere safe outside GitHub.** Installed apps accept nothing else, so if it is lost, everyone has to
 install the next version by hand. Without a key no release is made.
+
+If a release fails with "Wrong password for that key", run `devbox run update-password`. It tries the password on the
+key, then gives GitHub both again.
 
 1. `devbox run version 0.2.0` sets the version. Merge that as a pull request, `chore: release 0.2.0`.
 2. [Publish a release](https://github.com/danielfoord/jobview/releases/new) with the new tag `v0.2.0` on `main`, and the title
