@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Jobcard",
+  "productName": "JobView",
   "version": "0.1.0",
-  "identifier": "io.github.danielfoord.jobcard",
+  "identifier": "io.github.danielfoord.jobview",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://127.0.0.1:1430",
@@ -10,7 +10,7 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "title": "Jobcard", "width": 1360, "height": 880, "minWidth": 860, "minHeight": 560 }],
+    "windows": [{ "title": "JobView", "width": 1360, "height": 880, "minWidth": 860, "minHeight": 560 }],
     "security": {
       "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src ipc: http://ipc.localhost"
     }

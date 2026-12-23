@@ -1,12 +1,12 @@
 //! The CJ4 plan, through the database and to the end of the build.
 
-use jobcard_lib::plan::Snapshot;
-use jobcard_lib::store::{Change, ItemView, State, Status, Store, Wait, export};
+use jobview_lib::plan::Snapshot;
+use jobview_lib::store::{Change, ItemView, State, Status, Store, Wait, copy, export};
 
 const DAY: &str = "2027-01-05";
 
 fn project() -> Snapshot {
-    jobcard_lib::project().unwrap()
+    jobview_lib::project().unwrap()
 }
 
 /// Without the orders that wait for a design: nothing in the app can finish that.
@@ -207,16 +207,22 @@ fn it_says_what_an_order_waits_for() {
 
 #[test]
 fn it_survives_a_restart() {
-    let file = std::env::temp_dir().join(format!("jobcard-test-{}.db", std::process::id()));
+    let file = std::env::temp_dir().join(format!("jobview-test-{}.db", std::process::id()));
     let _ = std::fs::remove_file(&file);
     {
         let mut s = Store::open(&file).unwrap();
         s.load(&project()).unwrap();
         s.change(buy("cpu", 1.0, Some(338.99), false)).unwrap();
     }
-    let s = Store::open(&file).unwrap().state().unwrap();
-    std::fs::remove_file(&file).unwrap();
-    assert_eq!(s.purchases.len(), 1);
+    let moved = file.with_extension("moved.db");
+    let _ = std::fs::remove_file(&moved);
+    copy(&file, &moved).unwrap();
+    assert!(copy(&file, &moved).is_err(), "a copy never replaces a database");
+    for f in [&file, &moved] {
+        let s = Store::open(f).unwrap().state().unwrap();
+        assert_eq!(s.purchases.len(), 1);
+        std::fs::remove_file(f).unwrap();
+    }
 }
 
 #[test]

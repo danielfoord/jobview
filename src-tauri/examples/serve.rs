@@ -1,16 +1,16 @@
 //! The back end over HTTP, for working on the pages in a browser with `npm run dev`.
-//! Listens on this machine only. Uses JOBCARD_DB, or a database that is gone when it stops.
+//! Listens on this machine only. Uses JOBVIEW_DB, or a database that is gone when it stops.
 
-use jobcard_lib::store::{Store, export};
+use jobview_lib::store::{Store, export};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 
 fn main() -> Result<(), String> {
-    let mut store = match std::env::var_os("JOBCARD_DB") {
+    let mut store = match std::env::var_os("JOBVIEW_DB") {
         Some(file) => Store::open(file.as_ref())?,
         None => Store::in_memory()?,
     };
-    store.load(&jobcard_lib::project()?)?;
+    store.load(&jobview_lib::project()?)?;
     let listener = TcpListener::bind("127.0.0.1:1431").map_err(|e| e.to_string())?;
     println!("Serving on http://127.0.0.1:1431, behind `npm run dev`");
     for stream in listener.incoming().flatten() {

@@ -1,4 +1,4 @@
-# Jobcard
+# JobView
 
 Read [README.md](README.md) first.
 

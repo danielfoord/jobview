@@ -1,10 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="#1f3a4d"/>
-  <rect x="270" y="225" width="484" height="590" rx="34" fill="#f3f5f6"/>
-  <circle cx="512" cy="290" r="30" fill="#1f3a4d"/>
-  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="34">
-    <path d="M340 432l34 34 58-66M340 562l34 34 58-66" stroke="#0f8a5f"/>
-    <rect x="342" y="672" width="82" height="74" rx="10" stroke="#8b99a3" stroke-width="26"/>
-    <path d="M500 440h176M500 570h176M500 708h110" stroke="#8b99a3"/>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a3140"/><stop offset="1" stop-color="#12161f"/></linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9fd3ff"/><stop offset="1" stop-color="#5aa9f0"/></linearGradient>
+    <linearGradient id="left" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d7fc4"/><stop offset="1" stop-color="#2a5e98"/></linearGradient>
+    <linearGradient id="right" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b4f7c"/><stop offset="1" stop-color="#1c3657"/></linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)"/>
+  <g stroke="#0d1118" stroke-width="10" stroke-linejoin="round">
+    <rect x="270" y="214" width="484" height="596" rx="44" fill="url(#card)"/>
+    <path d="M620 540 L782 634 L620 728 L458 634 Z" fill="#9fd3ff"/>
+    <path d="M458 634 L620 728 L620 890 L458 796 Z" fill="url(#left)"/>
+    <path d="M782 634 L620 728 L620 890 L782 796 Z" fill="url(#right)"/>
+  </g>
+  <g fill="none" stroke="#12161f" stroke-width="34" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M342 342l34 34 58-66M342 478l34 34 58-66M508 346h170M508 482h96"/>
   </g>
 </svg>

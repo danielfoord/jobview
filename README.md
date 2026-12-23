@@ -1,4 +1,4 @@
-# Jobcard
+# JobView
 
 Parts lists, buying and works orders for a build. A desktop app: Tauri, Rust, SQLite and Vite. It comes loaded with the [CJ4 console](https://github.com/danielfoord/cj4).
 
@@ -18,10 +18,10 @@ Needs Node 24, Rust and Xcode's command-line tools.
 ```sh
 npm install
 npm run app       # run it
-npm run bundle    # build Jobcard.app, in src-tauri/target/release/bundle/macos
+npm run bundle    # build JobView.app, in src-tauri/target/release/bundle/macos
 ```
 
-Needs macOS 14.5 or later. Your data is one file: `~/Library/Application Support/io.github.danielfoord.jobcard/jobcard.db`. Back up that file. To try things without touching it, set `JOBCARD_DB` to another file.
+Needs macOS 14.5 or later. Your data is one file: `~/Library/Application Support/io.github.danielfoord.jobview/jobview.db`. Back up that file. To try things without touching it, set `JOBVIEW_DB` to another file. If you used it when it was called Jobcard, the first start copies your data over and leaves the old file alone.
 
 ## How it decides
 
@@ -53,7 +53,7 @@ npm run ci        # everything: types, build, tests, formatting, lints
 npm run browser   # the back end for a browser; then `npm run dev` and http://127.0.0.1:1430
 ```
 
-`npm run browser` forgets everything when it stops, unless `JOBCARD_DB` is set.
+`npm run browser` forgets everything when it stops, unless `JOBVIEW_DB` is set.
 
 | File | Holds |
 |---|---|

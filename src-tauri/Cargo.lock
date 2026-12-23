@@ -1749,7 +1749,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "jobcard"
+name = "jobview"
 version = "0.1.0"
 dependencies = [
  "csv",

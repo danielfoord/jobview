@@ -1,12 +1,12 @@
 [package]
-name = "jobcard"
+name = "jobview"
 version = "0.1.0"
 description = "Parts lists, buying and works orders for a build"
 edition = "2024"
 rust-version = "1.100"
 
 [lib]
-name = "jobcard_lib"
+name = "jobview_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

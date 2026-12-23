@@ -177,6 +177,13 @@ fn json<T: serde::de::DeserializeOwned>(text: &str) -> Res<T> {
     serde_json::from_str(text).map_err(|e| format!("Database: {e}"))
 }
 
+/// Copies a database to a new file. The old one stays as it is.
+pub fn copy(from: &Path, to: &Path) -> Res<()> {
+    let db = Connection::open(from).map_err(sql)?;
+    db.execute("VACUUM INTO ?1", [to.to_string_lossy()]).map_err(sql)?;
+    Ok(())
+}
+
 impl Store {
     pub fn open(file: &Path) -> Res<Self> {
         Self::with(Connection::open(file).map_err(sql)?)
@@ -190,7 +197,7 @@ impl Store {
         let version: i64 = db.pragma_query_value(None, "user_version", |r| r.get(0)).map_err(sql)?;
         let version = version as usize;
         if version > MIGRATIONS.len() {
-            return Err("This database was made by a newer version of Jobcard.".into());
+            return Err("This database was made by a newer version of JobView.".into());
         }
         for (n, step) in MIGRATIONS.iter().enumerate().skip(version) {
             let tx = db.transaction().map_err(sql)?;
