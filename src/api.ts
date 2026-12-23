@@ -4,7 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { type Model, readModel } from "./model.ts";
-import type { Backup, BackupAction, Change, Claude, Edit, Entry, ModelFile, Preview, Repo, State } from "./types.ts";
+import type { Change, Claude, Commit, Edit, Git, ModelFile, Moved, Preview, Repo, Start, State } from "./types.ts";
 
 /** In a browser, `npm run browser` answers in place of the app. */
 async function answer(body: object): Promise<Response> {
@@ -25,9 +25,36 @@ export async function change(change: Change): Promise<State> {
   return isTauri() ? invoke("change", { change }) : JSON.parse(await ask({ command: "change", change }));
 }
 
-/** Every change, the newest first. */
-export async function history(): Promise<Entry[]> {
-  return isTauri() ? invoke("history") : JSON.parse(await ask({ command: "history" }));
+/** Which project is open, if one is. */
+export async function start(): Promise<Start> {
+  return isTauri() ? invoke("start") : JSON.parse(await ask({ command: "start" }));
+}
+
+export async function openProject(folder: string): Promise<void> {
+  await (isTauri() ? invoke("open_project", { folder }) : ask({ command: "open_project", folder }));
+}
+
+export async function newProject(folder: string, name: string, stages: string[]): Promise<void> {
+  await (isTauri() ? invoke("new_project", { folder, name, stages }) : ask({ command: "new_project", folder, name, stages }));
+}
+
+/** From the database of an older JobView into this folder. */
+export async function moveData(folder: string): Promise<Moved> {
+  return isTauri() ? invoke("move_data", { folder }) : JSON.parse(await ask({ command: "move_data", folder }));
+}
+
+export async function gitState(): Promise<Git> {
+  return isTauri() ? invoke("git_state") : JSON.parse(await ask({ command: "git_state" }));
+}
+
+/** The newest first. */
+export async function gitLog(): Promise<Commit[]> {
+  return isTauri() ? invoke("git_log") : JSON.parse(await ask({ command: "git_log" }));
+}
+
+/** `text`: the message, or the address of the remote. */
+export async function gitDo(what: "init" | "commit" | "push" | "remote", text: string): Promise<void> {
+  await (isTauri() ? invoke("git_do", { what, text }) : ask({ command: "git_do", what, text }));
 }
 
 /** Writes to the error log. Nobody waits for it, and it never fails. */
@@ -44,15 +71,6 @@ export async function showLog(): Promise<void> {
 export async function preview(edits: Edit[]): Promise<Preview> {
   const change = { do: "edit", edits };
   return isTauri() ? invoke("preview", { change }) : JSON.parse(await ask({ command: "preview", change }));
-}
-
-export async function backup(): Promise<Backup> {
-  return isTauri() ? invoke("backup_state") : JSON.parse(await ask({ command: "backup_state" }));
-}
-
-/** Gives the number of model files that a restored backup lacked. */
-export async function backUp(action: BackupAction): Promise<number> {
-  return isTauri() ? invoke("back_up", { action }) : JSON.parse(await ask({ command: "back_up", action }));
 }
 
 export async function claude(): Promise<Claude> {
@@ -118,10 +136,6 @@ export async function pickFolder(title: string): Promise<string | null> {
 
 export async function pickModel(title: string): Promise<string | null> {
   return isTauri() ? open({ title, filters: [{ name: "Models", extensions: ["step", "stp", "stl", "3mf", "obj"] }] }) : fromAddress("model");
-}
-
-export async function pickClient(title: string): Promise<string | null> {
-  return isTauri() ? open({ title, filters: [{ name: "Google client", extensions: ["json"] }] }) : fromAddress("client");
 }
 
 /** Calls `drop` with the files dropped on the window. */

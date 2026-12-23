@@ -1,15 +1,13 @@
 //! `jobview mcp`: lets Claude Code, or another MCP client, read and record what the app shows.
 //!
-//! One JSON message a line, on standard input and output: https://modelcontextprotocol.io. It uses the same
-//! database and the same rules as the window, which shows a change within a second. It never talks to GitHub: it
-//! says which issue everything belongs to, and the client does the rest.
+//! One JSON message a line, on standard input and output: https://modelcontextprotocol.io. It works on the same files
+//! and by the same rules as the window, which shows a change within a second.
 
-use crate::backup::{Backup, Stand};
-use crate::store::{Bought, By, Change, Done, ItemView, OrderView, POUNDS, Quote, Source, State, Status, Store, Wait, find_order, find_part};
+use crate::store::{Bought, Change, Done, ItemView, OrderView, POUNDS, Quote, Source, State, Status, Store, Wait, find_order, find_part, today};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
 use std::io::{BufRead, Write};
+use std::path::Path;
 
 mod edits;
 
@@ -17,23 +15,26 @@ type Res<T> = Result<T, String>;
 
 const VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
-const INSTRUCTIONS: &str = "JobView keeps the parts list, purchases and works orders of a build on this computer. \
-The project's GitHub issues hold the discussion; JobView holds what has been bought, made and finished. \
-To compare the two, call `issues` and set it against `gh issue list` in the project's repository: an issue is ready to close when `settled` is true. \
-Several works orders and parts can share one issue. Read the issue's own acceptance criteria before proposing to close it, and ask the user first. \
-Record only what the user says or an issue shows has happened: never tick a step, record a purchase or set a price on a guess. \
-When a design changes, change the list with `change_list`: parts, what each works order takes, the works orders, notes and models. \
+const INSTRUCTIONS: &str = "JobView keeps the parts list, purchases and works orders of a build in a project folder of plain TOML files, which the user commits to git. \
+Use these tools to change it: they check the rules, and one call changes every file that belongs to it. Editing the files by hand is possible too, and JobView says what is wrong with them, but it can't be checked before. \
+Record only what the user says has happened: never tick a step, record a purchase or set a price on a guess. \
+When a design changes, change the list with `change_list`: parts, what each works order takes, the works orders, comments and models. \
 Put all that belongs together in one call. Call it with `preview` first, show the user what it says it would do, with the doubts and the money, and call it again with `preview` false only once they agree. \
-Take quantities and part numbers from the design or the user, never from a guess, and don't write to the database any other way. \
-If the backup in `overview` is `found` and `fresh`, the database was lost: record nothing, and tell the user to open JobView and restore it. If the backup failed or has an `upload_error`, tell the user once. \
-In `overview`, `repository` has the commits since the one the list was made from, as of when JobView's window last asked GitHub. Look at them in the project's folder to see whether they change parts or quantities, and propose that with `change_list`; don't say the list is wrong before you have. \
-If `overview` lists `problems`, the parts list has a fault: tell the user once. \
+Take quantities and part numbers from the design or the user, never from a guess. \
+Every part and works order has `comments`, one text in Markdown: what to know about it, measurements, decisions, and links to what is discussed elsewhere. \
+In `overview`, `uncommitted` has the project's files that aren't in git yet. Commit them only if the user asks. \
+`design` has the commits in the design's repository since the one the list was made from, as of when JobView's window last asked its server. Look at them to see whether they change parts or quantities, and propose that with `change_list`; don't say the list is wrong before you have. \
+If `overview` lists `problems`, the parts list has a fault: tell the user once. If a tool says that a file can't be read, show the user the file, the line and the reason: nothing can be recorded until it is right. \
 A source is a real shop or page that sells the part, never a guess. A price in another currency is kept as quoted: never convert it. Totals are in pounds and count such parts as `foreign`. \
 An unknown price stays unknown, and a total is only complete if `to_spend_complete` says so. Nothing here orders anything.";
 
+const NO_PROJECT: &str = "No JobView project was found. Start Claude Code in a project's folder, open the project once in JobView, or set JOBVIEW_PROJECT to its folder.";
+
 /// Answers until the client closes the connection.
-pub fn serve(store: &mut Store, backup: &Backup) -> Res<()> {
-    store.by = By::Mcp;
+/// `folder`: the project, or nothing if none was found.
+pub fn serve(folder: Option<&Path>, data: &Path) -> Res<()> {
+    let open = || crate::open(folder.ok_or(NO_PROJECT)?, data);
+    let mut store = open();
     let mut out = std::io::stdout().lock();
     for line in std::io::stdin().lock().lines() {
         let line = line.map_err(|e| e.to_string())?;
@@ -41,7 +42,13 @@ pub fn serve(store: &mut Store, backup: &Backup) -> Res<()> {
             continue;
         }
         let answer = match serde_json::from_str(&line) {
-            Ok(message) => answer(store, backup, &message),
+            Ok(message) => {
+                // It can be there by now.
+                if store.is_err() {
+                    store = open();
+                }
+                answer(&mut store, &message)
+            }
             Err(e) => Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": e.to_string() } })),
         };
         if let Some(answer) = answer {
@@ -51,7 +58,7 @@ pub fn serve(store: &mut Store, backup: &Backup) -> Res<()> {
     Ok(())
 }
 
-fn answer(store: &mut Store, backup: &Backup, message: &Value) -> Option<Value> {
+fn answer(store: &mut Res<Store>, message: &Value) -> Option<Value> {
     // Without an id it's a notice, which gets no answer.
     let id = message.get("id")?;
     let params = &message["params"];
@@ -70,7 +77,7 @@ fn answer(store: &mut Store, backup: &Backup, message: &Value) -> Option<Value> 
         "tools/call" => {
             let arguments = if params["arguments"].is_null() { json!({}) } else { params["arguments"].clone() };
             // A refusal is for the model to read, so it isn't an error of the protocol.
-            let (text, refused) = match call(store, backup, params["name"].as_str().unwrap_or_default(), arguments) {
+            let (text, refused) = match store.as_mut().map_err(|e| e.clone()).and_then(|store| call(store, params["name"].as_str().unwrap_or_default(), arguments)) {
                 Ok(value) => (value.to_string(), false),
                 Err(e) => (e, true),
             };
@@ -84,7 +91,6 @@ fn answer(store: &mut Store, backup: &Backup, message: &Value) -> Option<Value> 
 fn tools() -> Value {
     let order = json!({ "type": "string", "description": "Its number, such as WO-031, or its key" });
     let part = json!({ "type": "string", "description": "Its key, or its full name" });
-    let issue = json!({ "type": "integer", "description": "Only what belongs to this GitHub issue" });
     let currency = json!({ "type": "string", "description": "Three letters, such as USD, as the shop quotes it. Pounds if left out" });
     let date = json!({ "type": "string", "description": "YYYY-MM-DD. Today if left out" });
     let tool = |name: &str, description: &str, properties: Value, required: &[&str], reads: bool| {
@@ -98,28 +104,21 @@ fn tools() -> Value {
     json!([
         tool(
             "overview",
-            "How the build stands: orders by status, what can start now, what is in progress, deliveries on their way, the money, the backup, and what has changed in the project's repository since the list was made from it.",
+            "How the build stands: orders by status, what can start now, what is in progress, deliveries on their way, the money, the files that aren't committed to git, and what has changed in the design's repository since the list was made from it.",
             json!({}),
-            &[],
-            true
-        ),
-        tool(
-            "issues",
-            "Everything in JobView by GitHub issue: its works orders and parts and how far they are. `settled` is true when all its orders are done and all its parts are here. Compare with `gh issue list`.",
-            json!({ "issue": issue }),
             &[],
             true
         ),
         tool(
             "list_orders",
             "Works orders in the order they are done, with what each waits for.",
-            json!({ "status": { "enum": ["waiting", "ready", "started", "done"] }, "stage": { "type": "string" }, "issue": issue }),
+            json!({ "status": { "enum": ["waiting", "ready", "started", "done"] }, "stage": { "type": "string" } }),
             &[],
             true
         ),
         tool(
             "get_order",
-            "One works order in full: numbered steps and which are ticked, parts and what is missing, notes, and what it opens the way to.",
+            "One works order in full: numbered steps and which are ticked, parts and what is missing, comments, and what it opens the way to.",
             json!({ "order": order }),
             &["order"],
             true
@@ -127,16 +126,16 @@ fn tools() -> Value {
         tool(
             "list_parts",
             "Bought parts with quantities, prices and shops. `sourcing` says how far each is from being found: `found`, `no_link` (a shop only), `no_shop` or `nothing_found`. `sources` has every shop; the first is the one it is bought from. `price` is in pounds, so null if that one quotes another currency.",
-            json!({ "show": { "enum": ["to_buy", "on_the_way", "here", "no_price", "no_source", "retired", "all"], "description": "to_buy if left out. Only retired and all have those that are retired. no_source: still to buy, without a shop or a link" }, "search": { "type": "string" }, "issue": issue }),
+            json!({ "show": { "enum": ["to_buy", "on_the_way", "here", "no_price", "no_source", "retired", "all"], "description": "to_buy if left out. Only retired and all have those that are retired. no_source: still to buy, without a shop or a link" }, "search": { "type": "string" } }),
             &[],
             true
         ),
-        tool("get_part", "One part, bought or made, in full: what takes it, its note, model files, price and purchases.", json!({ "part": part }), &["part"], true),
+        tool("get_part", "One part, bought or made, in full: what takes it, its comments, model files, price and purchases.", json!({ "part": part }), &["part"], true),
         tool(
             "change_list",
-            "Change the list itself: add, change, replace or retire parts, say what a works order takes, add, change or remove works orders, edit notes, and give parts 3D models. \
+            "Change the list itself: add, change, replace or retire parts, say what a works order takes, add, change or remove works orders, change comments, and give parts 3D models. \
              The changes are made in order, all of them or none if one is refused, so a later one can name what an earlier one added. \
-             It gives what each does in words, what is doubtful about the result, and the money before and after. The user can undo it in the app's History, apart from notes and model files.",
+             It gives what each does in words, what is doubtful about the result, and the money before and after. The user can go back with git once the state before it is committed.",
             json!({
                 "changes": { "type": "array", "minItems": 1, "items": { "oneOf": edits::changes() } },
                 "preview": { "type": "boolean", "description": "true, also if left out: only tells what would happen. false makes the changes: only after the user has agreed to the preview" },
@@ -156,13 +155,6 @@ fn tools() -> Value {
             "Tick steps of a started works order, or take the ticks away.",
             json!({ "order": order, "steps": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "minItems": 1, "description": "Their numbers, from get_order" }, "done": { "type": "boolean", "description": "true if left out" } }),
             &["order", "steps"],
-            false
-        ),
-        tool(
-            "add_note",
-            "Add a line to the user's notes on a works order: measurements, problems, changes. What is there stays: `change_list` can edit or remove it.",
-            json!({ "order": order, "text": { "type": "string" } }),
-            &["order", "text"],
             false
         ),
         tool(
@@ -216,15 +208,13 @@ fn tools() -> Value {
 #[serde(tag = "tool", rename_all = "snake_case", deny_unknown_fields)]
 enum Call {
     Overview {},
-    Issues { issue: Option<u32> },
-    ListOrders { status: Option<Status>, stage: Option<String>, issue: Option<u32> },
+    ListOrders { status: Option<Status>, stage: Option<String> },
     GetOrder { order: String },
-    ListParts { show: Option<Show>, search: Option<String>, issue: Option<u32> },
+    ListParts { show: Option<Show>, search: Option<String> },
     GetPart { part: String },
     ChangeList { changes: Vec<Value>, preview: Option<bool> },
     SetOrderStatus { order: String, action: Action },
     TickSteps { order: String, steps: Vec<usize>, done: Option<bool> },
-    AddNote { order: String, text: String },
     RecordPurchases { lines: Vec<Line>, date: Option<String>, arrived: Option<bool> },
     RecordArrival { purchases: Vec<i64>, date: Option<String> },
     RemovePurchase { purchase: i64 },
@@ -282,21 +272,18 @@ struct Line {
     shop: Option<String>,
 }
 
-fn call(store: &mut Store, backup: &Backup, name: &str, mut arguments: Value) -> Res<Value> {
+fn call(store: &mut Store, name: &str, mut arguments: Value) -> Res<Value> {
     arguments.as_object_mut().ok_or("The arguments must be an object.")?.insert("tool".into(), name.into());
     let call: Call = serde_json::from_value(arguments).map_err(|e| e.to_string())?;
     let s = store.state()?;
     Ok(match call {
-        Call::Overview {} => overview(&s, backup),
-        Call::Issues { issue } => issues(&s, issue),
-        Call::ListOrders { status, stage, issue } => {
-            let fits = |o: &&OrderView| {
-                status.is_none_or(|x| x == o.status) && stage.as_ref().is_none_or(|x| x.eq_ignore_ascii_case(&o.order.stage)) && (issue.is_none() || issue == o.order.issue)
-            };
+        Call::Overview {} => overview(&s),
+        Call::ListOrders { status, stage } => {
+            let fits = |o: &&OrderView| status.is_none_or(|x| x == o.status) && stage.as_ref().is_none_or(|x| x.eq_ignore_ascii_case(&o.order.stage));
             json!(s.orders.iter().filter(fits).map(|o| brief(&s, o)).collect::<Vec<_>>())
         }
         Call::GetOrder { order } => whole(&s, find_order(&s, &order)?),
-        Call::ListParts { show, search, issue } => {
+        Call::ListParts { show, search } => {
             let show = show.unwrap_or_default();
             let search = search.unwrap_or_default().to_lowercase();
             let fits = |i: &&ItemView| {
@@ -305,12 +292,12 @@ fn call(store: &mut Store, backup: &Backup, name: &str, mut arguments: Value) ->
                     Show::OnTheWay => i.bought > i.arrived,
                     Show::Here => i.arrived > 0.0,
                     Show::Retired => i.item.retired,
-                    Show::NoPrice => i.packs_to_buy > 0.0 && i.item.price.is_none() && !i.is_foreign(),
+                    Show::NoPrice => i.packs_to_buy > 0.0 && i.price.is_none() && !i.is_foreign(),
                     Show::NoSource => i.no_source,
                     Show::All => true,
                 };
-                let named = || [&i.item.name, &i.item.key, &i.item.supplier, &i.item.category].iter().any(|t| t.to_lowercase().contains(&search));
-                !i.item.made && shown && named() && (issue.is_none() || issue == i.item.issue)
+                let named = || [&i.item.name, &i.item.key, &i.supplier, &i.item.category].iter().any(|t| t.to_lowercase().contains(&search));
+                !i.item.made && shown && named()
             };
             json!(s.items.iter().filter(fits).map(|i| part(&s, i)).collect::<Vec<_>>())
         }
@@ -333,18 +320,15 @@ fn call(store: &mut Store, backup: &Backup, name: &str, mut arguments: Value) ->
         Call::TickSteps { order, steps, done } => {
             let o = find_order(&s, &order)?;
             // All the numbers first: a wrong one must not leave half of them ticked.
-            let texts = steps.iter().map(|n| n.checked_sub(1).and_then(|n| o.order.steps.get(n)).cloned().ok_or(format!("There is no step {n}."))).collect::<Res<Vec<_>>>()?;
+            let texts = steps
+                .iter()
+                .map(|n| n.checked_sub(1).and_then(|n| o.order.steps.get(n)).map(|s| s.text.clone()).ok_or(format!("There is no step {n}.")))
+                .collect::<Res<Vec<_>>>()?;
             for step in texts {
                 store.change(Change::Step { order: o.order.key.clone(), step, done: done.unwrap_or(true) })?;
             }
             let s = store.state()?;
             whole(&s, find_order(&s, &order)?)
-        }
-        Call::AddNote { order, text } => {
-            let o = find_order(&s, &order)?;
-            let text = [o.my_note.trim_end(), text.trim()].iter().filter(|t| !t.is_empty()).copied().collect::<Vec<_>>().join("\n");
-            let s = store.change(Change::Note { order: o.order.key.clone(), text })?;
-            json!({ "order": number(find_order(&s, &order)?), "notes": find_order(&s, &order)?.my_note })
         }
         Call::RecordPurchases { lines, date, arrived } => {
             let mut bought = Vec::new();
@@ -354,16 +338,16 @@ fn call(store: &mut Store, backup: &Backup, name: &str, mut arguments: Value) ->
                 if packs <= 0.0 {
                     return Err(format!("Nothing is left to buy of {}. Say how many packs were bought.", i.item.name));
                 }
-                bought.push(Bought { item: i.item.key.clone(), packs, paid: l.paid, supplier: l.shop.unwrap_or_else(|| i.item.supplier.clone()) });
+                bought.push(Bought { item: i.item.key.clone(), packs, paid: l.paid, supplier: l.shop.unwrap_or_else(|| i.supplier.clone()) });
             }
             let keys: Vec<_> = bought.iter().map(|b| b.item.clone()).collect();
-            let s = store.change(Change::Buy { lines: bought, date: day(store, date)?, arrived: arrived.unwrap_or(false) })?;
+            let s = store.change(Change::Buy { lines: bought, date: date.unwrap_or_else(today), arrived: arrived.unwrap_or(false) })?;
             json!(s.items.iter().filter(|i| keys.contains(&i.item.key)).map(|i| part(&s, i)).collect::<Vec<_>>())
         }
         Call::RecordArrival { purchases, date } => {
-            let s = store.change(Change::Arrive { ids: purchases.clone(), date: day(store, date)? })?;
-            let keys: Vec<_> = s.purchases.iter().filter(|p| purchases.contains(&p.id)).map(|p| &p.item).collect();
-            json!(s.items.iter().filter(|i| keys.contains(&&i.item.key)).map(|i| part(&s, i)).collect::<Vec<_>>())
+            let keys: Vec<_> = s.purchases.iter().filter(|p| purchases.contains(&p.id)).map(|p| p.item.clone()).collect();
+            let s = store.change(Change::Arrive { ids: purchases, date: date.unwrap_or_else(today) })?;
+            json!(s.items.iter().filter(|i| keys.contains(&i.item.key)).map(|i| part(&s, i)).collect::<Vec<_>>())
         }
         Call::RemovePurchase { purchase } => {
             store.change(Change::Unbuy { id: purchase })?;
@@ -417,10 +401,6 @@ fn call(store: &mut Store, backup: &Backup, name: &str, mut arguments: Value) ->
     })
 }
 
-fn day(store: &Store, given: Option<String>) -> Res<String> {
-    given.map_or_else(|| store.today(), Ok)
-}
-
 fn number(o: &OrderView) -> String {
     format!("WO-{:03}", o.number)
 }
@@ -445,8 +425,8 @@ fn name(s: &State, key: &str) -> String {
 fn brief(s: &State, o: &OrderView) -> Value {
     let waits: Vec<_> = o.waits.iter().map(|w| wait(s, w)).collect();
     json!({
-        "order": number(o), "key": o.order.key, "name": o.order.name, "stage": o.order.stage, "issue": o.order.issue, "status": o.status,
-        "steps_done": format!("{} of {}", o.ticked.iter().filter(|t| **t).count(), o.ticked.len()), "waits_for": waits,
+        "order": number(o), "key": o.order.key, "name": o.order.name, "stage": o.order.stage, "status": o.status,
+        "steps_done": format!("{} of {}", o.order.steps.iter().filter(|s| s.done).count(), o.order.steps.len()), "waits_for": waits,
         "parts_without_a_source": o.no_source.iter().map(|k| name(s, k)).collect::<Vec<_>>(),
     })
 }
@@ -463,7 +443,7 @@ fn wait(s: &State, w: &Wait) -> String {
 
 fn whole(s: &State, o: &OrderView) -> Value {
     let mut v = brief(s, o);
-    let steps: Vec<_> = o.order.steps.iter().zip(&o.ticked).enumerate().map(|(n, (text, done))| json!({ "step": n + 1, "text": text, "done": done })).collect();
+    let steps: Vec<_> = o.order.steps.iter().enumerate().map(|(n, s)| json!({ "step": n + 1, "text": s.text, "done": s.done })).collect();
     let takes = |(key, qty): (&String, &f64), used_up: bool| json!({ "part": name(s, key), "key": key, "quantity": qty, "used_up": used_up });
     let parts: Vec<_> = o.order.parts.iter().map(|p| takes(p, true)).chain(o.order.needs.iter().map(|p| takes(p, false))).collect();
     let next: Vec<_> = s
@@ -475,20 +455,14 @@ fn whole(s: &State, o: &OrderView) -> Value {
     v["steps"] = json!(steps);
     v["parts"] = json!(parts);
     v["opens_the_way_to"] = json!(next);
-    v["notes"] = json!(o.my_note);
-    v["plan_note"] = json!(o.order.note);
+    v["comments"] = json!(o.order.comments);
     v["hold"] = json!(o.order.hold);
     v["after"] = json!(o.order.after.iter().map(|a| s.orders.iter().find(|x| x.order.key == *a).map_or(a.clone(), OrderView::title)).collect::<Vec<_>>());
     v["makes"] = json!(o.order.item.as_ref().map(|i| json!({ "part": name(s, i), "quantity": o.order.qty })));
     v["file"] = json!(o.order.source);
-    v["issue_url"] = json!(url(s, o.order.issue));
-    v["started_on"] = json!(o.started_on);
-    v["done_on"] = json!(o.done_on);
+    v["started_on"] = json!(o.order.started_on);
+    v["done_on"] = json!(o.order.done_on);
     v
-}
-
-fn url(s: &State, issue: Option<u32>) -> Option<String> {
-    issue.filter(|_| !s.tracker.is_empty()).map(|n| format!("{}{n}", s.tracker))
 }
 
 fn part(s: &State, i: &ItemView) -> Value {
@@ -500,8 +474,8 @@ fn part(s: &State, i: &ItemView) -> Value {
         .collect();
     let wait = i.item.gate.as_ref().filter(|_| !i.released && i.packs_to_buy > 0.0).and_then(|g| s.orders.iter().find(|o| o.order.key == *g)).map(number);
     json!({
-        "part": i.item.name, "key": i.item.key, "category": i.item.category, "issue": i.item.issue, "unit": i.item.unit, "needed": i.needed, "here": i.arrived, "on_the_way": i.bought - i.arrived,
-        "packs_to_buy": i.packs_to_buy, "pack": i.item.pack, "price": i.item.price, "shop": i.item.supplier, "url": i.item.url, "sourcing": i.sourcing, "searched": i.searched, "sources": i.sources,
+        "part": i.item.name, "key": i.item.key, "category": i.item.category, "unit": i.item.unit, "needed": i.needed, "here": i.arrived, "on_the_way": i.bought - i.arrived,
+        "packs_to_buy": i.packs_to_buy, "pack": i.item.pack, "price": i.price, "shop": i.supplier, "url": i.url, "sourcing": i.sourcing, "searched": i.searched, "sources": i.sources,
         "do_not_order_before": wait, "retired": i.item.retired, "purchases": purchases,
     })
 }
@@ -513,13 +487,13 @@ fn whole_part(s: &State, i: &ItemView) -> Value {
     v["used_in"] = json!(uses.collect::<Vec<_>>());
     v["made_by"] = json!(orders(&|o| o.order.item.as_ref() == Some(&i.item.key)));
     v["maker_part_number"] = json!(i.item.mpn);
-    v["note"] = json!(i.item.note);
+    v["comments"] = json!(i.item.comments);
     v["replaced_by"] = json!(i.item.replaced_by.as_ref().map(|k| name(s, k)));
     v["models"] = json!(i.models.iter().map(|m| json!({ "model": m.id.map_or(json!(m.name), |id| json!(id)), "file": m.name, "there": m.path.is_some() })).collect::<Vec<_>>());
     v
 }
 
-fn overview(s: &State, backup: &Backup) -> Value {
+fn overview(s: &State) -> Value {
     let of = |status: Status| s.orders.iter().filter(move |o| o.status == status);
     let coming: Vec<_> = s
         .purchases
@@ -527,59 +501,28 @@ fn overview(s: &State, backup: &Backup) -> Value {
         .filter(|p| p.arrived_on.is_none())
         .map(|p| json!({ "id": p.id, "part": name(s, &p.item), "quantity": p.qty, "shop": p.supplier, "ordered_on": p.ordered_on }))
         .collect();
+    let git = crate::git::view(Path::new(&s.project));
     json!({
-        "project": s.name, "plan_commit": s.commit, "issues_at": s.tracker,
+        "project": s.name, "folder": s.project, "design_commit": s.commit,
         "orders": { "waiting": of(Status::Waiting).count(), "ready": of(Status::Ready).count(), "started": of(Status::Started).count(), "done": of(Status::Done).count() },
         "ready": of(Status::Ready).map(|o| brief(s, o)).collect::<Vec<_>>(),
         "started": of(Status::Started).map(|o| brief(s, o)).collect::<Vec<_>>(),
-        "on_the_way": coming, "money": s.money, "repository": crate::repo::view(s.folder.as_deref(), &s.commit, false), "parts_without_a_source": s.no_source, "problems": s.problems.iter().map(|p| &p.text).collect::<Vec<_>>(), "backup": if backup.last().state == Stand::Checking { backup.run() } else { backup.last() },
+        "on_the_way": coming, "money": s.money, "uncommitted": git.changed, "unpushed_commits": git.unpushed, "design": crate::repo::view(s.folder.as_deref(), &s.commit, false), "parts_without_a_source": s.no_source, "problems": s.problems.iter().map(|p| &p.text).collect::<Vec<_>>(),
     })
-}
-
-fn issues(s: &State, only: Option<u32>) -> Value {
-    let mut by: BTreeMap<u32, (Vec<&OrderView>, Vec<&ItemView>)> = BTreeMap::new();
-    for o in &s.orders {
-        if let Some(n) = o.order.issue {
-            by.entry(n).or_default().0.push(o);
-        }
-    }
-    for i in s.items.iter().filter(|i| !i.item.made && i.needed > 0.0) {
-        if let Some(n) = i.item.issue {
-            by.entry(n).or_default().1.push(i);
-        }
-    }
-    let state = |i: &ItemView| match () {
-        () if i.packs_to_buy > 0.0 => "to buy",
-        () if i.arrived < i.needed => "on the way",
-        () => "here",
-    };
-    let all = by.iter().filter(|(n, _)| only.is_none_or(|o| o == **n)).map(|(n, (orders, parts))| {
-        json!({
-            "issue": n, "url": url(s, Some(*n)),
-            "settled": orders.iter().all(|o| o.status == Status::Done) && parts.iter().all(|i| state(i) == "here"),
-            "orders": orders.iter().map(|o| json!({ "order": number(o), "name": o.order.name, "status": o.status, "done_on": o.done_on })).collect::<Vec<_>>(),
-            "parts": parts.iter().map(|i| json!({ "part": i.item.name, "state": state(i) })).collect::<Vec<_>>(),
-        })
-    });
-    json!(all.collect::<Vec<_>>())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn no_backup() -> Backup {
-        Backup::new(Default::default(), None, None)
+    use crate::store::tests::{Kept, cj4};
+
+    fn store() -> Kept {
+        cj4()
     }
 
-    fn store() -> Store {
-        let mut store = Store::in_memory().unwrap();
-        store.load(&crate::project().unwrap()).unwrap();
-        store
-    }
-
-    fn ask(store: &mut Store, tool: &str, arguments: Value) -> Res<Value> {
-        let answer = answer(store, &no_backup(), &json!({ "jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": { "name": tool, "arguments": arguments } })).unwrap();
+    fn ask(store: &mut Kept, tool: &str, arguments: Value) -> Res<Value> {
+        let answer = answer(&mut store.0, &json!({ "jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": { "name": tool, "arguments": arguments } })).unwrap();
         assert_eq!(answer["id"], 7);
         let text = answer["result"]["content"][0]["text"].as_str().unwrap();
         if answer["result"]["isError"] == true { Err(text.into()) } else { Ok(serde_json::from_str(text).unwrap()) }
@@ -589,10 +532,10 @@ mod tests {
     fn it_greets_a_client_and_ignores_notices() {
         let mut s = store();
         let hello = |v: &str| json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": v } });
-        assert_eq!(answer(&mut s, &no_backup(), &hello("2025-03-26")).unwrap()["result"]["protocolVersion"], "2025-03-26");
-        assert_eq!(answer(&mut s, &no_backup(), &hello("2199-01-01")).unwrap()["result"]["protocolVersion"], VERSIONS[0]);
-        assert!(answer(&mut s, &no_backup(), &json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).is_none());
-        assert_eq!(answer(&mut s, &no_backup(), &json!({ "jsonrpc": "2.0", "id": 2, "method": "resources/list" })).unwrap()["error"]["code"], -32601);
+        assert_eq!(answer(&mut s.0, &hello("2025-03-26")).unwrap()["result"]["protocolVersion"], "2025-03-26");
+        assert_eq!(answer(&mut s.0, &hello("2199-01-01")).unwrap()["result"]["protocolVersion"], VERSIONS[0]);
+        assert!(answer(&mut s.0, &json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).is_none());
+        assert_eq!(answer(&mut s.0, &json!({ "jsonrpc": "2.0", "id": 2, "method": "resources/list" })).unwrap()["error"]["code"], -32601);
     }
 
     #[test]
@@ -612,7 +555,7 @@ mod tests {
     fn an_order_is_done_step_by_step() {
         let mut s = store();
         let first = ask(&mut s, "list_orders", json!({ "status": "ready" })).unwrap()[0].clone();
-        let (order, issue) = (first["order"].clone(), first["issue"].clone());
+        let order = first["order"].clone();
         assert!(ask(&mut s, "tick_steps", json!({ "order": order, "steps": [1] })).is_err());
         ask(&mut s, "set_order_status", json!({ "order": order, "action": "start" })).unwrap();
         assert!(ask(&mut s, "tick_steps", json!({ "order": order, "steps": [1, 99] })).is_err());
@@ -620,61 +563,54 @@ mod tests {
         assert_eq!(whole["steps"][0]["done"], false);
         let all: Vec<_> = (1..=whole["steps"].as_array().unwrap().len()).collect();
         ask(&mut s, "tick_steps", json!({ "order": order, "steps": all })).unwrap();
-        for text in ["12 V, barrel plug", "Cable is 160 mm"] {
-            ask(&mut s, "add_note", json!({ "order": order, "text": text })).unwrap();
+        for text in ["12 V, barrel plug", "Cable is **160 mm**"] {
+            let change = json!([{ "do": "set_comments", "order": order, "text": text, "add": true }]);
+            ask(&mut s, "change_list", json!({ "changes": change, "preview": false })).unwrap();
         }
         let done = ask(&mut s, "set_order_status", json!({ "order": order, "action": "finish" })).unwrap();
-        assert_eq!((&done["status"], &done["notes"]), (&json!("done"), &json!("12 V, barrel plug\nCable is 160 mm")));
-        let of = ask(&mut s, "issues", json!({ "issue": issue })).unwrap();
-        assert_eq!((of[0]["issue"].clone(), of[0]["orders"][0]["status"].clone()), (issue, json!("done")));
+        assert_eq!(done["status"], "done");
+        assert!(done["comments"].as_str().unwrap().ends_with("12 V, barrel plug\n\nCable is **160 mm**"), "{}", done["comments"]);
     }
 
     #[test]
-    fn a_purchase_settles_its_issue_once_it_is_here() {
+    fn a_purchase_is_here_once_it_has_arrived() {
         let mut s = store();
-        let settled = |s: &mut Store, issue: &Value| ask(s, "issues", json!({ "issue": issue })).unwrap()[0]["settled"].clone();
-        let all = ask(&mut s, "issues", json!({})).unwrap();
-        let one = all.as_array().unwrap().iter().find(|i| i["orders"].as_array().unwrap().is_empty() && i["parts"].as_array().unwrap().len() == 1).unwrap();
-        let (issue, part) = (one["issue"].clone(), one["parts"][0]["part"].clone());
-        assert_eq!(settled(&mut s, &issue), false);
-        let bought = ask(&mut s, "record_purchases", json!({ "lines": [{ "part": part, "paid": 12.5 }] })).unwrap();
+        let one = ask(&mut s, "list_parts", json!({})).unwrap()[0]["part"].clone();
+        let bought = ask(&mut s, "record_purchases", json!({ "lines": [{ "part": one, "paid": 12.5 }] })).unwrap();
         assert_eq!((&bought[0]["packs_to_buy"], &bought[0]["here"]), (&json!(0.0), &json!(0.0)));
-        assert_eq!(settled(&mut s, &issue), false);
-        assert!(ask(&mut s, "record_purchases", json!({ "lines": [{ "part": part }] })).is_err());
-        ask(&mut s, "record_arrival", json!({ "purchases": [bought[0]["purchases"][0]["id"]] })).unwrap();
-        assert_eq!(settled(&mut s, &issue), true);
+        assert!(ask(&mut s, "record_purchases", json!({ "lines": [{ "part": one }] })).is_err());
+        let here = ask(&mut s, "record_arrival", json!({ "purchases": [bought[0]["purchases"][0]["id"]] })).unwrap();
+        assert_eq!((&here[0]["here"], &here[0]["on_the_way"]), (&bought[0]["on_the_way"], &json!(0.0)));
     }
 
     #[test]
     fn the_list_is_changed_after_a_preview() {
         let mut s = store();
-        let part = |s: &mut Store, name: &str| ask(s, "get_part", json!({ "part": name }));
-        s.by = By::Mcp;
+        let part = |s: &mut Kept, name: &str| ask(s, "get_part", json!({ "part": name }));
         // Some would still have to be bought after the first pack, for a price that is known.
         let some =
             ask(&mut s, "list_parts", json!({})).unwrap().as_array().unwrap().iter().find(|p| p["packs_to_buy"].as_f64() > Some(1.0) && !p["price"].is_null()).unwrap().clone();
         let old = some["part"].as_str().unwrap().to_string();
         let order = part(&mut s, &old).unwrap()["used_in"][0]["order"].clone();
-        let takes = |s: &mut Store| ask(s, "get_order", json!({ "order": order })).unwrap()["parts"].as_array().unwrap().clone();
+        let takes = |s: &mut Kept| ask(s, "get_order", json!({ "order": order })).unwrap()["parts"].as_array().unwrap().clone();
         ask(&mut s, "record_purchases", json!({ "lines": [{ "part": old, "packs": 1, "paid": 5 }] })).unwrap();
         let changes = json!([
             { "do": "add_part", "name": "A better one", "category": "Electronics", "pack": 10, "url": "https://example.com/1" },
             { "do": "retire_part", "part": old, "replaced_by": "A better one" },
-            { "do": "set_notes", "order": order, "text": "Buy the better one" },
+            { "do": "set_comments", "order": order, "text": "Buy the better one" },
         ]);
         let first = ask(&mut s, "change_list", json!({ "changes": changes })).unwrap();
         assert_eq!((&first["made"], first["changes"].as_array().unwrap().len()), (&json!(false), 3));
         assert_ne!(first["still_to_buy"]["before"], first["still_to_buy"]["after"]);
-        assert!(part(&mut s, "A better one").is_err() && s.history().unwrap().len() == 1, "a preview changes nothing");
+        assert!(part(&mut s, "A better one").is_err(), "a preview changes nothing");
 
         assert_eq!(ask(&mut s, "change_list", json!({ "changes": changes, "preview": false })).unwrap()["made"], true);
         assert!(takes(&mut s).iter().any(|p| p["part"] == "A better one") && !takes(&mut s).iter().any(|p| p["part"] == *old));
         let was = part(&mut s, &old).unwrap();
         assert_eq!((&was["retired"], &was["replaced_by"], was["purchases"].as_array().unwrap().len()), (&json!(true), &json!("A better one"), 1));
-        let listed = |s: &mut Store, show: &str| ask(s, "list_parts", json!({ "show": show })).unwrap().as_array().unwrap().iter().any(|p| p["part"] == *old);
+        let listed = |s: &mut Kept, show: &str| ask(s, "list_parts", json!({ "show": show })).unwrap().as_array().unwrap().iter().any(|p| p["part"] == *old);
         assert!(!listed(&mut s, "to_buy") && listed(&mut s, "retired"));
-        assert_eq!(ask(&mut s, "get_order", json!({ "order": order })).unwrap()["notes"], "Buy the better one");
-        assert_eq!(s.history().unwrap()[0].by, "mcp");
+        assert_eq!(ask(&mut s, "get_order", json!({ "order": order })).unwrap()["comments"], "Buy the better one");
     }
 
     #[test]
@@ -732,9 +668,14 @@ mod tests {
     #[test]
     fn it_reads_the_same_list_as_the_pages_and_names_its_faults() {
         let mut s = store();
-        s.db().execute("UPDATE item SET data = json_set(data, '$.name', 'My own mouse') WHERE key = 'mouse'", []).unwrap();
-        s.db().execute("DELETE FROM item WHERE key = 'gpu'", []).unwrap();
-        s.load(&crate::project().unwrap()).unwrap();
+        // By hand, in an editor.
+        let file = s.path().join("parts.toml");
+        let text = std::fs::read_to_string(&file).unwrap();
+        let mut parts: toml::Table = toml::from_str(&text).unwrap();
+        let all = parts["parts"].as_array_mut().unwrap();
+        all.retain(|p| p["key"].as_str() != Some("gpu"));
+        all.iter_mut().find(|p| p["key"].as_str() == Some("mouse")).unwrap()["name"] = "My own mouse".into();
+        std::fs::write(&file, toml::to_string(&parts).unwrap()).unwrap();
         let state = s.state().unwrap();
         let parts = ask(&mut s, "list_parts", json!({ "show": "all" })).unwrap();
         let keys: Vec<_> = parts.as_array().unwrap().iter().map(|p| p["key"].as_str().unwrap()).collect();
@@ -751,7 +692,7 @@ mod tests {
     #[test]
     fn a_part_without_a_source_gets_one() {
         let mut s = store();
-        let list = |s: &mut Store, show: &str| ask(s, "list_parts", json!({ "show": show })).unwrap().as_array().unwrap().clone();
+        let list = |s: &mut Kept, show: &str| ask(s, "list_parts", json!({ "show": show })).unwrap().as_array().unwrap().clone();
         let lacking = list(&mut s, "no_source");
         assert!(!lacking.is_empty() && lacking.iter().all(|p| p["sourcing"] == "no_shop" && p["shop"] == "" && p["url"] == ""));
         assert_eq!(ask(&mut s, "overview", json!({})).unwrap()["parts_without_a_source"], lacking.len());
@@ -759,9 +700,8 @@ mod tests {
             let bare = lacking.iter().find(|p| p["price"].is_null()).unwrap();
             (bare["key"].clone(), bare["part"].clone())
         };
-        let flagged = |s: &mut Store| {
-            ask(s, "list_orders", json!({})).unwrap().as_array().unwrap().iter().filter(|o| o["parts_without_a_source"].as_array().unwrap().contains(&name)).count()
-        };
+        let flagged =
+            |s: &mut Kept| ask(s, "list_orders", json!({})).unwrap().as_array().unwrap().iter().filter(|o| o["parts_without_a_source"].as_array().unwrap().contains(&name)).count();
         assert!(flagged(&mut s) > 0, "its works orders say so");
 
         let noted = ask(&mut s, "set_nothing_found", json!({ "part": part, "note": "Two shops" })).unwrap();
@@ -776,6 +716,8 @@ mod tests {
         // Changing one keeps what isn't given; a price needs its own currency.
         let id = one["sources"][0]["id"].clone();
         let one = ask(&mut s, "set_source", json!({ "part": part, "source": id, "price": 4.2, "currency": "USD" })).unwrap();
+        assert!(ask(&mut s, "set_source", json!({ "part": part, "source": id, "price": 4.0 })).is_err(), "it isn't what it was");
+        let id = one["sources"][0]["id"].clone();
         assert_eq!((&one["sources"][0]["url"], &one["sources"][0]["price"], &one["price"]), (&json!(url), &json!(4.2), &json!(null)));
         assert!(ask(&mut s, "set_source", json!({ "part": part, "source": id, "price": 4.0 })).unwrap_err().contains("currency"));
         assert!(ask(&mut s, "set_source", json!({ "part": part, "source": id, "currency": "EUR" })).unwrap_err().contains("currency"));

@@ -10,8 +10,6 @@ on:
       - docs/**
       - LICENSE
       - .github/workflows/release.yml
-      - .github/workflows/tofu.yml
-      - infra/**
   # Pull requests can use what main compiled. That only changes with the dependencies.
   push:
     branches: [main]

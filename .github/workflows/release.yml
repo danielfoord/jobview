@@ -130,9 +130,6 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'release' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'release' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
-          # How Google knows the app. Without them the user chooses a client file.
-          JOBVIEW_GOOGLE_CLIENT_ID: ${{ secrets.JOBVIEW_GOOGLE_CLIENT_ID }}
-          JOBVIEW_GOOGLE_CLIENT_SECRET: ${{ secrets.JOBVIEW_GOOGLE_CLIENT_SECRET }}
       - if: runner.os == 'macOS'
         run: scripts/check-macos-links.sh "$OUT/jobview"
       - name: Start the app

@@ -18,12 +18,6 @@ export function readNumber(text: string, what: string): number {
   return Number(t);
 }
 
-function readIssue(text: string): number | null {
-  const t = text.trim().replace(/^#/, "");
-  if (t && !/^\d+$/.test(t)) throw "Write the issue as its number, like 111.";
-  return t ? Number(t) : null;
-}
-
 const lines = (text: string) => text.split("\n").map((s) => s.trim()).filter(Boolean);
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((s, n) => s === b[n]);
 
@@ -36,17 +30,17 @@ export function newPart(f: Fields, uses: { order: string; quantity: string }[]):
   if (!f.name?.trim()) return [];
   const orders = uses.filter((u) => u.order.trim()).map((u) => ({ order: u.order.trim(), quantity: readNumber(u.quantity, `how many ${u.order.trim()} takes`) }));
   return [{
-    do: "add_part", name: f.name.trim(), category: f.category!.trim(), mpn: f.mpn!.trim(), unit: f.unit!.trim(), pack: readNumber(f.pack || "1", "the pack size"), note: f.note!.trim(),
-    issue: readIssue(f.issue!), do_not_order_before: f.gate!.trim() || null, price: f.price!.trim() ? readNumber(f.price!.replace("£", ""), "the price") : null, shop: f.shop!.trim(), url: f.url!.trim(), orders,
+    do: "add_part", name: f.name.trim(), category: f.category!.trim(), mpn: f.mpn!.trim(), unit: f.unit!.trim(), pack: readNumber(f.pack || "1", "the pack size"), comments: f.comments!.trim(),
+    do_not_order_before: f.gate!.trim() || null, price: f.price!.trim() ? readNumber(f.price!.replace("£", ""), "the price") : null, shop: f.shop!.trim(), url: f.url!.trim(), orders,
   }];
 }
 
 /** `gate`: how the form shows the order that the part waits for. */
 export function changedPart(i: Item, gate: string, f: Fields): Edit[] {
-  const was = { name: i.name, category: i.category, mpn: i.mpn, unit: i.unit, pack: i.pack, note: i.note, issue: i.issue, do_not_order_before: gate || null };
+  const was = { name: i.name, category: i.category, mpn: i.mpn, unit: i.unit, pack: i.pack, do_not_order_before: gate || null };
   const now = {
-    name: f.name!.trim(), category: f.category!.trim(), mpn: (f.mpn ?? i.mpn).trim(), unit: (f.unit ?? i.unit).trim(), pack: f.pack === undefined ? i.pack : readNumber(f.pack, "the pack size"), note: f.note!.trim(),
-    issue: readIssue(f.issue!), do_not_order_before: f.gate === undefined ? was.do_not_order_before : f.gate.trim() || null,
+    name: f.name!.trim(), category: f.category!.trim(), mpn: (f.mpn ?? i.mpn).trim(), unit: (f.unit ?? i.unit).trim(), pack: f.pack === undefined ? i.pack : readNumber(f.pack, "the pack size"),
+    do_not_order_before: f.gate === undefined ? was.do_not_order_before : f.gate.trim() || null,
   };
   const change = differing(was, now);
   return Object.keys(change).length ? [{ do: "change_part", part: i.key, ...change }] : [];
@@ -71,8 +65,8 @@ export function newOrder(f: Fields, after: string[], rows: PartRow[]): Edit[] {
   if (!f.name?.trim()) return [];
   const makes = f.makes!.trim() || null;
   const order: Edit = {
-    do: "add_order", name: f.name.trim(), stage: f.stage!, makes, quantity: makes ? readNumber(f.quantity || "1", "how many it makes") : null, issue: readIssue(f.issue!), hold: f.hold!.trim(),
-    plan_note: f.note!.trim(), file: f.file!.trim(), after: after.map((a) => a.trim()).filter(Boolean), steps: lines(f.steps!), parts: readRows(rows),
+    do: "add_order", name: f.name.trim(), stage: f.stage!, makes, quantity: makes ? readNumber(f.quantity || "1", "how many it makes") : null, hold: f.hold!.trim(),
+    comments: f.comments!.trim(), file: f.file!.trim(), after: after.map((a) => a.trim()).filter(Boolean), steps: lines(f.steps!), parts: readRows(rows),
   };
   // Said by hand, so that a misspelt name doesn't make a new part.
   return makes && f.fresh ? [{ do: "add_part", name: makes, made: true, category: f.stage! }, order] : [order];
@@ -81,15 +75,15 @@ export function newOrder(f: Fields, after: string[], rows: PartRow[]): Edit[] {
 /** `was`: how the form shows the orders it waits for. */
 export function changedOrder(o: Order, was: string[], f: Fields, after: string[]): Edit[] {
   const change: Record<string, unknown> = differing(
-    { name: o.name, stage: o.stage, issue: o.issue, hold: o.hold, plan_note: o.note, file: o.source, quantity: o.qty },
+    { name: o.name, stage: o.stage, hold: o.hold, file: o.file, quantity: o.quantity },
     {
-      name: f.name!.trim(), stage: f.stage!, issue: readIssue(f.issue!), hold: (f.hold ?? o.hold).trim(), plan_note: f.note!.trim(), file: f.file!.trim(),
-      quantity: f.quantity === undefined ? o.qty : readNumber(f.quantity, "how many it makes"),
+      name: f.name!.trim(), stage: f.stage!, hold: (f.hold ?? o.hold).trim(), file: f.file!.trim(),
+      quantity: f.quantity === undefined ? o.quantity : readNumber(f.quantity, "how many it makes"),
     },
   );
-  const [waits, steps] = [after.map((a) => a.trim()).filter(Boolean), f.steps === undefined ? o.steps : lines(f.steps)];
+  const [waits, steps] = [after.map((a) => a.trim()).filter(Boolean), f.steps === undefined ? null : lines(f.steps)];
   if (!same(was, waits)) change.after = waits;
-  if (!same(o.steps, steps)) change.steps = steps;
+  if (steps && !same(o.steps.map((s) => s.text), steps)) change.steps = steps;
   return Object.keys(change).length ? [{ do: "change_order", order: o.key, ...change }] : [];
 }
 

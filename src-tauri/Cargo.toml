@@ -20,20 +20,17 @@ tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Only to read what JobView 0.3 and older kept: src/import.rs.
 rusqlite = { version = "0.44", features = ["bundled", "backup"] }
 toml = { version = "1", features = ["preserve_order"] }
 indexmap = { version = "2", features = ["serde"] }
 csv = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 dirs = "7"
 zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 quick-xml = "0.43"
 # Reads STEP, STL, OBJ and 3MF files. From the app StepView.
 stepview-loader = { git = "https://github.com/danielfoord/stepview.git", rev = "f5540a938fa8163fea9b4d8ee97ee61f2ada0907" }
-ureq = "3"
-keyring = "4"
-sha2 = "0.11"
-base64 = "0.23"
-getrandom = "0.4"
 tauri-plugin-updater = "2"
 
 # The tests build the whole station: unoptimised, that takes most of a minute.

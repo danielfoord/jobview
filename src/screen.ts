@@ -28,7 +28,7 @@ export function screen(name: string, draw: () => Html, log: (text: string) => vo
     log(`${name} can't be shown${where && `, at ${where}`}. ${e instanceof Error ? (e.stack ?? text) : text}`);
     return html`<div class="failed" role="alert"><h2>${name} can't be shown</h2>
       <p>${text}</p>${where && html`<p>It stopped at: ${where}</p>`}
-      <p class="muted">Nothing is lost, and the other screens still work. If the list was just changed, go back to an earlier version of it in History. The error log has the details for a bug report.</p>
-      <p class="actions"><button data-history>History…</button><button data-log>Open the error log</button><button data-reload>Try again</button></p></div>`;
+      <p class="muted">Nothing is lost, and the other screens still work. If a file was just changed, correct it, or go back to an earlier version of it with git. The error log has the details for a bug report.</p>
+      <p class="actions"><button data-log>Open the error log</button><button data-reload>Try again</button></p></div>`;
   }
 }

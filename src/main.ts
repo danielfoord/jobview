@@ -1,10 +1,13 @@
 import * as api from "./api.ts";
 import { Html, type Value, amount, day, html, money, orderNumber, plural, readMoney, sum, today } from "./format.ts";
 import * as edit from "./edit.ts";
+import * as changes from "./changes.ts";
+import { markdown } from "./markdown.ts";
 import { about, lookUp, screen } from "./screen.ts";
+import * as begin from "./start.ts";
 import { themeButton } from "./theme.ts";
 import { after, fillThumbs } from "./thumbs.ts";
-import type { Backup, BackupAction, Change, Claude, Differs, Entry, Item, Order, Repo, Source, State, Status } from "./types.ts";
+import type { Change, Claude, Item, Order, Repo, Source, State, Status } from "./types.ts";
 import { offerUpdates } from "./updates.ts";
 import { Viewer } from "./viewer.ts";
 
@@ -12,12 +15,9 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const [nav, tools, list, main, detail, status, message] = [$("nav"), $("tools"), $("list"), $("main"), $("detail"), $("status"), $("message")];
 const searchBox = $<HTMLInputElement>("search");
 const record = $<HTMLDialogElement>("record");
-const backupBox = $<HTMLDialogElement>("backup");
-const projectBox = $<HTMLDialogElement>("project");
+const designBox = $<HTMLDialogElement>("design");
 const claudeBox = $<HTMLDialogElement>("claude");
-const historyBox = $<HTMLDialogElement>("history");
 const problemsBox = $<HTMLDialogElement>("problems");
-const planBox = $<HTMLDialogElement>("plan");
 
 let state!: State;
 let items = new Map<string, Item>();
@@ -34,15 +34,11 @@ let selected: string | null = null;
 /** Which of its rows is meant, if the part is in several places. */
 let spot: string | null = null;
 let search = "";
-/** How the backup stands, once known. */
-let saved: Backup | undefined;
-/** The project's repository, once known. */
+/** The design's repository, once known. */
 let repo: Repo | undefined;
 /** When its server was last asked, and what came of it. */
 let looked: { at: number; error: string | null } | undefined;
 let looking = false;
-/** While the backup carries out what was chosen. */
-let saving = false;
 const filter: Record<string, string> = { orders: "all", buying: "buy" };
 const open = new Set<string>();
 /** Closed by hand during a search, which opens everything it finds. */
@@ -56,15 +52,18 @@ const chosen = new Map<string, number>();
 let editing: { item: string; source: number | "new" } | null = null;
 /** The part that gets a note on what was searched. */
 let searching: string | null = null;
+/** The comments that are being written, and what they were. */
+let commenting: { of: { order: string } | { part: string }; was: string; text: string } | null = null;
 /** Asked once whether to remove this model file. */
 let removing: string | null = null;
 
-const PAGES: [string, string][] = [["next", "What's next"], ["orders", "Works orders"], ["buying", "Buying"], ["bom", "Bill of materials"]];
+const PAGES: [string, string][] = [["next", "What's next"], ["orders", "Works orders"], ["buying", "Buying"], ["bom", "Bill of materials"], ["commits", "Changes"]];
 const ICONS: Record<string, string> = {
   next: "M5 4.5v15M5 5h13l-2.5 4 2.5 4H5",
   orders: "M7 4.5h10a1.5 1.5 0 0 1 1.5 1.5v14h-13V6A1.5 1.5 0 0 1 7 4.5zM9 9.5h6M9 13h6M9 16.5h3.5",
   buying: "M3.5 5h2.5l2 10.5h9.5l2-7.5H6.800M9.5 19.5h.01M16.5 19.5h.01",
   bom: "M5 5h5v4H5zM14 10h5v4h-5zM14 16.5h5v4h-5zM7.5 9v9.5H14M7.5 12H14",
+  commits: "M12 3.500v5M12 15.5v5M12 8.500a3.500 3.500 0 1 0 0 7a3.500 3.500 0 1 0 0-7",
 };
 const STATUS: Record<Status, string> = { waiting: "Waiting", ready: "Ready", started: "Started", done: "Done" };
 
@@ -73,14 +72,13 @@ const STATUS: Record<Status, string> = { waiting: "Waiting", ready: "Ready", sta
 const badge = (s: Status) => html`<span class="badge ${s}">${STATUS[s]}</span>`;
 const orderLink = (o: Order) => html`<button class="link" data-order="${o.key}"><span class="number">${orderNumber(o.number)}</span> ${o.name}</button>`;
 const itemLink = (i: Item) => html`<button class="link" data-item="${i.key}">${i.name}</button>`;
-const issueLink = (n: number | null) => n !== null && state.tracker && html`<button class="link away" data-url="${state.tracker}${n}">Issue #${n}</button>`;
 const thumb = (i: Item | undefined) => html`<span class="thumb" ${i?.models.some((m) => m.path) && html`data-thumb="${i.key}"`}></span>`;
 const card = (title: string, body: Value, more: Value = "") => html`<section class="card"><div class="head"><span>${title}</span>${more}</div>${body}</section>`;
 const none = (text: string) => html`<p class="pad muted">${text}</p>`;
 const and = (...of: Value[]) => of.filter(Boolean).flatMap((v, n) => (n ? [", ", v] : [v]));
 /** Text with `code` in it. */
 const prose = (text: string) => text.split("`").map((t, n) => (n % 2 ? html`<code>${t}</code>` : html`${t}`));
-const makers = (key: string) => [...orders.values()].filter((o) => o.item === key);
+const makers = (key: string) => [...orders.values()].filter((o) => o.makes === key);
 const coming = (i: Item) => (i.made ? 0 : i.bought - i.arrived);
 
 /** What isn't known yet about an amount of money. */
@@ -99,6 +97,14 @@ function costText(i: Item, times = 1): Html {
 const isForeign = (i: Item) => i.price === null && i.sources[0]?.price != null;
 const unpricedOf = (of: Item[]) => ({ unpriced: of.filter((i) => i.price === null && !isForeign(i)).length, foreign: of.filter(isForeign).length });
 const quote = ({ price, currency }: Source) => (price === null ? "price unknown" : money(price, currency));
+/** Those of a works order or a part, or the box to write them in. */
+function commentsCard(of: { order: string } | { part: string }, text: string): Html {
+  const inside = (body: Value, more: Value = "") => ("order" in of ? card("Comments", body, more) : html`<section><div class="head"><span>Comments</span>${more}</div>${body}</section>`);
+  if (commenting && JSON.stringify(commenting.of) === JSON.stringify(of))
+    return inside(html`<form id="comments"><textarea class="wide" name="comments" rows="${Math.min(Math.max(commenting.text.split("\n").length + 1, 5), 20)}" aria-label="Comments, in Markdown" placeholder="Measurements, problems, decisions">${commenting.text}</textarea><p class="actions"><button class="primary">Save</button><button type="button" data-comments="cancel">Cancel</button><span class="muted">Markdown: **bold**, - list, [link](https://…)</span></p></form>`);
+  return inside(text && html`<div class="md">${markdown(text)}</div>`, html`<button class="small" data-comments="${JSON.stringify(of)}">${text ? "Edit" : "Write…"}</button>`);
+}
+
 /** Marks a part that nobody knows where to buy. */
 const sourceBadge = (i: Item) => i.no_source && html`<span class="badge started" title="${i.searched ? `Searched on ${day(i.searched.on)}. ${i.searched.note}` : "There is no shop and no link for it yet"}">${i.searched ? "nothing found" : "no source"}</span>`;
 
@@ -130,7 +136,7 @@ function waitsShort(o: Order): string {
 // ------------------------------------------------------------------ pages
 
 function next(): Html {
-  const all = [...orders.values()].filter((o) => !o.dropped);
+  const all = [...orders.values()];
   const is = (s: Status) => all.filter((o) => o.status === s);
   const { spent_complete, to_spend_complete } = state.money;
   // Orders that nothing but shopping holds up, with nothing on the list that has to wait.
@@ -141,13 +147,11 @@ function next(): Html {
   });
   const holds = is("waiting").filter((o) => o.hold);
   const { spent, to_spend, unpriced, foreign, undesigned, paid_unknown } = state.money;
-  const made = (o: Order) => (o.item ? items.get(o.item) : undefined);
+  const made = (o: Order) => (o.makes ? items.get(o.makes) : undefined);
   const row = (o: Order, more: Value) => html`<li data-order="${o.key}">${thumb(made(o))}<span class="grow">${orderLink(o)}</span><span class="muted">${more}</span></li>`;
   const lost = !state.folder && state.items.some((i) => i.models.some((m) => m.id === null));
   return html`
-    ${saved?.fresh && (saved.state === "empty" || saved.state === "off") && html`<p class="notice"><span class="grow">Have you used JobView before? Get back what you recorded from your backup.</span><button class="small" data-backup>Find the backup…</button></p>`}
-    ${lost && html`<p class="notice"><span class="grow">Tell JobView where the project's files are to see its parts in 3D.</span><button class="small" data-folder>Choose the folder…</button></p>`}
-    ${state.offer && html`<p class="notice"><span class="grow">${state.offer.refused ? "You kept your own list. This JobView's built-in plan is a newer one." : "This JobView comes with a newer plan. Your list hasn't changed."}</span><button class="small" data-plan>See what differs…</button></p>`}
+    ${lost && html`<p class="notice"><span class="grow">Tell JobView where the design is on this computer to see its parts in 3D.</span><button class="small" data-folder>Choose the folder…</button></p>`}
     <dl class="totals">
       <div><dt>Works orders done</dt><dd>${is("done").length} of ${all.length}</dd></div>
       <div><dt>Spent</dt><dd>${!spent_complete && atLeast}${money(spent)}</dd><p class="${!spent_complete && "part-of"}">${paid_unknown > 0 && `+ ${plural(paid_unknown, "purchase")} without an amount`}</p></div>
@@ -155,8 +159,8 @@ function next(): Html {
     </dl>
     <div class="cols">
       <div class="col">
-        ${is("started").length > 0 && card("In progress", html`<ul class="rows">${is("started").map((o) => row(o, `${o.ticked.filter(Boolean).length} of ${plural(o.steps.length, "step")}`))}</ul>`)}
-        ${card("Ready to start", is("ready").length ? html`<ul class="rows">${is("ready").map((o) => row(o, o.stage))}</ul>` : none("Nothing. Everything left waits for parts or other orders."))}
+        ${is("started").length > 0 && card("In progress", html`<ul class="rows">${is("started").map((o) => row(o, `${o.steps.filter((s) => s.done).length} of ${plural(o.steps.length, "step")}`))}</ul>`)}
+        ${card("Ready to start", is("ready").length ? html`<ul class="rows">${is("ready").map((o) => row(o, o.stage))}</ul>` : none(all.length ? "Nothing. Everything left waits for parts or other orders." : "No works orders yet. Add the first one in Works orders."))}
         ${holds.length > 0 && card("Not designed yet", html`<ul class="rows">${holds.map((o) => html`<li data-order="${o.key}"><span class="grow">${orderLink(o)}<br /><span class="muted">${o.hold}</span></span></li>`)}</ul>`)}
       </div>
       <div class="col">
@@ -170,18 +174,18 @@ function next(): Html {
 /** In front of a total that isn't complete. */
 const atLeast = html`<small>at least </small>`;
 
-const commitRow = ({ id, on, subject }: Repo["commits"][number]) => html`<li><span class="grow">${repo?.repo ? html`<button class="link" data-url="https://github.com/${repo.repo}/commit/${id}" title="${subject}">${subject}</button>` : subject}</span><span class="muted">${day(on)}</span></li>`;
+const commitRow = ({ id, on, subject }: Repo["commits"][number]) => html`<li title="${id}"><span class="grow">${subject}</span><span class="muted">${day(on)}</span></li>`;
 
-/** What has changed in the project since the list was made. */
-const newCommits = (): Value => !!repo?.newer && card("New in the project since the plan", html`<ul class="rows commits">${repo.commits.slice(0, 5).map(commitRow)}</ul>`, repo.newer > 5 && html`<button class="link" data-project>All ${repo.newer}…</button>`);
+/** What has changed in the design since the list was made. */
+const newCommits = (): Value => !!repo?.newer && card("New in the design since the list", html`<ul class="rows commits">${repo.commits.slice(0, 5).map(commitRow)}</ul>`, repo.newer > 5 && html`<button class="link" data-design>All ${repo.newer}…</button>`);
 
 /** What is on its way, by shop and day. */
 function deliveries(): Html[] {
-  const by = Map.groupBy(state.purchases.filter((p) => !p.arrived_on), (p) => `${p.supplier}\n${p.ordered_on}`);
-  return [...by.values()].map((of) => about(items.get(of[0]!.item)?.name ?? of[0]!.item) ?? card(`On its way: ${of[0]!.supplier || "shop not noted"}, ${day(of[0]!.ordered_on)}`, html`<ul class="rows">${of.map((p) => {
-    const i = items.get(p.item);
-    if (!i) return html`<li><span class="grow bad">${p.item}: not in the parts list</span></li>`;
-    return html`<li data-item="${i.key}">${thumb(i)}<span class="grow">${itemLink(i)}</span><span class="muted">${amount(p.qty, i.unit)}</span><button class="small" data-arrive="${p.id}">Arrived</button></li>`;
+  const by = Map.groupBy(state.purchases.filter((p) => !p.arrived_on), (p) => `${p.shop}\n${p.ordered_on}`);
+  return [...by.values()].map((of) => about(items.get(of[0]!.part)?.name ?? of[0]!.part) ?? card(`On its way: ${of[0]!.shop || "shop not noted"}, ${day(of[0]!.ordered_on)}`, html`<ul class="rows">${of.map((p) => {
+    const i = items.get(p.part);
+    if (!i) return html`<li><span class="grow bad">${p.part}: not in the parts list</span></li>`;
+    return html`<li data-item="${i.key}">${thumb(i)}<span class="grow">${itemLink(i)}</span><span class="muted">${amount(p.quantity, i.unit)}</span><button class="small" data-arrive="${p.id}">Arrived</button></li>`;
   })}</ul>`, of.length > 1 && html`<button class="small" data-arrive="${of.map((p) => p.id).join(" ")}">All ${of.length} arrived</button>`));
 }
 
@@ -209,7 +213,7 @@ function ordersList(): Html {
   return html`${state.stages.map((s, n) => {
     const of = shown.filter((o) => o.stage === s);
     return of.length > 0 && html`<div id="stage-${n}"><div class="head"><span>${s}</span></div><ul class="order-list">${of.map((o) => html`<li data-order="${o.key}" class="${openOrder === o.key && "on"}" aria-current="${String(openOrder === o.key)}">
-      <span class="dot ${o.status}" title="${STATUS[o.status]}"></span><span class="number">${orderNumber(o.number)}</span><span class="grow"><span class="name">${o.name}</span><span class="muted name">${o.dropped ? "no longer in the plan" : o.status === "waiting" ? `Waits for ${waitsShort(o)}` : STATUS[o.status]}</span></span></li>`)}</ul></div>`;
+      <span class="dot ${o.status}" title="${STATUS[o.status]}"></span><span class="number">${orderNumber(o.number)}</span><span class="grow"><span class="name">${o.name}</span><span class="muted name">${o.status === "waiting" ? `Waits for ${waitsShort(o)}` : STATUS[o.status]}</span></span></li>`)}</ul></div>`;
   })}`;
 }
 
@@ -236,7 +240,7 @@ function buyingPage(): Html {
   const dash = html`<span class="muted">–</span>`;
   const row = (i: Item) => about(i.name) ?? html`<tr data-item="${i.key}" class="${selected === i.key && "on"}" aria-selected="${String(selected === i.key)}">
     <td class="tick"><input type="checkbox" data-tick="${i.key}" tabindex="-1" aria-label="Tick ${i.name}" ${basket.has(i.key) && html`checked`} /></td>
-    <td><div class="named">${thumb(i)}<span class="name" title="${i.name}">${i.name}</span>${i.retired ? html`<span class="badge">${retiredText(i)}</span>` : i.dropped ? html`<span class="badge">not in the plan</span>` : !i.released && i.packs_to_buy > 0 && html`<span class="badge started" title="Don't order it before this is done">after ${gateName(i)}</span>`}${sourceBadge(i)}</div></td>
+    <td><div class="named">${thumb(i)}<span class="name" title="${i.name}">${i.name}</span>${i.retired ? html`<span class="badge">${retiredText(i)}</span>` : !i.released && i.packs_to_buy > 0 && html`<span class="badge started" title="Don't order it before this is done">after ${gateName(i)}</span>`}${sourceBadge(i)}</div></td>
     <td class="muted name">${byShop ? i.category : i.supplier}</td>
     <td class="n">${amount(i.needed, i.unit)}</td><td class="n">${i.arrived ? amount(i.arrived, i.unit) : dash}</td>
     <td class="n">${i.packs_to_buy ? packs(i, i.packs_to_buy) : dash}</td>
@@ -249,8 +253,8 @@ function buyingPage(): Html {
 
 /** The order that must be done before a part is bought. */
 function gateName(i: Item): string {
-  const gate = orders.get(i.gate!);
-  return gate ? orderNumber(gate.number) : `${i.gate}, which isn't there`;
+  const gate = orders.get(i.do_not_order_before!);
+  return gate ? orderNumber(gate.number) : `${i.do_not_order_before}, which isn't there`;
 }
 
 const retiredText = (i: Item) => (i.replaced_by ? "replaced" : "not needed");
@@ -282,7 +286,7 @@ function bomPage(): Html {
     const body = of.flatMap((k) => rows(k, 1, 1, 0, ""));
     return body.length > 0 && html`<tbody><tr class="part-head"><td colspan="4">${name}</td></tr>${body}</tbody>`;
   };
-  const parts = [part("The station", [state.root]), part("Trial pieces", state.items.filter((i) => i.trial).map((i) => i.key))];
+  const parts = [part(state.name, [state.root]), part("Trial pieces", state.items.filter((i) => i.trial).map((i) => i.key))];
   if (!parts.some(Boolean)) return none("None.");
   return html`<table class="pick bom"><thead><tr><th>Part</th><th class="n q">Quantity</th><th class="n q">In all</th><th class="n c">Cost</th></tr></thead>${parts}</table>`;
 }
@@ -298,7 +302,7 @@ function modelCard(i: Item): Html {
   const base = (name: string) => name.split("/").pop()!;
   const label = (x: typeof m) => (x.parts.length ? `In ${base(x.name)}` : base(x.name));
   return html`<div class="card">
-    <div class="view" ${m.path && html`data-view="${i.key}" data-n="${n}"`}>${!m.path && html`<p>${m.id === null && !state.folder ? html`<button data-folder>Choose the project's folder…</button>` : `${m.name} isn't there.`}</p>`}</div>
+    <div class="view" ${m.path && html`data-view="${i.key}" data-n="${n}"`}>${!m.path && html`<p>${m.id === null && !state.folder ? html`<button data-folder>Choose the design's folder…</button>` : `${m.name} isn't there.`}</p>`}</div>
     <div class="model-bar">
       ${i.models.length > 1 && html`<div class="group" role="group" aria-label="Model file">${i.models.map((x, at) => html`<button class="small" data-model="${i.key}" data-n="${at}" aria-pressed="${String(at === n)}" title="${x.name}">${label(x)}</button>`)}</div>`}
       ${m.path && html`<button class="small" data-stepview="${i.key}" data-n="${n}" title="${m.name}">Open in StepView</button><button class="small" data-fit>Fit</button>`}
@@ -328,24 +332,23 @@ const opened = new Set<string>();
 function orderPage(o: Order): Html {
   about(`${orderNumber(o.number)} ${o.name}`);
   const parts = [...Object.entries(o.parts).map(([k, q]) => [k, q, true] as const), ...Object.entries(o.needs).map(([k, q]) => [k, q, false] as const)];
-  const later = [...orders.values()].filter((l) => l.after.includes(o.key) || (o.item && l.parts[o.item]));
-  const gates = state.items.filter((i) => i.gate === o.key);
+  const later = [...orders.values()].filter((l) => l.after.includes(o.key) || (o.makes && l.parts[o.makes]));
+  const gates = state.items.filter((i) => i.do_not_order_before === o.key);
   const taken = o.status === "started" || o.status === "done";
-  const left = o.ticked.filter((t) => !t).length;
-  const item = o.item && items.get(o.item);
+  const left = o.steps.filter((s) => !s.done).length;
+  const item = o.makes && items.get(o.makes);
   return html`
     <header class="doc"><div class="grow"><h1><span class="number">${orderNumber(o.number)}</span> ${o.name}</h1><p class="muted">${badge(o.status)} ${o.stage}${o.started_on && ` · started ${day(o.started_on)}`}${o.done_on && ` · done ${day(o.done_on)}`}${o.status === "started" && left > 0 && ` · ${plural(left, "step")} to go`}</p></div>
       ${taken && html`<button data-do="reopen">Back to not started</button>`}
       <button data-edit-order="${o.key}">Change…</button>${!taken && html`<button data-remove-order="${o.key}">Remove…</button>`}
       ${o.status === "ready" && html`<button class="primary" data-do="start">Start</button>`}
       ${o.status === "started" && html`<button class="primary" data-do="finish" ${left > 0 && html`disabled`}>Finish</button>`}</header>
-    ${o.note && html`<p class="notice">${o.note}</p>`}
     <div class="cols order">
       <div class="col">
-        ${card("Steps", html`<ol class="steps">${o.steps.map((s, n) => html`<li><label><input type="checkbox" data-step="${n}" ${o.ticked[n] && html`checked`} ${o.status !== "started" && html`disabled`} /><span>${prose(s)}</span></label></li>`)}</ol>`, html`<span class="plain">${taken ? `${o.steps.length - left} of ${o.steps.length}` : "Start the order to tick them"}</span>`)}
-        ${card("Notes", html`<div class="pad"><textarea id="note" rows="3" aria-label="Notes" placeholder="Measurements, problems, changes">${o.my_note}</textarea></div>`)}
+        ${card("Steps", html`<ol class="steps">${o.steps.map((s, n) => html`<li><label><input type="checkbox" data-step="${n}" ${s.done && html`checked`} ${o.status !== "started" && html`disabled`} /><span>${prose(s.text)}</span></label></li>`)}</ol>`, html`<span class="plain">${taken ? `${o.steps.length - left} of ${o.steps.length}` : "Start the order to tick them"}</span>`)}
+        ${commentsCard({ order: o.key }, o.comments)}
         ${(later.length > 0 || gates.length > 0) && card("Opens the way to", html`<ul class="rows">${later.map((l) => html`<li><span class="grow">${orderLink(l)}</span>${badge(l.status)}</li>`)}${gates.length > 6 ? html`<li>Buying ${plural(gates.length, "part")}</li>` : gates.map((i) => html`<li><span>Buying: ${itemLink(i)}</span></li>`)}</ul>`)}
-        <p class="muted foot">${o.source && html`File: <code>${o.source}</code><br />`}${issueLink(o.issue)}</p>
+        ${o.file && html`<p class="muted foot">File: <code>${o.file}</code></p>`}
       </div>
       <div class="col">
         ${item && modelCard(item)}
@@ -365,7 +368,7 @@ const nothing = html`<div class="head"><span>Details</span></div><p class="pad m
 function itemDetail(i: Item): Html {
   about(i.name);
   const uses = [...orders.values()].filter((o) => o.parts[i.key] || o.needs[i.key]);
-  const bought = state.purchases.filter((p) => p.item === i.key);
+  const bought = state.purchases.filter((p) => p.part === i.key);
   return html`
     <header><div><p class="muted">${i.category}</p><h2>${i.name}</h2></div>${!docked() && html`<button class="icon" data-close aria-label="Close">✕</button>`}</header>
     ${modelCard(i)}
@@ -373,14 +376,14 @@ function itemDetail(i: Item): Html {
     <div class="actions edits"><button class="small" data-edit-part="${i.key}">Change…</button>${i.key !== state.root && html`<button class="small" data-retire="${i.key}">${i.retired ? "Bring back…" : "Retire…"}</button>`}</div>
     <dl class="facts">
       ${i.mpn && html`<div><dt>Part number</dt><dd>${i.mpn}</dd></div>`}
-      ${!i.dropped && !i.retired && html`<div><dt>Needed</dt><dd>${amount(i.needed || (i.trial || i.key === state.root ? 1 : 0), i.unit)}</dd></div>`}
+      ${!i.retired && html`<div><dt>Needed</dt><dd>${amount(i.needed || (i.trial || i.key === state.root ? 1 : 0), i.unit)}</dd></div>`}
       <div><dt>${i.made ? "Made and free" : "Here and free"}</dt><dd>${amount(i.free, i.unit)}</dd></div>
       ${coming(i) > 0 && html`<div><dt>On its way</dt><dd>${amount(coming(i), i.unit)}</dd></div>`}
       ${i.made && html`<div><dt>Cost of one</dt><dd>${costText(i)}</dd></div>`}
     </dl>
-    ${i.note && html`<p class="note">${i.note}</p>`}
+    ${commentsCard({ part: i.key }, i.comments)}
     ${i.made && html`<section><div class="head"><span>Made by</span></div><ul class="rows">${makers(i.key).map((o) => html`<li><span class="grow">${orderLink(o)}</span>${badge(o.status)}</li>`)}</ul></section>`}
-    ${!i.made && !i.released && i.packs_to_buy > 0 && html`<p class="note warn">Don't order yet. First finish ${orders.has(i.gate!) ? orderLink(orderOf(i.gate!)) : gateName(i)}.</p>`}
+    ${!i.made && !i.released && i.packs_to_buy > 0 && html`<p class="note warn">Don't order yet. First finish ${orders.has(i.do_not_order_before!) ? orderLink(orderOf(i.do_not_order_before!)) : gateName(i)}.</p>`}
     ${!i.made && html`
       ${sourcesSection(i)}
       <section><div class="head"><span>Record a purchase</span></div><form id="buy">
@@ -390,10 +393,9 @@ function itemDetail(i: Item): Html {
         <label class="check"><input name="arrived" type="checkbox" /> It's already here</label>
         <p class="actions"><button class="primary">Record it</button><span class="muted">This only notes it. It orders nothing.</span></p>
       </form></section>`}
-    ${bought.length > 0 && html`<section><div class="head"><span>Bought</span></div><ul class="rows">${bought.map((p) => html`<li><span class="grow">${amount(p.qty, i.unit)}, ${p.paid === null ? "amount unknown" : money(p.paid)}<br /><span class="muted">${day(p.ordered_on)}${p.arrived_on ? ` · arrived ${day(p.arrived_on)}` : ""}</span></span>
+    ${bought.length > 0 && html`<section><div class="head"><span>Bought</span></div><ul class="rows">${bought.map((p) => html`<li><span class="grow">${amount(p.quantity, i.unit)}, ${p.paid === null ? "amount unknown" : money(p.paid)}<br /><span class="muted">${day(p.ordered_on)}${p.arrived_on ? ` · arrived ${day(p.arrived_on)}` : ""}</span></span>
       <span>${!p.arrived_on && html`<button class="small" data-arrive="${p.id}">It arrived</button> `}<button class="small" data-unbuy="${p.id}">Remove</button></span></li>`)}</ul></section>`}
-    ${uses.length > 0 && html`<section><div class="head"><span>Used in</span></div><ul class="rows">${uses.map((o) => html`<li><span class="grow">${orderLink(o)}</span><span class="muted">${amount(o.parts[i.key] ?? o.needs[i.key]!, i.unit)}</span>${(o.status === "waiting" || o.status === "ready") && html`<button class="small" data-edit-parts="${o.key}" title="Change how many it takes">Change…</button>`}</li>`)}</ul></section>`}
-    <p class="muted foot">${issueLink(i.issue)}</p>`;
+    ${uses.length > 0 && html`<section><div class="head"><span>Used in</span></div><ul class="rows">${uses.map((o) => html`<li><span class="grow">${orderLink(o)}</span><span class="muted">${amount(o.parts[i.key] ?? o.needs[i.key]!, i.unit)}</span>${(o.status === "waiting" || o.status === "ready") && html`<button class="small" data-edit-parts="${o.key}" title="Change how many it takes">Change…</button>`}</li>`)}</ul></section>`}`;
 }
 
 const CURRENCIES = ["GBP", "EUR", "USD", "AUD", "CAD", "CHF", "CNY", "JPY"];
@@ -508,13 +510,13 @@ const pageName = () => PAGES.find(([k]) => k === page)![1];
 function drawTools(): void {
   tools.innerHTML = toolbar().text;
   $<HTMLButtonElement>("back").disabled = !past.length;
-  searchBox.hidden = page === "next";
+  searchBox.hidden = page === "next" || page === "commits";
   if (searchBox.value !== search) searchBox.value = search;
 }
 
 function drawNav(): void {
-  const all = [...orders.values()].filter((o) => !o.dropped);
-  const count: Record<string, number> = { orders: all.filter((o) => o.status === "ready" || o.status === "started").length, buying: state.items.filter((i) => i.packs_to_buy > 0).length };
+  const all = [...orders.values()];
+  const count: Record<string, number> = { orders: all.filter((o) => o.status === "ready" || o.status === "started").length, buying: state.items.filter((i) => i.packs_to_buy > 0).length, commits: changes.uncommitted() };
   nav.innerHTML = drawn("The list of pages", () => html`<div class="head"><span>${state.name}</span></div>
     <ul>${PAGES.map(([k, name]) => html`<li><button data-page="${k}" title="${name}" ${page === k && html`aria-current="page"`}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[k]}"/></svg><span class="grow">${name}</span>${count[k] ? html`<span class="count">${count[k]}</span>` : ""}</button></li>`)}</ul>
     <div class="head"><span>Progress</span></div>
@@ -540,7 +542,7 @@ function drawList(): void {
 
 function drawMain(): void {
   const order = openOrder && orders.get(openOrder);
-  const what = () => (page === "orders" ? (order ? orderPage(order) : none("No works order is chosen.")) : { next, buying: buyingPage, bom: bomPage }[page]!());
+  const what = () => (page === "orders" ? (order ? orderPage(order) : none("No works order is chosen.")) : { next, buying: buyingPage, bom: bomPage, commits: () => changes.page(state.project, card) }[page]!());
   main.className = page;
   fill(main, html`${problemsNotice()}${drawn(pageName(), what)}`);
   try {
@@ -566,7 +568,7 @@ function problemsNotice(): Value {
 
 function drawStatus(): void {
   const { spent, to_spend, unpriced, foreign, undesigned, paid_unknown } = state.money;
-  const all = [...orders.values()].filter((o) => !o.dropped);
+  const all = [...orders.values()];
   const left = {
     next: () => "",
     orders: () => `${plural(shownOrders().length, "works order")}, ${all.filter((o) => o.status === "done").length} of ${all.length} done`,
@@ -577,140 +579,50 @@ function drawStatus(): void {
       return `${plural(shown.length, "part")}${cost(shown)}${ticked.length ? `  ·  ${ticked.length} ticked${cost(ticked)}` : ""}${filter.buying === "unpriced" ? "  ·  Write a price and press Tab for the next one" : ""}`;
     },
     bom: () => "Costs are for what is used: part of a reel counts as part of its price",
+    commits: () => state.project,
   }[page]!();
-  const [text, bad] = backupText();
+  const [text, bad] = changes.inShort();
+  const last = (path: string) => path.split(/[\\/]/).pop();
   status.innerHTML = html`<span class="grow">${left || `Spent ${sum(spent, paid_unknown ? `${plural(paid_unknown, "purchase")} without an amount` : "")}, still to buy ${sum(to_spend, unknowns({ unpriced, foreign, undesigned }))}`}</span>
-    ${edit.waits() > 0 && html`<button class="link waiting" data-waiting title="See them, and make them together">${plural(edit.waits(), "change")} not made yet</button>`}<button class="link" data-project title="The project's folder and its repository">${state.folder ? `Project: ${state.folder.split(/[\\/]/).pop()}` : "Project: no folder chosen"}${!!repo?.newer && `, ${plural(repo.newer, "new commit")}`}</button><button class="link ${bad && "bad"}" data-backup title="Backup and restore">${text}</button><span title="The version of the project that the quantities are from">Plan ${state.commit}</span>${!api.hasMenu() && html`<button class="link" data-history>History</button><button class="link" data-log>Error log</button><button class="link" data-claude>Claude Code</button><button class="link" data-updates>Check for updates</button>`}`.text;
+    ${edit.waits() > 0 && html`<button class="link waiting" data-waiting title="See them, and make them together">${plural(edit.waits(), "change")} not made yet</button>`}<button class="link ${bad && "bad"}" data-page="commits" title="${state.project}">Project: ${last(state.project)}${text && `, ${text}`}</button><button class="link" data-design title="The folder with the design, and its repository">${state.folder ? `Design: ${last(state.folder)}` : "Design: no folder chosen"}${!!repo?.newer && `, ${plural(repo.newer, "new commit")}`}</button>${!api.hasMenu() && html`<button class="link" data-start="new">New project</button><button class="link" data-start="open">Open folder</button><button class="link" data-log>Error log</button><button class="link" data-claude>Claude Code</button><button class="link" data-updates>Check for updates</button>`}`.text;
 }
 
-function backupText(): [string, boolean] {
-  switch (saved?.state) {
-    case "saved": if (saved.upload_error) return ["Backup isn't reaching iCloud", true];
-      if (saved.uploaded === false) return ["Backup: uploading…", false];
-      return [`Backed up ${when(saved.at)}`, false];
-    case "empty": return ["Backup: nothing to save yet", false];
-    case "off": return ["No backup", true];
-    case "found": return ["Backup: choose which to keep", true];
-    case "failed": return ["Backup failed", true];
-    default: return ["Backup: checking…", false];
-  }
-}
-
-/** `2026-12-23 14:05` as `14:05` today, else `23 Dec 2026, 14:05`. */
-function when(at: string | null): string {
-  if (!at) return "";
-  const [day, time] = at.split(" ");
-  return day === today() ? time! : `${dayName(day!)}, ${time}`;
-}
-const dayName = (day: string) => new Date(`${day}T12:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-
-const GOOGLE = "google-drive:";
-function placeName(path: string): string {
-  if (path === GOOGLE) return "Google Drive ▸ JobView";
-  const cloud = path.split("/com~apple~CloudDocs/")[1];
-  return cloud ? `iCloud Drive ▸ ${cloud.replaceAll("/", " ▸ ")}` : path;
-}
-
-function versionName(file: string): string {
-  const [, day, time, replaced] = /^jobview-(\d{4}-\d\d-\d\d)(?:-(\d{4})\d*)?(-replaced)?/.exec(file) ?? [];
-  return !day ? file : `${dayName(day)}${time ? `, ${time.slice(0, 2)}:${time.slice(2)}` : ""}${replaced ? " (replaced)" : ""}`;
-}
-
-/** Looks how the backup stands. Asks at once if the database here is new and there is a backup. */
-async function lookAtBackup(): Promise<void> {
-  const before = saved?.state;
-  saved = await api.backup();
-  if (page === "next") drawMain();
-  else drawStatus();
-  if (backupBox.open) drawBackup();
-  else if (saved.state === "found" && before !== "found" && (saved.fresh || saved.damaged) && !record.open) showBackup();
-}
-
-async function openBackup(): Promise<void> {
-  await lookAtBackup();
-  if (!backupBox.open) showBackup();
-}
-
-function showBackup(): void {
-  drawBackup();
-  backupBox.showModal();
-}
-
-function drawBackup(): void {
-  const s = saved!;
-  const { holds } = s;
-  const what = holds && [plural(holds.done, "finished order"), plural(holds.started, "started order"), plural(holds.purchases, "purchase"), plural(holds.prices, "shop or price", "shops and prices"), plural(holds.models, "model file")].filter((t) => !t.startsWith("0 ")).join(", ");
-  const found = s.state === "found";
-  const chosen = backupBox.querySelector<HTMLSelectElement>("select")?.value ?? "";
-  backupBox.innerHTML = html`<form><h2 id="backup-title">${found && s.fresh ? "Restore your backup?" : "Backup"}</h2>
-    ${s.damaged && html`<p class="note warn">The database couldn't be read. It was moved to ${s.damaged}.</p>`}
-    ${found && html`<p>${s.fresh ? "Nothing is recorded on this computer, and there is a backup" : "The backup isn't from the database on this computer. It is"} from ${when(s.at)}${what && html`: ${what}`}.</p>
-      ${!s.fresh && html`<p class="muted">Nothing is saved until you choose. Whichever you don't choose is kept as well.</p>`}`}
-    ${s.state === "saved" && html`<p>Everything you recorded was saved at ${when(s.at)}${s.uploaded ? `, and ${s.folder === GOOGLE ? "Google Drive" : "iCloud"} has it` : ""}. Changes are saved within seconds.</p>
-      ${s.upload_error ? html`<p class="note warn">It is only on this computer so far: iCloud isn't taking it. macOS says: “${s.upload_error}” Check in System Settings ▸ your name ▸ iCloud that you are signed in and that there is space left.</p>` : s.uploaded === false && html`<p class="muted">macOS is still uploading it to iCloud.</p>`}`}
-    ${s.state === "empty" && html`<p>Nothing is recorded yet. The first thing you record is saved.</p>`}
-    ${s.state === "off" && html`<p class="note warn">There is no backup. If this computer or its disk is lost, so is what you recorded.</p>`}
-    ${s.state === "failed" && html`<p class="note warn">${s.error}</p>`}
-    ${s.folder && html`<p class="muted">Kept in: ${placeName(s.folder)}</p>`}
-    ${s.folder !== GOOGLE && html`<p class="muted">${s.google ? "Google Drive: you sign in in your browser. JobView can see only the files it puts there." : "Google Drive needs a Google client first. The README says how to make one; then choose its file here."}</p>`}
-    ${(s.versions.length > 0 || found) && html`<div class="fields"><label>Restore <select name="version">${html`<option value="">The newest${s.at && `, ${when(s.at)}`}</option>`}${s.versions.map((v) => html`<option value="${v}" ${v === chosen && "selected"}>${versionName(v)}</option>`)}</select></label>
-      <button type="button" data-backup-do="restore" class="${found && "primary"}">Restore</button>${found && html`<button type="button" data-backup-do="keep">${s.fresh ? "Start new" : "Keep what is here"}</button>`}</div>
-      <p class="muted">What is on this computer now is put aside first, in the folder <code>backups</code> next to the database.</p>`}
-    <div class="actions">${s.state === "failed" && html`<button type="button" data-backup-do="now">Try again</button>`}${s.state !== "off" && html`<button type="button" data-backup-do="off">Turn off</button>`}
-      ${s.usual && s.folder !== s.usual && html`<button type="button" data-backup-do="usual">Use ${placeName(s.usual).split(" ▸ ")[0]}</button>`}${s.folder === GOOGLE ? html`${s.state === "failed" && html`<button type="button" data-backup-do="google">Sign in again…</button>`}<button type="button" data-backup-do="google_sign_out">Sign out of Google</button>` : html`<button type="button" data-backup-do="${s.google ? "google" : "google_client"}">${s.google ? "Use Google Drive…" : "Set up Google Drive…"}</button>`}<button type="button" data-backup-do="folder">Choose another folder…</button><button type="button" data-backup-do="close">Close</button></div></form>`.text;
-}
-
-backupBox.addEventListener("click", async (event) => {
-  const button = (event.target as Element).closest<HTMLButtonElement>("[data-backup-do]");
-  if (!button) return;
-  const todo = button.dataset.backupDo!;
-  if (todo === "close") return backupBox.close();
-  let action: BackupAction;
-  if (todo === "folder") {
-    const path = await api.pickFolder("Choose where to keep the backup");
-    if (!path) return;
-    action = { do: "folder", path };
-  } else if (todo === "google_client") {
-    const path = await api.pickClient("Choose the file of the Google client");
-    if (!path) return;
-    action = { do: "google_client", path };
-  } else if (todo === "restore") action = { do: "restore", version: backupBox.querySelector("select")?.value || null };
-  else action = { do: todo as "now" | "keep" | "usual" | "off" | "google" | "google_sign_out" };
-  saving = true;
-  for (const b of backupBox.querySelectorAll("button")) b.disabled = b.dataset.backupDo !== "close";
-  if (todo === "google") backupBox.querySelector(".actions")!.insertAdjacentHTML("beforebegin", html`<p class="note">Go on in your browser: sign in to Google and allow JobView its own files.</p>`.text);
+/** Reads how the project stands in git. Nobody waits for it. */
+async function lookAtGit(): Promise<void> {
   try {
-    const missing = await api.backUp(action);
-    take(await api.load());
-    draw();
-    if (todo === "restore") {
-      backupBox.close();
-      askAboutPlan();
-      say(missing ? `Restored. Not in the backup: ${plural(missing, "model file")}.` : "Restored.", missing > 0);
-    } else if (todo === "keep") backupBox.close();
+    if (!(await changes.look(page === "commits"))) return;
+    drawNav();
+    if (page === "commits" && !main.contains(document.activeElement)) drawMain();
+    else drawStatus();
   } catch (e) {
-    backupBox.close();
-    say(String(e), true);
+    api.log(`Git can't be asked. ${e}`);
   }
-  saving = false;
-  await lookAtBackup().catch((e) => say(String(e), true));
-});
+}
+
+async function gitDo(what: "init" | "commit" | "push" | "remote"): Promise<void> {
+  say("");
+  const draw = () => {
+    drawNav();
+    drawMain();
+  };
+  await changes.act(what, draw).then((text) => text && say(text), (e) => say(String(e), true));
+}
 
 /** Reads how the repository stands. `ask`: asks its server too, for what others have done. */
 async function lookAtRepo(ask: boolean): Promise<void> {
   if (looking) return;
   looking = ask;
-  if (projectBox.open) drawProject();
+  if (designBox.open) drawDesign();
   try {
     const now = await api.repo(ask);
     if (ask && now.state === "connected") looked = { at: Date.now(), error: now.error };
-    const same = JSON.stringify([now.newer, now.commits, now.repo]) === JSON.stringify([repo?.newer, repo?.commits, repo?.repo]);
+    const same = JSON.stringify([now.newer, now.commits, now.remote]) === JSON.stringify([repo?.newer, repo?.commits, repo?.remote]);
     repo = now;
     if (!same && page === "next") drawMain();
     else if (!same) drawStatus();
   } finally {
     if (ask) looking = false;
-    if (projectBox.open) drawProject();
+    if (designBox.open) drawDesign();
   }
 }
 
@@ -720,46 +632,46 @@ const lookQuietly = (ask: boolean) => lookAtRepo(ask).catch((e) => api.log(`The 
 const LOOK_EVERY = 15 * 60_000;
 const isDue = () => !looked || Date.now() - looked.at > LOOK_EVERY - 1000;
 
-async function openProject(): Promise<void> {
+async function openDesign(): Promise<void> {
   await lookAtRepo(false);
-  drawProject();
-  if (!projectBox.open) projectBox.showModal();
+  drawDesign();
+  if (!designBox.open) designBox.showModal();
 }
 
-function drawProject(): void {
+function drawDesign(): void {
   if (!repo) return;
-  const { state: stand, folder, repo: name, branch, behind, newer, commits } = repo;
-  const at = projectBox.querySelector(".scroll")?.scrollTop ?? 0;
+  const { state: stand, folder, remote, branch, behind, newer, commits } = repo;
+  const at = designBox.querySelector(".scroll")?.scrollTop ?? 0;
   const says = {
-    no_folder: html`<p>Choose the folder with the project's files. JobView then shows its parts in 3D, and what has changed in its repository.</p>`,
-    no_git: html`<p class="note warn">JobView can't find git on this computer, so it can't tell what has changed in the project.</p>`,
+    no_folder: html`<p>Choose the folder with the design's files, if there is one. JobView then shows its parts in 3D, and what has changed in its repository.</p>`,
+    no_git: html`<p class="note warn">JobView can't find git on this computer, so it can't tell what has changed in the design.</p>`,
     not_git: html`<p>The folder isn't a git repository, so JobView can't tell what has changed in it.</p>`,
     local: html`<p>The repository is only on this computer: it has no <code>origin</code>.</p>`,
     connected: "",
   }[stand];
-  const since = newer === null ? html`<p class="note warn">The commit that the list was made from, ${state.commit}, isn't in this repository. Is it the right folder?</p>`
+  const since = !state.commit ? "" : newer === null ? html`<p class="note warn">The commit that the list was made from, ${state.commit}, isn't in this repository. Is it the right folder?</p>`
     : newer === 0 ? html`<p>Nothing has changed there since the list was made, at ${state.commit}.</p>`
     : html`<p>${plural(newer, "commit")} since the list was made, at ${state.commit}. The list doesn't change by itself, so check whether they change any parts or quantities.</p>
       <div class="scroll"><ul class="rows commits">${commits.map(commitRow)}</ul></div>${newer > commits.length && html`<p class="muted">The newest ${commits.length} of them.</p>`}`;
-  projectBox.innerHTML = html`<form><h2 id="project-title">${state.name}</h2>
-    ${folder && html`<p class="muted">Folder: ${folder}${name && html`<br />Repository: <button type="button" class="link" data-url="https://github.com/${name}">${name}</button>`}</p>`}
+  designBox.innerHTML = html`<form><h2 id="design-title">Design of ${state.name}</h2>
+    ${folder && html`<p class="muted">Folder: ${folder}${remote && html`<br />Remote: ${remote}`}</p>`}
     ${says}${(stand === "connected" || stand === "local") && since}
     ${stand === "connected" && behind > 0 && html`<p>Your folder${branch && ` is on the branch ${branch} and`} doesn't have ${plural(behind, "commit")} of the main branch yet. JobView never changes your files or branches, so pull when it suits you.</p>`}
     ${looked?.error && html`<p class="note warn">The newest commits may be missing. ${looked.error}</p>`}
     ${stand === "connected" && html`<p class="muted" role="status">${looking ? "Asking the server…" : looked && `${looked.error ? "Last tried" : "Last checked"} at ${new Date(looked.at).toTimeString().slice(0, 5)}. JobView checks every 15 minutes.`}</p>`}
-    <div class="actions">${stand === "connected" && html`<button type="button" data-project-do="look" ${looking && html`disabled`}>Check now</button>`}<button type="button" data-project-do="folder" class="${!folder && "primary"}">Choose ${folder ? "another" : "the"} folder…</button><button type="button" data-project-do="close" autofocus>Close</button></div></form>`.text;
-  const scroll = projectBox.querySelector(".scroll");
+    <div class="actions">${stand === "connected" && html`<button type="button" data-design-do="look" ${looking && html`disabled`}>Check now</button>`}<button type="button" data-design-do="folder" class="${!folder && "primary"}">Choose ${folder ? "another" : "the"} folder…</button><button type="button" data-design-do="close" autofocus>Close</button></div></form>`.text;
+  const scroll = designBox.querySelector(".scroll");
   if (scroll) scroll.scrollTop = at;
 }
 
-projectBox.addEventListener("click", async (event) => {
-  const todo = (event.target as Element).closest<HTMLElement>("[data-project-do]")?.dataset.projectDo;
-  if (todo === "close") projectBox.close();
+designBox.addEventListener("click", async (event) => {
+  const todo = (event.target as Element).closest<HTMLElement>("[data-design-do]")?.dataset.designDo;
+  if (todo === "close") designBox.close();
   else if (todo === "look") await lookQuietly(true);
   else if (todo === "folder") {
     // Closed first: what is said about a wrong folder would be behind it.
-    projectBox.close();
-    if (await chooseFolder()) await openProject();
+    designBox.close();
+    if (await chooseFolder()) await openDesign();
   }
 });
 
@@ -815,81 +727,19 @@ function drawDetail(): void {
   for (const split of document.querySelectorAll<HTMLElement>("[data-split]")) split.hidden = $(split.dataset.split!).hidden;
 }
 
-// ------------------------------------------------------------------ the history, a newer plan, and what is wrong
-
-const HOW: Record<Differs["how"], string> = { added: "New", changed: "Changed", removed: "Gone" };
-const BY: Record<Entry["by"], string> = { app: "JobView", mcp: "Claude Code", update: "New plan", restore: "Went back" };
-
-const differences = (of: Differs[]) => html`<table class="differs"><tbody>${of.map((d) => html`<tr><td class="how">${HOW[d.how]}</td><td>${d.name}${d.detail && html`<br /><span class="muted">${d.detail}</span>`}${d.kept && html` <span class="badge started">stays as you have it</span>`}</td></tr>`)}</tbody></table>`;
-
-let entries: Entry[] = [];
-/** Asked once whether to go back to before this entry. */
-let goingBack: number | null = null;
-
-async function openHistory(): Promise<void> {
-  entries = await api.history();
-  goingBack = null;
-  drawHistory();
-  if (!historyBox.open) historyBox.showModal();
-}
-
-function drawHistory(): void {
-  const at = historyBox.querySelector(".scroll")?.scrollTop ?? 0;
-  const wide = new Set([...historyBox.querySelectorAll<HTMLDetailsElement>("details[open]")].map((d) => d.dataset.entry));
-  historyBox.innerHTML = html`<form><h2 id="history-title">History</h2>
-    <p class="muted">What changed, the newest first. Going back changes only the parts list and the works orders. Purchases, prices, progress and notes stay, and the database is copied to <code>backups</code> first.</p>
-    ${entries.length ? html`<div class="scroll"><ul class="history">${entries.map((e) => html`<li><div class="grow"><p>${e.what}</p><p class="muted">${when(e.at)} · ${BY[e.by]}</p>
-      ${e.differs.length > 0 && html`<details data-entry="${e.id}" ${wide.has(String(e.id)) && html`open`}><summary>${plural(e.differs.length, "row")} of the list</summary>${differences(e.differs)}</details>`}</div>
-      ${e.differs.length > 0 && html`<button type="button" class="small ${goingBack === e.id && "primary"}" data-go-back="${e.id}">${goingBack === e.id ? "Really undo this and all later ones?" : "Go back to before this"}</button>`}</li>`)}</ul></div>` : html`<p>Nothing has changed since JobView began to keep a history.</p>`}
-    <div class="actions"><button type="button" data-dialog-close>Close</button></div></form>`.text;
-  const scroll = historyBox.querySelector(".scroll");
-  if (scroll) scroll.scrollTop = at;
-}
+// ------------------------------------------------------------------ what is wrong
 
 function openProblems(): void {
   const link = (key: string | null, of: ReadonlyMap<string, { name: string }>, what: "item" | "order") => key !== null && of.has(key) && html`<button type="button" class="small" data-show-${new Html(what)}="${key}">Show</button>`;
   problemsBox.innerHTML = html`<form><h2 id="problems-title">${plural(state.problems.length, "problem")} with the list</h2>
     <p class="muted">Everything else works. Figures that these touch may be wrong.</p>
     <div class="scroll"><ul class="history">${state.problems.map((p) => html`<li><div class="grow"><p>${prose(p.text)}</p><p class="muted">${p.todo}</p></div>${link(p.order, orders, "order") || link(p.item, items, "item")}</li>`)}</ul></div>
-    <div class="actions"><button type="button" data-history>History…</button><button type="button" data-dialog-close>Close</button></div></form>`.text;
+    <div class="actions"><button type="button" data-dialog-close>Close</button></div></form>`.text;
   if (!problemsBox.open) problemsBox.showModal();
 }
 
-function openPlan(): void {
-  const { offer } = state;
-  if (!offer) return;
-  const kept = offer.differs.filter((d) => d.kept).length;
-  planBox.innerHTML = html`<form><h2 id="plan-title">Take on the newer plan?</h2>
-    <p>This JobView comes with plan ${offer.commit}. Your list started from plan ${state.commit}. This is what differs:</p>
-    <div class="scroll">${differences(offer.differs)}</div>
-    <p>${kept > 0 && html`<b>${kept} of these ${kept === 1 ? "stays" : "stay"} as you have ${kept === 1 ? "it" : "them"}</b>, because you changed ${kept === 1 ? "it" : "them"} or something of yours needs ${kept === 1 ? "it" : "them"}. `}Everything else you changed stays too, and so do your purchases, prices, progress and notes.</p>
-    <p class="muted">The database is copied to <code>backups</code> first, and you can undo this in History.</p>
-    <p class="note warn" role="alert" hidden></p>
-    <div class="actions"><button type="button" data-dialog-close>Decide later</button><button type="button" data-plan-do="keep">Keep my list</button><button type="button" class="primary" data-plan-do="take">Take it on</button></div></form>`.text;
-  if (!planBox.open) planBox.showModal();
-}
-
-/** Once after a start or a restored backup. Until there is an answer, What's next says so too. */
-function askAboutPlan(): void {
-  if (state.offer && !state.offer.refused && !document.querySelector("dialog[open]")) openPlan();
-}
-
-for (const box of [historyBox, problemsBox, planBox]) {
-  box.addEventListener("click", (event) => {
-    if ((event.target as Element).closest("[data-dialog-close]")) box.close();
-  });
-  box.addEventListener("close", () => void refresh());
-}
-
-historyBox.addEventListener("click", async (event) => {
-  const id = Number((event.target as Element).closest<HTMLElement>("[data-go-back]")?.dataset.goBack);
-  if (!id) return;
-  if (goingBack !== id) {
-    goingBack = id;
-    return drawHistory();
-  }
-  historyBox.close();
-  if (await apply({ do: "restore", before: id })) say("The list is as it was before that. This too is in the history.");
+problemsBox.addEventListener("click", (event) => {
+  if ((event.target as Element).closest("[data-dialog-close]")) problemsBox.close();
 });
 
 problemsBox.addEventListener("click", (event) => {
@@ -902,13 +752,6 @@ problemsBox.addEventListener("click", (event) => {
     filter.buying = "all";
     go({ page: "buying", selected: d.showItem! });
   }
-});
-
-planBox.addEventListener("click", async (event) => {
-  const todo = (event.target as Element).closest<HTMLElement>("[data-plan-do]")?.dataset.planDo;
-  if (!todo) return;
-  planBox.close();
-  if (await apply({ do: "plan", take: todo === "take" })) say(todo === "take" ? "Your list has the newer plan now." : "Your list stays as it is.");
 });
 
 /** The 3D view of the page and that of the side panel. Drawing the page again keeps them, turned as they were. */
@@ -968,6 +811,7 @@ async function apply(change: Change, redraw = true): Promise<boolean> {
   say("");
   try {
     take(await api.change(change));
+    void lookAtGit();
   } catch (e) {
     say(String(e), true);
     if (redraw) draw();
@@ -1010,7 +854,7 @@ function back(): void {
 }
 
 async function chooseFolder(): Promise<boolean> {
-  const path = await api.pickFolder(`Where are the files of ${state.name}?`);
+  const path = await api.pickFolder(`Where is the design of ${state.name}?`);
   if (!path || !(await apply({ do: "folder", path }))) return false;
   looked = undefined;
   void lookQuietly(false).then(() => lookQuietly(true));
@@ -1019,8 +863,11 @@ async function chooseFolder(): Promise<boolean> {
 
 async function addModel(item: string, path: string | null): Promise<void> {
   if (!path) return;
-  chosen.set(item, 0); // the user's own come first, the newest before the others
-  if (await apply({ do: "add_model", item, path })) say("Added. JobView keeps its own copy.");
+  if (!(await apply({ do: "add_model", item, path }, false))) return;
+  const name = path.split(/[\\/]/).pop();
+  chosen.set(item, Math.max(itemOf(item).models.findIndex((m) => m.id !== null && m.name === name), 0));
+  draw();
+  say("Added. The project has its own copy.");
 }
 
 // ------------------------------------------------------------------ what the user does
@@ -1029,11 +876,17 @@ document.addEventListener("click", async (event) => {
   const target = event.target as Element;
   if (target === message) return say("");
   if (target.closest("input, .tick")) return;
+  const link = target.closest<HTMLAnchorElement>("a[href]");
+  if (link) {
+    event.preventDefault();
+    return api.openLink(link.href);
+  }
   const at = target.closest<HTMLElement>("button, [data-order], [data-item]");
   if (!at) return;
   const d = at.dataset;
   if (d.page) {
     if (d.page !== page) go({ page: d.page });
+    if (d.page === "commits") void lookAtGit();
   } else if (d.stage) {
     filter.orders = "all";
     const first = [...orders.values()].find((o) => o.stage === d.stage);
@@ -1106,21 +959,28 @@ document.addEventListener("click", async (event) => {
     await checkForUpdates();
   } else if ("claude" in d) {
     await openClaude();
-  } else if ("history" in d) {
-    problemsBox.close();
-    await openHistory().catch((e) => say(String(e), true));
+  } else if (d.start) {
+    await startAt(d.start);
+  } else if (d.git) {
+    await gitDo(d.git as "init" | "push");
+  } else if (d.comments) {
+    if (d.comments === "cancel") commenting = null;
+    else {
+      const of = JSON.parse(d.comments) as { order: string } | { part: string };
+      const { comments } = "order" in of ? orderOf(of.order) : itemOf(of.part);
+      commenting = { of, was: comments, text: comments };
+    }
+    drawMain();
+    drawDetail();
+    document.querySelector<HTMLElement>("#comments textarea")?.focus();
   } else if ("problems" in d) {
     openProblems();
-  } else if ("plan" in d) {
-    openPlan();
   } else if ("log" in d) {
     await openLog();
   } else if ("reload" in d) {
     await start();
-  } else if ("backup" in d) {
-    await openBackup();
-  } else if ("project" in d) {
-    await openProject().catch((e) => say(String(e), true));
+  } else if ("design" in d) {
+    await openDesign().catch((e) => say(String(e), true));
   } else if ("folder" in d) {
     await chooseFolder();
   } else if (d.model) {
@@ -1149,7 +1009,7 @@ document.addEventListener("click", async (event) => {
     if (path && await apply({ do: "edit", edits: [{ do: "replace_model", part: d.replaceModel, model: id ?? name, path }] })) {
       chosen.delete(d.replaceModel);
       draw();
-      say("Replaced. JobView keeps its own copy.");
+      say("Replaced. The project has its own copy.");
     }
   } else if (d.addModel) {
     await chooseModel(d.addModel);
@@ -1190,6 +1050,8 @@ document.addEventListener("input", (event) => {
   const at = event.target as HTMLInputElement;
   if (record.contains(at)) return sumRecord();
   if (at.closest("dialog")) return;
+  if (at.closest("#commit, #remote")) return changes.write(at.name, at.value);
+  if (at.name === "comments" && commenting) commenting.text = at.value;
   if (at.id !== "search") return;
   search = at.value;
   shut.clear();
@@ -1199,10 +1061,7 @@ document.addEventListener("input", (event) => {
 
 document.addEventListener("change", async (event) => {
   const at = event.target as HTMLInputElement;
-  if (at.id === "note") {
-    // Not drawn again: that could swallow the click that took the user out of the box.
-    await apply({ do: "note", order: openOrder!, text: at.value }, false);
-  } else if (at.dataset.price) {
+  if (at.dataset.price) {
     const price = readMoney(at.value);
     const i = itemOf(at.dataset.price);
     if (Number.isNaN(price)) return say("Write the amount like 12.50.", true);
@@ -1217,7 +1076,7 @@ document.addEventListener("change", async (event) => {
     main.querySelector<HTMLElement>(at.dataset.tick ? `[data-tick="${CSS.escape(at.dataset.tick)}"]` : `[data-tick-all="${CSS.escape(at.dataset.tickAll!)}"]`)?.focus();
   } else if (at.dataset.step) {
     const o = orderOf(openOrder!);
-    await apply({ do: "step", order: o.key, step: o.steps[Number(at.dataset.step)]!, done: at.checked });
+    await apply({ do: "step", order: o.key, step: o.steps[Number(at.dataset.step)]!.text, done: at.checked });
   }
 });
 
@@ -1225,6 +1084,14 @@ document.addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.target as HTMLFormElement;
   if (form.id === "record-form") return saveRecord(form);
+  if (form.id === "commit" || form.id === "remote") return gitDo(form.id);
+  if (form.id === "comments" && commenting) {
+    const { of, was, text } = commenting;
+    // What was written stays there if it can't be saved.
+    if (text.trim() !== was && !(await apply({ do: "edit", edits: [{ do: "set_comments", ...of, text, was }] }, false))) return;
+    commenting = null;
+    return draw();
+  }
   const text = (name: string) => String(new FormData(form).get(name) ?? "").trim();
   const item = selected!;
   if (form.id === "source") {
@@ -1234,9 +1101,9 @@ document.addEventListener("submit", async (event) => {
     const id = form.dataset.id ? Number(form.dataset.id) : null;
     const was = items.get(item)!.sources.map((s) => s.id);
     if (!(await apply({ do: "source", item, id, quote: { shop: text("shop"), url: text("url"), price, currency } }, false))) return;
-    // The one just saved stays in the form. A new one has a new id, and so has the parts list's own once it is changed.
+    // The one just saved stays in the form: the one that wasn't there before.
     const now = items.get(item)!.sources;
-    const saved = now.find((s) => s.id === id) ?? (id === null ? now.findLast((s) => !was.includes(s.id)) : now[0]);
+    const saved = now.find((s) => !was.includes(s.id)) ?? now.find((s) => s.id === id);
     editing = saved ? { item, source: saved.id } : null;
     draw();
     say(id === null ? "Source added." : "Source saved.");
@@ -1252,12 +1119,12 @@ document.addEventListener("submit", async (event) => {
 });
 
 /** The part that commands are about. */
-const current = () => selected ?? (page === "orders" && openOrder ? orders.get(openOrder)?.item : null) ?? null;
+const current = () => selected ?? (page === "orders" && openOrder ? orders.get(openOrder)?.makes : null) ?? null;
 
 async function exportList(): Promise<void> {
-  if (page === "next") return say("Open the list that you want to save.");
+  if (page === "next" || page === "commits") return say("Open the list that you want to save.");
   try {
-    if (await api.exportList(page, `cj4-${page}-${today()}.csv`)) say("Saved.");
+    if (await api.exportList(page, `${state.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-")}-${page}-${today()}.csv`)) say("Saved.");
   } catch (e) {
     say(String(e), true);
   }
@@ -1275,19 +1142,21 @@ const openLog = () => api.showLog().catch((e) => say(String(e)));
 /** The commands of the menu bar: src-tauri/src/menu.rs. */
 async function command(id: string): Promise<void> {
   if (id === "log") return openLog();
-  if (document.querySelector("dialog[open]") || !state) return;
+  if (document.querySelector("dialog[open]")) return;
+  if (id === "new-project" || id === "open-project") return startAt(id.slice(0, -8));
+  if (!state) return;
   const item = current();
   if (PAGES.some(([k]) => k === id)) {
     if (id !== page) go({ page: id });
+    if (id === "commits") void lookAtGit();
   } else if (id.startsWith("theme-")) setTheme(id.slice(6));
   else if (id === "back") back();
   else if (id === "find") {
-    if (page === "next") go({ page: "orders" });
+    if (page === "next" || page === "commits") go({ page: "orders" });
     searchBox.select();
-  } else if (id === "project") await openProject().catch((e) => say(String(e), true));
+  } else if (id === "design") await openDesign().catch((e) => say(String(e), true));
   else if (id === "export") await exportList();
   else if (id === "record") openRecord();
-  else if (id === "history") await openHistory().catch((e) => say(String(e), true));
   else if (id === "add-part") edit.openPart(null);
   else if (id === "add-order") edit.openOrder(null);
   else if (id === "changes") edit.waits() ? await edit.openWaiting() : say("No changes are put aside. “Add to a set…” in a change to the list does that.");
@@ -1296,7 +1165,6 @@ async function command(id: string): Promise<void> {
     else if (id === "change-order") edit.openOrder(openOrder);
     else edit.openParts(openOrder);
   }
-  else if (id === "backup") await openBackup();
   else if (id === "claude") await openClaude();
   else if (id === "updates") await checkForUpdates();
   else if (!item) say("Choose a part first.");
@@ -1312,7 +1180,7 @@ async function command(id: string): Promise<void> {
 api.onMenu(command);
 
 /** The keys of those commands where there is no menu bar. */
-const KEYS: Record<string, string> = { "1": "next", "2": "orders", "3": "buying", "4": "bom", "[": "back", f: "find", o: "add-model", O: "stepview", b: "record", E: "export", e: "change-part", n: "add-part", N: "add-order" };
+const KEYS: Record<string, string> = { "1": "next", "2": "orders", "3": "buying", "4": "bom", "5": "commits", "[": "back", f: "find", o: "open-project", O: "stepview", b: "record", E: "export", e: "change-part", n: "add-part", N: "add-order" };
 
 document.addEventListener("keydown", (event) => {
   if (document.querySelector("dialog[open]") || !state) return;
@@ -1340,7 +1208,7 @@ document.addEventListener("keydown", (event) => {
 
 /** Moves through the list by keyboard. False if the key does nothing. */
 function moveTo(key: string): boolean {
-  if (page === "next") return false;
+  if (page === "next" || page === "commits") return false;
   const pane = page === "orders" ? list : main;
   const rows = [...pane.querySelectorAll<HTMLElement>("li[data-order], tr[data-item]")];
   const at = rows.findIndex((r) => r.classList.contains("on"));
@@ -1367,15 +1235,22 @@ function moveTo(key: string): boolean {
 
 // Something else recorded a change. Not while the user is writing: drawing again would lose the text.
 let stale = false;
+/** One of the files, so far. */
+let unreadable = false;
 async function refresh(): Promise<void> {
-  if (!stale || record.open || historyBox.open || planBox.open || edit.isOpen() || saving || document.activeElement?.closest("form, textarea, [data-price]")) return;
+  if (!stale || record.open || edit.isOpen() || document.activeElement?.closest("form, textarea, [data-price]")) return;
   stale = false;
   try {
+    if (!state) return await start();
     take(await api.load());
+    if (unreadable) say("");
+    unreadable = false;
     draw();
-    await lookAtBackup();
+    await lookAtGit();
     await lookQuietly(false);
   } catch (e) {
+    // A file was changed by hand and isn't right yet. What was shown stays until it is.
+    unreadable = true;
     say(String(e), true);
   }
 }
@@ -1422,31 +1297,43 @@ edit.start({
   },
 });
 
+/** Opens another project, or makes one. */
+async function startAt(what: string): Promise<void> {
+  if (edit.waits() || commenting) return say(commenting ? "Save or cancel your comments first." : "Make or discard the changes that wait first.", true);
+  const fail = async (e: unknown) => (state ? say(String(e), true) : fill(main, begin.screen(await api.start(), String(e))));
+  if (what === "new") begin.create();
+  else if (what === "open") await begin.open().catch(fail);
+  else await begin.move(() => fill(main, html`<p class="pad muted" role="status">Moving your data, and comparing it…</p>`)).catch(fail);
+}
+
 const checkForUpdates = offerUpdates("JobView", searchBox);
-let setTheme = (_: string): void => {};
+// The edges and the parts without a colour of their own go by the theme.
+const setTheme = themeButton($<HTMLButtonElement>("theme"), () => {
+  views.forEach((v) => (v.shows = ""));
+  [main, detail].forEach(place);
+});
 /** Gets the list and draws all of it. If there is no list to be had, the window says why. */
 async function start(): Promise<void> {
   try {
+    const now = await api.start();
+    document.body.classList.toggle("closed", !now.project);
+    if (!now.project) return fill(main, begin.screen(now));
     take(await api.load());
   } catch (e) {
-    fill(main, drawn("The parts list", () => { throw e; }));
+    fill(main, drawn("The project", () => { throw e; }));
     return;
   }
   open.add(`/${state.root}`);
   draw();
   if (started) return;
   started = true;
-  void lookAtBackup().catch((e) => say(String(e), true)).then(askAboutPlan);
+  say(begin.news());
+  void lookAtGit();
   // First what is known already, then what the server says.
   void lookQuietly(false).then(() => lookQuietly(true));
   setInterval(() => void lookQuietly(true), LOOK_EVERY);
   // The user may have pulled in the meantime, or the computer slept.
-  window.addEventListener("focus", () => void lookQuietly(isDue()));
-  // The edges and the parts without a colour of their own go by the theme.
-  setTheme = themeButton($<HTMLButtonElement>("theme"), () => {
-    views.forEach((v) => (v.shows = ""));
-    [main, detail].forEach(place);
-  });
+  window.addEventListener("focus", () => void lookAtGit().then(() => lookQuietly(isDue())));
 }
 let started = false;
 

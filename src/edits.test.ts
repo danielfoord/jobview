@@ -3,10 +3,10 @@ import test from "node:test";
 import { changedOrder, changedPart, newOrder, newPart, orderParts, readNumber, retirement } from "./edits.ts";
 import type { Item, Order } from "./types.ts";
 
-const screw = { key: "screw", name: "Screw", category: "Fixings", mpn: "", unit: "", pack: 100, note: "", issue: 7, gate: null } as unknown as Item;
-const part = { name: "Screw", category: "Fixings", mpn: "", unit: "", pack: "100", note: "", issue: "7", gate: "" };
-const job = { key: "job", name: "Job", stage: "Rig", issue: null, hold: "", note: "", source: "", qty: 2, after: ["a"], parts: { screw: 4 }, needs: { tape: 1 }, steps: ["Do it."] } as unknown as Order;
-const order = { name: "Job", stage: "Rig", issue: "", hold: "", note: "", file: "", quantity: "2", steps: "Do it." };
+const screw = { key: "screw", name: "Screw", category: "Fixings", mpn: "", unit: "", pack: 100, do_not_order_before: null } as unknown as Item;
+const part = { name: "Screw", category: "Fixings", mpn: "", unit: "", pack: "100", gate: "" };
+const job = { key: "job", name: "Job", stage: "Rig", hold: "", file: "", quantity: 2, after: ["a"], parts: { screw: 4 }, needs: { tape: 1 }, steps: [{ text: "Do it.", done: false }] } as unknown as Order;
+const order = { name: "Job", stage: "Rig", hold: "", comments: "", file: "", quantity: "2", steps: "Do it." };
 const row = (part: string, quantity: string, used = true) => ({ part, quantity, used });
 
 test("numbers are read, and anything else is asked back", () => {
@@ -16,16 +16,16 @@ test("numbers are read, and anything else is asked back", () => {
 
 test("only what differs in a part is sent", () => {
   assert.deepEqual(changedPart(screw, "", part), []);
-  assert.deepEqual(changedPart(screw, "", { ...part, pack: "50", issue: "" }), [{ do: "change_part", part: "screw", pack: 50, issue: null }]);
+  assert.deepEqual(changedPart(screw, "", { ...part, pack: "50", mpn: "M3" }), [{ do: "change_part", part: "screw", mpn: "M3", pack: 50 }]);
   assert.deepEqual(changedPart(screw, "WO-001 Ask", { ...part, gate: "" }), [{ do: "change_part", part: "screw", do_not_order_before: null }]);
-  assert.throws(() => changedPart(screw, "", { ...part, issue: "seven" }));
+  assert.throws(() => changedPart(screw, "", { ...part, pack: "seven" }));
 });
 
 test("a new part goes to the orders that are filled in", () => {
-  const form = { ...part, name: " Nut ", price: "£1.50", shop: "", url: "", issue: "#8" };
+  const form = { ...part, name: " Nut ", price: "£1.50", shop: "", url: "", comments: " See **#8** " };
   const [edit] = newPart(form, [{ order: "WO-002", quantity: "3" }, { order: "", quantity: "" }]);
   assert.ok(edit?.do === "add_part");
-  assert.deepEqual([edit.name, edit.price, edit.issue, edit.orders], ["Nut", 1.5, 8, [{ order: "WO-002", quantity: 3 }]]);
+  assert.deepEqual([edit.name, edit.price, edit.comments, edit.orders], ["Nut", 1.5, "See **#8**", [{ order: "WO-002", quantity: 3 }]]);
   assert.deepEqual(newPart({ ...form, name: "" }, []), []);
   assert.throws(() => newPart(form, [{ order: "WO-002", quantity: "" }]));
 });

@@ -1,36 +1,28 @@
 //! Where parts can be bought: several sources, none at all, and prices in other currencies.
 
-use jobview_lib::plan::{Item, Snapshot};
-use jobview_lib::store::{Change, ItemView, Quote, Sourcing, State, Store, export};
+mod common;
+
+use common::{Kept, item, project};
+use jobview_lib::store::{Change, ItemView, Quote, Sourcing, State, export, today};
 
 const SHOP: &str = "https://example.com/part";
 
-fn project() -> Snapshot {
-    jobview_lib::project().unwrap()
-}
-
-fn store() -> Store {
-    let mut s = Store::in_memory().unwrap();
-    s.load(&project()).unwrap();
-    s
+fn store() -> Kept {
+    common::store(&project())
 }
 
 /// A part to buy that the plan gives no source for, and one with a shop and a price.
 fn bare() -> String {
-    find(|i| !i.made && i.supplier.is_empty() && i.url.is_empty() && i.price.is_none())
+    find(|i| !i.item.made && i.supplier.is_empty() && i.url.is_empty() && i.price.is_none())
 }
 
 fn listed() -> String {
-    find(|i| !i.made && !i.supplier.is_empty() && i.price.is_some())
+    find(|i| !i.item.made && !i.supplier.is_empty() && i.price.is_some())
 }
 
-fn find(fits: impl Fn(&Item) -> bool) -> String {
+fn find(fits: impl Fn(&ItemView) -> bool) -> String {
     let s = store().state().unwrap();
-    s.items.iter().find(|i| i.packs_to_buy > 0.0 && fits(&i.item)).unwrap().item.key.clone()
-}
-
-fn item<'a>(s: &'a State, key: &str) -> &'a ItemView {
-    s.items.iter().find(|i| i.item.key == key).unwrap()
+    s.items.iter().find(|i| i.packs_to_buy > 0.0 && fits(i)).unwrap().item.key.clone()
 }
 
 fn quote(shop: &str, url: &str, price: Option<f64>, currency: &str) -> Quote {
@@ -70,7 +62,7 @@ fn a_shop_and_link_without_a_price_leave_the_price_unknown() {
     let mut s = store();
     let before = s.state().unwrap().money;
     let now = s.change(add(&key, quote(" Shop ", SHOP, None, ""))).unwrap();
-    let i = &item(&now, &key).item;
+    let i = item(&now, &key);
     assert_eq!((i.price, i.supplier.as_str(), i.url.as_str()), (None, "Shop", SHOP));
     assert_eq!((now.money.unpriced, now.money.to_spend), (before.unpriced, before.to_spend));
 }
@@ -81,11 +73,11 @@ fn another_currency_is_never_in_a_total() {
     let mut s = store();
     let before = s.state().unwrap();
     let was = item(&before, &key);
-    let (cost, packs, id) = (was.item.price.unwrap() * was.packs_to_buy, was.packs_to_buy, was.sources[0].id);
+    let (cost, packs, id) = (was.price.unwrap() * was.packs_to_buy, was.packs_to_buy, was.sources[0].id);
     let now = s.change(Change::Source { item: key.clone(), id: Some(id), quote: quote("Shop", SHOP, Some(1000.0), "usd"), first: false }).unwrap();
     let i = item(&now, &key);
     assert_eq!((i.sources[0].price, i.sources[0].currency.as_str()), (Some(1000.0), "USD"), "shown as quoted");
-    assert_eq!((i.item.price, i.packs_to_buy), (None, packs));
+    assert_eq!((i.price, i.packs_to_buy), (None, packs));
     assert!((before.money.to_spend - cost - now.money.to_spend).abs() < 1e-6, "{} {}", before.money.to_spend, now.money.to_spend);
     assert_eq!((now.money.foreign, now.money.unpriced), (1, before.money.unpriced));
     assert!(!now.money.to_spend_complete);
@@ -100,36 +92,30 @@ fn another_currency_is_never_in_a_total() {
 
     // A second source in pounds counts once it is the one to buy from.
     let now = s.change(add(&key, quote("Other", SHOP, Some(5.0), "GBP"))).unwrap();
-    assert_eq!((item(&now, &key).item.price, now.money.foreign), (None, 1));
+    assert_eq!((item(&now, &key).price, now.money.foreign), (None, 1));
     let second = item(&now, &key).sources[1].id;
     let now = s.change(Change::PreferSource { item: key.clone(), id: second }).unwrap();
-    assert_eq!((item(&now, &key).item.price, item(&now, &key).item.supplier.as_str(), now.money.foreign), (Some(5.0), "Other", 0));
+    assert_eq!((item(&now, &key).price, item(&now, &key).supplier.as_str(), now.money.foreign), (Some(5.0), "Other", 0));
 }
 
 #[test]
 fn a_part_can_have_several_sources() {
     let key = listed();
     let mut s = store();
-    let old = item(&s.state().unwrap(), &key).item.clone();
+    let was = s.state().unwrap();
+    let old = item(&was, &key);
     let now = s.change(add(&key, quote("Second", SHOP, Some(9.0), ""))).unwrap();
     let i = item(&now, &key);
-    assert_eq!((i.item.price, &i.item.supplier, &i.item.price_date), (old.price, &old.supplier, &old.price_date), "the first stays as the plan has it");
+    assert_eq!((i.price, &i.supplier, &i.price_date), (old.price, &old.supplier, &old.price_date), "the first stays as the plan has it");
     assert_eq!(i.sources.len(), 2);
-    // A newer plan leaves the user's own list of sources alone.
-    let mut plan = project();
-    plan.items.iter_mut().find(|i| i.key == key).unwrap().price = Some(77.0);
-    s.load(&plan).unwrap();
-    let now = s.change(Change::Plan { take: true }).unwrap();
-    assert_eq!(item(&now, &key).item.price, old.price);
-
     // The first ran out.
     let ids: Vec<_> = item(&now, &key).sources.iter().map(|s| s.id).collect();
     let now = s.change(Change::RemoveSource { item: key.clone(), id: ids[0] }).unwrap();
-    assert_eq!((item(&now, &key).item.price, item(&now, &key).item.supplier.as_str()), (Some(9.0), "Second"));
+    assert_eq!((item(&now, &key).price, item(&now, &key).supplier.as_str()), (Some(9.0), "Second"));
     assert!(s.change(Change::RemoveSource { item: key.clone(), id: ids[0] }).is_err());
     assert!(s.change(Change::PreferSource { item: bare(), id: ids[1] }).is_err(), "of another part");
     let now = s.change(Change::RemoveSource { item: key.clone(), id: ids[1] }).unwrap();
-    assert!(item(&now, &key).sources.is_empty() && item(&now, &key).no_source, "the plan's doesn't come back by itself");
+    assert!(item(&now, &key).sources.is_empty() && item(&now, &key).no_source, "it has none now");
 }
 
 #[test]
@@ -141,7 +127,7 @@ fn searched_and_nothing_found_is_not_the_same_as_not_searched() {
     let i = item(&now, &key);
     assert_eq!((i.sourcing, i.no_source), (Some(Sourcing::NothingFound), true));
     assert_eq!(i.searched.as_ref().unwrap().note, "Two shops, only sold by the thousand");
-    assert_eq!(i.searched.as_ref().unwrap().on, s.today().unwrap());
+    assert_eq!(i.searched.as_ref().unwrap().on, today());
     let now = s.change(searched(None)).unwrap();
     assert_eq!(item(&now, &key).sourcing, Some(Sourcing::NoShop));
     s.change(searched(Some(""))).unwrap();
@@ -151,26 +137,14 @@ fn searched_and_nothing_found_is_not_the_same_as_not_searched() {
 }
 
 #[test]
-fn what_a_newer_plan_finds_is_shown_though_the_user_found_nothing() {
-    let key = bare();
-    let mut s = store();
-    s.change(Change::Searched { item: key.clone(), note: Some("Nothing".into()) }).unwrap();
-    let mut plan = project();
-    plan.items.iter_mut().find(|i| i.key == key).unwrap().url = SHOP.into();
-    s.load(&plan).unwrap();
-    let now = s.change(Change::Plan { take: true }).unwrap();
-    assert_eq!((item(&now, &key).sourcing, &item(&now, &key).searched), (Some(Sourcing::Found), &None));
-}
-
-#[test]
 fn setting_a_price_works_as_before() {
     let key = bare();
     let mut s = store();
     let price = |price, shop: &str| Change::Price { item: key.clone(), price, supplier: shop.into(), url: String::new() };
     let now = s.change(price(Some(4.0), "Shop")).unwrap();
-    assert_eq!((item(&now, &key).item.price, item(&now, &key).sources.len()), (Some(4.0), 1));
+    assert_eq!((item(&now, &key).price, item(&now, &key).sources.len()), (Some(4.0), 1));
     let now = s.change(price(None, "Shop")).unwrap();
-    assert_eq!((item(&now, &key).item.price, item(&now, &key).item.supplier.as_str(), item(&now, &key).sources.len()), (None, "Shop", 1));
+    assert_eq!((item(&now, &key).price, item(&now, &key).supplier.as_str(), item(&now, &key).sources.len()), (None, "Shop", 1));
 }
 
 #[test]
@@ -190,21 +164,6 @@ fn a_wrong_source_is_refused() {
     assert!(s.change(Change::Source { item: key.clone(), id: Some(0), quote: quote("Shop", "", None, ""), first: false }).is_err());
     assert!(s.change(add("station", quote("Shop", "", None, ""))).is_err(), "a made part isn't bought");
     assert!(item(&s.state().unwrap(), &key).sources.is_empty(), "nothing is left behind");
-}
-
-#[test]
-fn the_history_tells_of_sources_and_going_back_keeps_them() {
-    let key = bare();
-    let mut s = store();
-    let mut plan = project();
-    plan.items.iter_mut().find(|i| i.key == key).unwrap().note = "New".into();
-    s.load(&plan).unwrap();
-    s.change(Change::Plan { take: true }).unwrap();
-    let first = s.history().unwrap()[0].id;
-    let now = s.change(add(&key, quote("Shop", SHOP, Some(2.5), "eur"))).unwrap();
-    assert_eq!(s.history().unwrap()[0].what, format!("Added a source of {}: Shop, 2.50 EUR", item(&now, &key).item.name));
-    let now = s.change(Change::Restore { before: first }).unwrap();
-    assert_eq!((item(&now, &key).item.note.as_str(), item(&now, &key).sources.len()), (project().items.iter().find(|i| i.key == key).unwrap().note.as_str(), 1));
 }
 
 #[test]

@@ -92,44 +92,6 @@
         }
       }
     },
-    "opentofu@1.13.11": {
-      "last_modified": "2026-12-17T07:46:21Z",
-      "resolved": "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575#opentofu",
-      "source": "devbox-search",
-      "version": "1.13.11",
-      "systems": {
-        "aarch64-darwin": {
-          "outputs": [
-            {
-              "name": "out",
-              "path": "/nix/store/rsxhbfvxi233326npc7g2j9phff90acn-opentofu-1.13.11",
-              "default": true
-            }
-          ],
-          "store_path": "/nix/store/rsxhbfvxi233326npc7g2j9phff90acn-opentofu-1.13.11"
-        },
-        "aarch64-linux": {
-          "outputs": [
-            {
-              "name": "out",
-              "path": "/nix/store/dsg0fcplarw8z788iaqmpdn3rj74vp2r-opentofu-1.13.11",
-              "default": true
-            }
-          ],
-          "store_path": "/nix/store/dsg0fcplarw8z788iaqmpdn3rj74vp2r-opentofu-1.13.11"
-        },
-        "x86_64-linux": {
-          "outputs": [
-            {
-              "name": "out",
-              "path": "/nix/store/hqncxx123b5vnn30sp64pvf4iaykk9g9-opentofu-1.13.11",
-              "default": true
-            }
-          ],
-          "store_path": "/nix/store/hqncxx123b5vnn30sp64pvf4iaykk9g9-opentofu-1.13.11"
-        }
-      }
-    },
     "rustup@latest": {
       "last_modified": "2026-12-17T07:46:21Z",
       "plugin_version": "0.0.1",

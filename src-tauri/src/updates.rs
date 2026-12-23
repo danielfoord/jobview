@@ -122,7 +122,6 @@ pub async fn install_update(app: AppHandle, offer: State<'_, Offer>) -> Result<(
     };
     // Refuses anything that isn't signed with our key.
     let package = update.download(progress, || ()).await.map_err(|e| format!("The update wasn't installed: {e}"))?;
-    crate::before_update(&app, &update.version)?;
     // On Windows the installer takes over from here, and starts the app itself.
     let install = move || update.install(package).map_err(|e| format!("The update wasn't installed: {e}"));
     tauri::async_runtime::spawn_blocking(install).await.map_err(|e| e.to_string())??;

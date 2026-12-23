@@ -1,11 +1,10 @@
 # JobView
 
-Parts lists, buying and works orders for a build, for macOS, Windows and Linux. Built with Rust, Tauri 2, SQLite and
+Parts lists, buying and works orders for a build, for macOS, Windows and Linux. Built with Rust, Tauri 2 and
 three.js. It is the companion of [StepView](https://github.com/danielfoord/stepview): it looks the same, reads models
 with the same code, and opens them there.
 
-It comes loaded with one project, the CJ4 console: a home cockpit. That project's own repository, with the
-designs, is private, so links to its issues don't open for others and its models show only with a copy of it.
+**A project is a folder of plain text files**, like that of an editor. Keep it in git, and commit and push it like code.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/jobview-dark.png">
@@ -15,11 +14,12 @@ designs, is private, so links to its issues don't open for others and its models
 | Page | Shows |
 |---|---|
 | What's next | Orders you can start, orders that only wait for shopping, and the money |
-| Works orders | Every job in order. Each has a page: its steps, what it waits for, its parts, its model and your notes |
+| Works orders | Every job in order. Each has a page: its steps, what it waits for, its parts, its model and your comments |
 | Buying | Everything to buy, by kind or shop. Tick several to record them together; mark a whole delivery as arrived |
-| Bill of materials | What goes into what, and what each part of the station costs |
+| Bill of materials | What goes into what, and what each costs |
+| Changes | What isn't committed to git yet, Commit, Push, and what was committed before |
 
-Everything works from the keyboard too: ⌘1 to ⌘4 for the pages, arrow keys in the lists, ⌘F to search, ⌘[ to go back. The rest is in the menu bar; on Windows and Linux use Ctrl.
+Everything works from the keyboard too: ⌘1 to ⌘5 for the pages, arrow keys in the lists, ⌘F to search, ⌘[ to go back. The rest is in the menu bar; on Windows and Linux use Ctrl.
 
 **It never orders anything.** You buy the part, then record it here. A part without a price says so, and so does one that isn't designed yet. A total that lacks any of those reads "at least", with how many are missing.
 
@@ -60,80 +60,134 @@ open src-tauri/target/release/bundle/macos
 On Windows and Linux: Node 24, Rust and [what Tauri needs](https://v2.tauri.app/start/prerequisites/), then
 `npm ci` and `npm run tauri build`.
 
-## Your data
+## A project
 
-On macOS it is in `~/Library/Application Support/io.github.danielfoord.jobview`: the file `jobview.db`, and the folder `jobview.models` with the model files you added. On Windows the folder is in `%APPDATA%`, on Linux in `~/.local/share`.
+At the first start, choose **New Project…** or **Open Folder…**. JobView opens the last one again by itself.
 
-The parts list is there once: every page, the spreadsheets and Claude Code read the same one. The plan that comes with the app only fills a new database. After that the list is yours, and a start or an update never replaces it.
+```
+garden-shed/
+  jobview.toml        its name, its stages, and what is made in the end
+  parts.toml          every part, and where it can be bought
+  purchases.toml      what was bought
+  orders/WO-001.toml  a works order: its steps, its parts and how far it is
+  models/bracket/     model files that you added to the part `bracket`
+```
 
-### History
+Each change writes only the files that it concerns. You, an editor, Claude Code and git can change them too: an open window shows that within a second or two. If a file has a mistake, JobView names the file, the line and what is wrong, and changes nothing until it is right.
 
-File ▸ History… (in the status bar on Windows and Linux) shows what changed, when, and by what: the window, Claude Code or a newer plan. **Go back to before this** takes the parts list and the works orders back to how they were. Purchases, prices, progress and notes stay, a part you bought stays on the list, and an order you started keeps its parts and steps. Going back is in the history as well, so you can undo it. The database is copied to the folder `backups` first.
+Where the design's files are on this computer, and which project was open last, isn't in the project. It is in `settings.json` in JobView's own folder, next to the error log: `~/Library/Application Support/io.github.danielfoord.jobview` on macOS, in `%APPDATA%` on Windows and in `~/.local/share` on Linux.
+
+### Git
+
+**Changes** and the status bar say what isn't committed and what isn't pushed. JobView uses the `git` on your computer, with its settings, hooks and sign-in, and any remote that git can reach. It commits only the files above, whatever else is in the repository or staged. It never pulls, merges, forces or resets. If a push is refused, it shows what git says: pull in a terminal, and push again.
+
+To see an older version or go back to it, use git: `git log -p orders/WO-002.toml`, `git restore --source=HEAD~1 parts.toml`.
+
+**The folder is the only copy until you push it.** JobView keeps no other backup.
+
+### Coming from JobView 0.3 or older
+
+Those kept everything in a database. The start screen offers **Move your data into a project folder…**. It writes a new folder, reads it back and compares it with the database: every part, source, price, quantity, works order, step, date, note, purchase, total and model file. If anything differs, it takes the folder away again and says what. The database is only read, and stays where it is.
+
+- Notes become [comments](#comments), and the number of an issue becomes a link at their end.
+- The history of changes and the backups don't come along. They stay in the old folder, but nothing updates them any more.
+
+### The files
+
+Everything is [TOML](https://toml.io). What is empty, false or the usual is left out. JobView writes a file in its own order, and **comments with `#` are lost when it does**: use `comments`. A field it doesn't know is an error, so that a slip of the pen doesn't go unnoticed.
+
+`jobview.toml`
+
+| Field | |
+|---|---|
+| `format` | `1` |
+| `name`, `stages` | What it is called, and the stages of the work in their order |
+| `root` | The key of the part that the whole project makes |
+| `last_order` | The highest number that a works order ever had, so that none is used again |
+| `design_commit` | The commit of the design that the list was made from, if there is one |
+
+`parts.toml`, a `[[parts]]` for each
+
+| Field | |
+|---|---|
+| `key` | Its name in the other files, and that of its folder in `models`. It never changes. No `/ \ : * ? " < > \|` |
+| `name`, `category` | For what is made, the category is its stage |
+| `made` | `true` if a works order makes it. Otherwise it is bought |
+| `mpn`, `unit`, `pack` | Part number, unit if not pieces, and how many are in a pack if not 1 |
+| `do_not_order_before` | A works order that has to be done first |
+| `retired`, `replaced_by` | Not needed any more, and the part that took its place |
+| `trial`, `shared` | A trial piece. One that is enough for every order, like a roll of tape |
+| `comments` | Markdown |
+| `sources` | `[[parts.sources]]` with `shop`, `url`, `price` of a pack, `currency` if not `GBP`, and `checked_on`. The first is the one you buy from. Leave out a price you don't know |
+| `searched` | `{ on = "2026-12-20", note = "Two shops" }`: looked for, and found nothing |
+| `design_files` | `[{ file = "frame.step", parts = ["Rail"] }]`: model files in the design's folder |
+
+`orders/WO-001.toml`
+
+| Field | |
+|---|---|
+| `name`, `stage` | |
+| `makes`, `quantity` | The part it makes, and how many if not 1 |
+| `after` | Works orders that have to be done first: `["WO-001"]` |
+| `hold` | Why it can't start yet |
+| `status`, `started_on`, `done_on` | `"started"` or `"done"`. Left out before that |
+| `file` | The design's file that it is about |
+| `comments` | Markdown |
+| `[parts]` | What it uses up for all that it makes: `screws = 48` |
+| `[needs]` | What it needs and doesn't use up |
+| `[[steps]]` | `text`, and `done = true` once ticked |
+
+`purchases.toml`, a `[[purchases]]` for each: `part`, `quantity` in pieces (not packs), `paid` in pounds for all of it, `shop`, `ordered_on` and `arrived_on`. Dates are text like `"2026-12-23"`.
+
+For example, `orders/WO-002.toml`:
+
+```toml
+name = "Make the frame"
+stage = "Make the parts"
+makes = "frame"
+after = ["WO-001"]
+status = "started"
+started_on = "2026-12-21"
+comments = """
+The yard cuts to length for free, so **ask for it**.
+Discussed [here](https://example.com/issues/12)."""
+
+[parts]
+timber = 9
+screws = 48
+
+[[steps]]
+text = "Cut the timber to length."
+done = true
+
+[[steps]]
+text = "Screw it together."
+```
 
 ### If something is wrong
 
-JobView checks the list each time it reads it: lines to parts that aren't there, works orders that wait for each other or need more than is made, parts that contain themselves, and missing model files. It names each at the top of every page, and the rest goes on working. A page that can't be drawn says what failed and where. Help ▸ Open Error Log has the details: `jobview.log`, next to the database.
-
-### Backup
-
-On a Mac with iCloud Drive, JobView saves a copy of everything to the folder `JobView` there, within seconds of each change, whether you made it in the window or Claude Code did. macOS uploads it to your own iCloud account. Or let it save to [Google Drive](#google-drive), on any system. Or choose a folder that something else copies off the computer, such as Dropbox's. It is one of them at a time. The status bar says when it was last saved, and warns if iCloud isn't taking it, for example because it is full; click it, or File ▸ Backup and Restore…, to restore, to choose another folder or to turn it off. Apart from Google Drive, if you choose it, JobView sends what you record nowhere.
-
-- **After losing the database or the computer:** install JobView and start it. It finds a backup in iCloud Drive by itself and offers to restore it. For Google Drive or a folder of your own, choose that in Backup and Restore… first.
-- **Older versions:** the last copy of each day for 30 days, then one a month.
-- **It never overwrites a backup it didn't write.** With a new database, or after another computer saved to the same folder, it saves nothing until you choose which to keep. The other one is kept too.
-- Restoring first puts what is here in the folder `backups`, next to the database.
-
-It is a backup, not a way to work on two computers at once.
-
-By hand, from a folder: `jobview.db` and `jobview.models` in the backup folder are the same as those above. Quit JobView and copy them back.
-
-### Google Drive
-
-File ▸ Backup and Restore… ▸ Use Google Drive… opens Google's sign-in in your browser. JobView then saves to the folder `JobView` in your Drive. It asks only for the permission `drive.file`: it can see the files it made there, and nothing else of yours. What keeps it signed in is in the system's keychain. "Sign out of Google" takes the permission back; the backup stays in your Drive.
-
-Google has to know the app first, as a "client" in a Google Cloud project. That is done once. GitHub Actions keeps the project as [OpenTofu](infra/google/main.tf) says: a pull request shows what would change, the merge applies it, and every Monday it checks that nobody changed it by hand ([tofu.yml](.github/workflows/tofu.yml)). There is no key to keep: Google trusts that workflow in this repository. Someone has to tell it to, once, and again whenever [infra/bootstrap](infra/bootstrap/main.tf) changes:
-
-```sh
-gcloud auth login
-gcloud auth application-default login
-devbox run bootstrap <billing account>   # without one, it lists yours
-gh workflow run tofu.yml
-```
-
-That makes the project, a bucket for OpenTofu's state, and the two identities of the workflow: one that only reads, and one, for `main` only, that can switch APIs on and off. The state holds no secrets, but it does have the number of the billing account. For a fork, change the names under `locals` in both `main.tf` files, and the identities in `tofu.yml`.
-
-Google lets nobody automate the rest, so open the three links in the summary of that run:
-
-1. **Sign-in page:** the app's name `JobView`, your email address, and the audience External.
-2. **Publish app**, under Audience. Left on Testing, Google signs you out every 7 days and the backups stop.
-3. **Client** of the type Desktop app. Download its JSON file at once, since Google shows the secret only then.
-
-Then choose that file in JobView: Backup and Restore… ▸ Set up Google Drive…. Keep it somewhere other than this computer too: after losing the computer you need it, or a new secret for the same client, to reach the backup. A client of another project can't see these files, though you still can, in your Drive.
-
-To build the client into the app, so that nobody has to choose a file, set `JOBVIEW_GOOGLE_CLIENT_ID` and `JOBVIEW_GOOGLE_CLIENT_SECRET` when building. Releases take them from the repository's secrets of the same names.
-
-To try things without touching it, set `JOBVIEW_DB` to another file. That one has no backup, unless `JOBVIEW_BACKUP` names a folder for it.
+A file that can be read can still contradict another: a part that isn't there, works orders that wait for each other, more needed than is made, a model file that is missing. JobView names each at the top of every page, and the rest goes on working. Help ▸ Open Error Log has the details of anything that failed.
 
 ## Updates
 
-JobView looks for a new version on GitHub when it starts and then once a day, and shows a button when there is one. It installs nothing until you say so. First it puts a copy of the database in the folder `backups`, next to it. Restart Claude Code afterwards, so that it uses the new version too. For that look, it asks GitHub for one public file, which tells GitHub your address on the internet and nothing else. To turn it off, choose JobView ▸ Check for Updates… (in the status bar on Windows and Linux) and untick it there.
+JobView looks for a new version on GitHub when it starts and then once a day, and shows a button when there is one. It installs nothing until you say so. Restart Claude Code afterwards, so that it uses the new version too. For that look, it asks GitHub for one public file, which tells GitHub your address on the internet and nothing else. To turn it off, choose JobView ▸ Check for Updates… (in the status bar on Windows and Linux) and untick it there.
 
 An update is only installed if it is signed with JobView's own key. On Linux, a `.deb` or `.rpm` asks for your password. After an update macOS may ask again whether JobView may use what you allowed it before, since the app has no Apple certificate.
 
-## The project's repository
+## The design
 
-Choose the project's folder once, on What's next or with File ▸ Project… (in the status bar on Windows and Linux). If it is a clone of a git repository, JobView shows the commits since the one that the list was made from, on What's next and in the status bar.
+If the build has a design in a folder of its own, choose that on What's next or with File ▸ Design… (in the status bar on Windows and Linux). Parts then show its model files. If it is a git repository and `design_commit` says which commit the list was made from, JobView shows the commits since.
 
-- It asks the server when it starts and every 15 minutes, with the `git` on your computer and the sign-in that git already has. It never asks for a password: if git can't get in, File ▸ Project… says so.
-- It changes none of your files or branches, nor `origin/main`. What it fetches is kept under `refs/jobview/head`.
+- It asks `origin` when it starts and every 15 minutes, with the sign-in that git already has. It never asks for a password: if git can't get in, File ▸ Design… says so.
+- It changes none of the design's files or branches. What it fetches is kept under `refs/jobview/head`.
 - The list doesn't change by itself. Claude Code sees the same commits in `overview`, and can propose what they change.
 
 ## Models
 
 Any part can show a STEP, STL, OBJ or 3MF file, to turn and zoom.
 
-- **The project's own files** are read from your copy of its repository, so they are always as new as that. Choose the folder once, on What's next.
-- **Your own**, for any part: "Add a file…", or drop it on the window. JobView keeps a copy.
+- **The design's files** are read from its folder, so they are always as new as that.
+- **Your own**, for any part: "Add a file…", or drop it on the window. It is copied into the project.
 - A part that sits in a bigger assembly is shown in orange, with the rest see-through.
 - **Open in StepView** opens the file there and selects the part. That needs a StepView that knows `stepview://` links; an older one just opens the file. On Windows and Linux the file opens in the app that your system has for it, without selecting.
 
@@ -145,7 +199,9 @@ When the design changes, change the list: in the window, or by asking Claude Cod
 - **Works orders:** "Add…", "Change…" and "Remove…" on Works orders. "Change…" at its parts says which parts it takes, and how many for all that it makes. An order that would wait for itself is refused. One you have started keeps its parts until you put it back to not started.
 - **Several at once:** "Add to a set…" puts a change aside. The status bar says how many there are; click that to see what they do together and to make them. If one can't be made, none is.
 
-Your changes outlive a new version of the built-in plan.
+## Comments
+
+Every part and every works order has comments: one text in [Markdown](https://commonmark.org/help/), for measurements, decisions, warnings and links to wherever you discuss things. A line break stays one. HTML in them is shown as text, pictures aren't loaded, and only `https` and `mailto` links work.
 
 ## Where to buy a part
 
@@ -164,13 +220,15 @@ claude mcp remove --scope user jobview
 
 Then, while working on the project, ask for example:
 
-- "Which CJ4 issues are settled in JobView but still open on GitHub?"
+- "What can I start this weekend, and what is still missing for the rest?"
 - "The panel screws arrived. Record it."
 - "The panels use M3 × 12 screws now instead of M3 × 10. Change the list."
 - "Which parts have no source? Find me a shop for each, and note those that you can't find."
 - "I finished step 3 of WO-019. The regulator gives 3.31 V: note that."
 
-It has the app's rules: an order that isn't ready can't be started, and nothing is ever ordered. An open window shows a change within a second; it doesn't have to be open. JobView itself never talks to GitHub: it says what belongs to which issue, and Claude Code uses `gh`.
+It has the app's rules: an order that isn't ready can't be started, and nothing is ever ordered. An open window shows a change within a second; it doesn't have to be open.
+
+It works on the project of the folder that Claude Code was started in, or else the one JobView opened last. `JOBVIEW_PROJECT` names another. Claude Code can edit the files by hand too. The tools are safer, since they check the rules first and change every file that belongs to a change.
 
 ## How it decides
 
@@ -179,16 +237,16 @@ It has the app's rules: an order that isn't ready can't be started, and nothing 
 - An order finishes once every step is ticked. What it made can then be used by the next one.
 - A change that would use a part twice is refused.
 
-## Updating it from the CJ4 repository
+## The CJ4 console
+
+[`projects/cj4`](projects/cj4) has the list of the build that JobView was made for, a home cockpit. The app doesn't contain it: the tests use it, and it can become a project folder.
 
 ```sh
-devbox run snapshot ../cj4
+devbox run snapshot ../cj4                 # writes projects/cj4/snapshot.json
+devbox run snapshot ../cj4 ../my-workshop  # and that list as a new project
 ```
 
-This reads [`projects/cj4/plan.toml`](projects/cj4/plan.toml) and the files it names, and writes `projects/cj4/snapshot.json`, which is built into the app. A new database starts with it. With a list that is there already, the app shows what the new plan would change and asks:
-
-- **Take it on**: what you changed yourself stays as you have it, and the window says which those are. What goes into a part and the works orders that make it belong together: if you changed one of them, all of them stay. Purchases, prices, ticks and notes stay, and order numbers never change. An order you have started keeps the parts and steps it had. A price you saved wins over the plan's. A copy of the database is made first.
-- **Keep my list**: nothing changes, and it doesn't ask again about this plan. What's next still has the button to look at it.
+This reads [`projects/cj4/plan.toml`](projects/cj4/plan.toml) and the files of the design that it names. The design is private, so that needs a copy of it.
 
 | From the CJ4 repository | From `plan.toml` |
 |---|---|
@@ -208,28 +266,28 @@ devbox run browser   # the back end for a browser; then `devbox run npm run dev`
 
 With Node 24 and Rust of your own, `npm run app` and `npm run ci` do the same. [CONTRIBUTING.md](CONTRIBUTING.md) has the rules and how to release.
 
-`devbox run browser` forgets everything when it stops, unless `JOBVIEW_DB` is set. Adding models needs it set. A browser can't tell where a file is, so give the paths in the address: `?folder=/path/to/cj4&model=/path/to/part.step`. `JOBVIEW_PLAN=/path/to/snapshot.json` takes that in place of the built-in plan, to see what a newer one does. `PORT=1440` for both commands runs a second pair next to the first.
+`devbox run browser` starts without a project. `JOBVIEW_PROJECT` names one, and `JOBVIEW_DATA` a folder for the settings, which are otherwise forgotten when it stops. Set both for the app too, to try things without touching your own. A browser can't tell where a file is, so give the paths in the address: `?folder=/path/to/project&model=/path/to/part.step`. `PORT=1440` for both commands runs a second pair next to the first.
 
 The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (three times, all the same).
 
 | File | Holds |
 |---|---|
-| `src-tauri/src/plan.rs` | Reading a project into a snapshot |
-| `src-tauri/src/store.rs` | The database and all the rules |
+| `src-tauri/src/project.rs` | The files of a project: their fields, reading, checking and writing |
+| `src-tauri/src/store.rs` | All the rules |
+| `src-tauri/src/git.rs`, `src/changes.ts` | The Changes page: status, commit, push and log |
+| `src-tauri/src/import.rs` | Moving the database of 0.3 and older into a project |
+| `src-tauri/src/settings.rs` | The last project, and where designs are |
+| `src-tauri/src/plan.rs` | Reading the CJ4 design into a snapshot |
 | `src-tauri/src/log.rs`, `src/screen.ts` | The error log, and what a page shows when it can't be drawn |
 | `src-tauri/src/store/edit.rs` | Changing the list: its parts, what each works order takes, and the works orders |
 | `src-tauri/src/store/sources.rs` | The part of the rules about where to buy a part |
-| `src-tauri/src/repo.rs`, `src-tauri/src/process.rs` | The project's repository, and running git |
+| `src-tauri/src/repo.rs`, `src-tauri/src/process.rs` | The design's repository, and running git |
 | `src-tauri/src/stepview.rs` | Reading a model, and opening it in StepView |
-| `src-tauri/src/backup.rs` | The backup, and restoring it |
-| `src-tauri/src/place.rs`, `src-tauri/src/google.rs` | Where the backup is kept: a folder, or Google Drive |
-| `infra/google` | The Google Cloud side of signing in, in OpenTofu. `tofu.yml` applies it |
-| `infra/bootstrap`, `scripts/bootstrap.sh` | What that needs first: the project, the state and who may do what |
-| `src-tauri/src/cloud.rs` | Whether iCloud has a file yet |
 | `src-tauri/src/mcp.rs`, `src-tauri/src/mcp/edits.rs` | The MCP server for Claude Code |
 | `src-tauri/src/claude.rs` | Adding JobView to Claude Code, and removing it |
 | `src-tauri/tests/project.rs` | The CJ4 plan checked against its design, and built to the end |
-| `src/main.ts` | The pages |
+| `src/main.ts`, `src/start.ts` | The pages, and the start screen |
+| `src/markdown.ts` | Showing comments |
 | `src/edit.ts`, `src/edits.ts` | The dialogs that change the list |
 | `src/viewer.ts`, `src/model.ts` | The 3D view, and reading what the loader packs |
 | `src/thumbs.ts` | The small pictures in lists |

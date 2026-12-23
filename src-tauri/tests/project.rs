@@ -1,13 +1,12 @@
-//! The CJ4 plan, through the database and to the end of the build.
+//! The CJ4 plan, through the project's files and to the end of the build.
 
+mod common;
+
+use common::{Kept, item, project, store, wo};
 use jobview_lib::plan::Snapshot;
-use jobview_lib::store::{Bought, Change, ItemView, State, Status, Store, Wait, copy, export};
+use jobview_lib::store::{Bought, Change, State, Status, Store, Wait, export};
 
 const DAY: &str = "2027-01-05";
-
-fn project() -> Snapshot {
-    jobview_lib::project().unwrap()
-}
 
 /// Without the orders that wait for a design: nothing in the app can finish that.
 fn designed() -> Snapshot {
@@ -16,29 +15,19 @@ fn designed() -> Snapshot {
     p
 }
 
-fn store(plan: &Snapshot) -> Store {
-    let mut s = Store::in_memory().unwrap();
-    assert!(s.load(plan).unwrap());
-    s
-}
-
-fn item<'a>(s: &'a State, key: &str) -> &'a ItemView {
-    s.items.iter().find(|i| i.item.key == key).unwrap_or_else(|| panic!("no {key}"))
-}
-
 fn status(s: &State, key: &str) -> Status {
-    s.orders.iter().find(|o| o.order.key == key).unwrap().status
+    s.orders.iter().find(|o| o.order.key == wo(key)).unwrap().status
 }
 
 fn buy(key: &str, packs: f64, paid: Option<f64>, arrived: bool) -> Change {
     Change::Buy { lines: vec![Bought { item: key.into(), packs, paid, supplier: String::new() }], date: DAY.into(), arrived }
 }
 
-fn finish(s: &mut Store, key: &str) -> State {
+fn finish(s: &mut Kept, key: &str) -> State {
     let now = s.change(Change::Start { order: key.into() }).unwrap();
     let steps = now.orders.iter().find(|o| o.order.key == key).unwrap().order.steps.clone();
     for step in steps {
-        s.change(Change::Step { order: key.into(), step, done: true }).unwrap();
+        s.change(Change::Step { order: key.into(), step: step.text, done: true }).unwrap();
     }
     s.change(Change::Finish { order: key.into() }).unwrap()
 }
@@ -77,18 +66,16 @@ fn quantities_match_the_design() {
 fn the_chosen_parts_cost_what_the_specification_says() {
     let s = store(&project()).state().unwrap();
     let chosen = ["gpu", "cpu", "cooler", "motherboard", "memory", "ssd", "psu", "case", "windows", "outside-screen", "screen-arm", "yoke", "throttles", "pedals", "seat"];
-    let sum: f64 = chosen.iter().map(|k| item(&s, k)).map(|i| i.item.price.unwrap() * i.packs_to_buy).sum();
+    let sum: f64 = chosen.iter().map(|k| item(&s, k)).map(|i| i.price.unwrap() * i.packs_to_buy).sum();
     assert!((sum - 4167.01).abs() < 0.005, "{sum}");
-    let metal: f64 = s.items.iter().filter(|i| i.item.category == "Aluminium").map(|i| i.item.price.unwrap() * i.packs_to_buy).sum();
+    let metal: f64 = s.items.iter().filter(|i| i.item.category == "Aluminium").map(|i| i.price.unwrap() * i.packs_to_buy).sum();
     assert!((metal - 726.0).abs() < 2.0, "{metal}");
     assert!(s.money.unpriced > 0, "parts without a price must be counted, not left out");
     assert_eq!(
         item(&s, "station").cost.unpriced,
         s.items
             .iter()
-            .filter(|i| !i.item.made
-                && i.item.price.is_none()
-                && !["330 Ω resistor, coupons", "M3 × 20 mm screw and nut", "M3 × 16 mm screw and nut"].contains(&i.item.key.as_str()))
+            .filter(|i| !i.item.made && i.price.is_none() && !["330 Ω resistor, coupons", "M3 × 20 mm screw and nut", "M3 × 16 mm screw and nut"].contains(&i.item.key.as_str()))
             .count()
     );
 }
@@ -101,7 +88,7 @@ fn buying_everything_and_doing_every_order_finishes_the_station() {
     while now.orders.iter().any(|o| o.status != Status::Done) {
         rounds += 1;
         assert!(rounds < 60, "stuck: {:?}", now.orders.iter().filter(|o| o.status != Status::Done).map(|o| (&o.order.key, &o.waits)).collect::<Vec<_>>());
-        let to_buy: Vec<_> = now.items.iter().filter(|i| i.packs_to_buy > 0.0 && i.released).map(|i| (i.item.key.clone(), i.packs_to_buy, i.item.price)).collect();
+        let to_buy: Vec<_> = now.items.iter().filter(|i| i.packs_to_buy > 0.0 && i.released).map(|i| (i.item.key.clone(), i.packs_to_buy, i.price)).collect();
         for (key, packs, price) in to_buy {
             s.change(buy(&key, packs, price.map(|p| p * packs), true)).unwrap();
         }
@@ -123,7 +110,7 @@ fn buying_everything_and_doing_every_order_finishes_the_station() {
 fn an_order_takes_its_parts_and_gives_them_back() {
     let mut s = store(&project());
     let parts: Vec<_> = project().orders.iter().find(|o| o.key == "board-joystick").unwrap().parts.clone().into_iter().collect();
-    assert!(s.change(Change::Start { order: "board-joystick".into() }).is_err());
+    assert!(s.change(Change::Start { order: wo("board-joystick") }).is_err());
     for (key, _) in &parts {
         let now = s.change(buy(key, 1.0, Some(1.0), false)).unwrap();
         assert_ne!(status(&now, "board-joystick"), Status::Ready, "ordered isn't arrived");
@@ -133,12 +120,13 @@ fn an_order_takes_its_parts_and_gives_them_back() {
         s.change(Change::Arrive { ids: vec![*id], date: DAY.into() }).unwrap();
     }
     assert!(s.change(Change::Arrive { ids: vec![ids[0]], date: DAY.into() }).is_err());
-    let now = s.change(Change::Start { order: "board-joystick".into() }).unwrap();
+    let now = s.change(Change::Start { order: wo("board-joystick") }).unwrap();
     assert_eq!(item(&now, "RKJXM1015004").free, 0.0);
+    let ids: Vec<_> = now.purchases.iter().map(|p| p.id).collect();
     assert!(s.change(Change::Unbuy { id: ids[0] }).unwrap_err().contains("already used"));
     assert_eq!(s.state().unwrap().purchases.len(), ids.len(), "a refused change leaves nothing behind");
-    assert_eq!(s.change(Change::Finish { order: "board-joystick".into() }).unwrap_err(), "Tick every step first.");
-    let now = s.change(Change::Reopen { order: "board-joystick".into() }).unwrap();
+    assert_eq!(s.change(Change::Finish { order: wo("board-joystick") }).unwrap_err(), "Tick every step first.");
+    let now = s.change(Change::Reopen { order: wo("board-joystick") }).unwrap();
     assert_eq!(item(&now, "RKJXM1015004").free, 1.0);
     s.change(Change::Unbuy { id: ids[0] }).unwrap();
 }
@@ -147,45 +135,11 @@ fn an_order_takes_its_parts_and_gives_them_back() {
 fn a_later_order_keeps_an_earlier_one_from_being_undone() {
     let mut s = store(&project());
     for key in ["design-arms", "ask-screens"] {
-        finish(&mut s, key);
+        finish(&mut s, &wo(key));
     }
-    s.change(Change::Start { order: "design-covers".into() }).unwrap();
-    assert!(s.change(Change::Reopen { order: "design-arms".into() }).unwrap_err().contains("WO-006"));
-    s.change(Change::Reopen { order: "ask-screens".into() }).unwrap();
-}
-
-#[test]
-fn a_new_plan_keeps_what_the_user_did() {
-    let mut plan = project();
-    let mut s = store(&plan);
-    assert!(!s.load(&plan).unwrap() && s.state().unwrap().offer.is_none(), "the same plan again changes nothing");
-    s.change(buy("gpu", 1.0, Some(900.0), true)).unwrap();
-    s.change(Change::Price { item: "mouse".into(), price: Some(25.0), supplier: "Shop".into(), url: "https://example.com/".into() }).unwrap();
-    s.change(Change::Note { order: "frame".into(), text: "Ask about delivery".into() }).unwrap();
-    s.change(Change::Start { order: "ask-cdu".into() }).unwrap();
-    let before = s.state().unwrap();
-    let number = |s: &State, k: &str| s.orders.iter().find(|o| o.order.key == k).unwrap().number;
-
-    plan.items.retain(|i| i.key != "gpu");
-    plan.lines.retain(|l| l.child != "gpu");
-    for o in &mut plan.orders {
-        o.parts.shift_remove("gpu");
-    }
-    plan.orders.retain(|o| o.key != "ask-screens");
-    plan.orders.iter_mut().find(|o| o.key == "ask-cdu").unwrap().steps.push("A new step".into());
-    plan.items.iter_mut().filter(|i| i.gate.as_deref() == Some("ask-screens")).for_each(|i| i.gate = None);
-    assert!(!s.load(&plan).unwrap());
-    assert!(s.state().unwrap().orders.iter().any(|o| o.order.key == "ask-screens"), "not before the user says so");
-    let after = s.change(Change::Plan { take: true }).unwrap();
-    assert!(item(&after, "gpu").dropped);
-    assert_eq!(after.money.spent, 900.0);
-    assert_eq!(item(&after, "mouse").item.price, Some(25.0));
-    let find = |k: &str| after.orders.iter().find(|o| o.order.key == k).unwrap();
-    assert_eq!(find("frame").my_note, "Ask about delivery");
-    assert_eq!(find("ask-cdu").status, Status::Started);
-    assert_eq!(find("ask-cdu").order.steps.len(), 3, "a started order keeps its steps");
-    assert_eq!(number(&before, "frame"), number(&after, "frame"), "numbers never change");
-    assert!(!after.orders.iter().any(|o| o.order.key == "ask-screens"));
+    s.change(Change::Start { order: wo("design-covers") }).unwrap();
+    assert!(s.change(Change::Reopen { order: wo("design-arms") }).unwrap_err().contains("WO-006"));
+    s.change(Change::Reopen { order: wo("ask-screens") }).unwrap();
 }
 
 #[test]
@@ -198,38 +152,26 @@ fn bad_input_is_refused() {
     assert!(s.change(dated("2027-02-30")).is_err());
     assert!(s.change(dated("now")).is_err());
     assert!(s.change(Change::Price { item: "gpu".into(), price: None, supplier: String::new(), url: "javascript:alert(1)".into() }).is_err());
-    assert!(s.change(Change::Step { order: "ask-cdu".into(), step: "Ask".into(), done: true }).is_err());
+    assert!(s.change(Change::Step { order: wo("ask-cdu"), step: "Ask".into(), done: true }).is_err());
     assert!(s.state().unwrap().purchases.is_empty());
 }
 
 #[test]
 fn it_says_what_an_order_waits_for() {
     let s = store(&project()).state().unwrap();
-    let waits = |k: &str| &s.orders.iter().find(|o| o.order.key == k).unwrap().waits;
+    let waits = |k: &str| &s.orders.iter().find(|o| o.order.key == wo(k)).unwrap().waits;
     assert!(waits("lit-button").iter().any(|w| matches!(w, Wait::Hold { .. })));
-    assert!(waits("release-dcp").contains(&Wait::Order { order: "button-coupon".into() }));
+    assert!(waits("release-dcp").contains(&Wait::Order { order: wo("button-coupon") }));
     assert!(waits("board-usb").contains(&Wait::Part { item: "pcb-usb".into(), short: 5.0, coming: 0.0 }));
     assert_eq!(status(&s, "ask-screens"), Status::Ready);
 }
 
 #[test]
 fn it_survives_a_restart() {
-    let file = std::env::temp_dir().join(format!("jobview-test-{}.db", std::process::id()));
-    let _ = std::fs::remove_file(&file);
-    {
-        let mut s = Store::open(&file).unwrap();
-        s.load(&project()).unwrap();
-        s.change(buy("cpu", 1.0, Some(338.99), false)).unwrap();
-    }
-    let moved = file.with_extension("moved.db");
-    let _ = std::fs::remove_file(&moved);
-    copy(&file, &moved).unwrap();
-    assert!(copy(&file, &moved).is_err(), "a copy never replaces a database");
-    for f in [&file, &moved] {
-        let s = Store::open(f).unwrap().state().unwrap();
-        assert_eq!(s.purchases.len(), 1);
-        std::fs::remove_file(f).unwrap();
-    }
+    let mut s = store(&project());
+    s.change(buy("cpu", 1.0, Some(338.99), false)).unwrap();
+    let again = Store::open(s.path(), &s.1.join("elsewhere")).unwrap().state().unwrap();
+    assert_eq!((again.purchases.len(), again.money.spent, again.orders.len()), (1, 338.99, project().orders.len()));
 }
 
 #[test]
@@ -303,8 +245,7 @@ fn a_model_of_ones_own_is_a_copy() {
     let dir = Folder::new("own");
     let source = dir.file("in/Mouse v2.STL", STL);
     let add = |item: &str, path: &str| Change::AddModel { item: item.into(), path: path.into() };
-    let mut s = Store::open(&dir.0.join("test.db")).unwrap();
-    s.load(&project()).unwrap();
+    let mut s = store(&project());
     for (key, path) in [("mouse", dir.file("notes.txt", "")), ("nothing", source.clone()), ("mouse", "/nowhere/x.stl".into())] {
         assert!(s.change(add(key, &path)).is_err(), "{key} {path}");
     }
@@ -316,14 +257,6 @@ fn a_model_of_ones_own_is_a_copy() {
     assert_eq!(std::fs::read_to_string(&copy).unwrap(), STL);
     assert!(jobview_lib::stepview::mesh(&s.model("mouse", 0).unwrap()).unwrap().starts_with(b"STPV"));
 
-    let mut plan = project();
-    plan.items.retain(|i| i.key != "mouse");
-    plan.lines.retain(|l| l.child != "mouse");
-    plan.orders.iter_mut().for_each(|o| _ = o.parts.shift_remove("mouse"));
-    s.load(&plan).unwrap();
-    s.change(Change::Plan { take: true }).unwrap();
-    assert!(item(&s.state().unwrap(), "mouse").dropped, "a new plan keeps it");
-
     s.change(Change::RemoveModel { id: m.id.unwrap() }).unwrap();
     assert!(!std::path::Path::new(&copy).exists());
     assert!(s.model("mouse", 0).is_err());
@@ -331,7 +264,7 @@ fn a_model_of_ones_own_is_a_copy() {
 }
 
 #[test]
-fn the_plans_models_are_read_from_the_projects_folder() {
+fn the_plans_models_are_read_from_the_folder_of_the_design() {
     let dir = Folder::new("folder");
     let mut s = store(&project());
     let before = s.state().unwrap();

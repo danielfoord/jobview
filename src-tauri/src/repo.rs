@@ -1,4 +1,4 @@
-//! The project's repository: what has changed there since the list was made from it.
+//! The design's repository: what has changed there since the list was made from it.
 //!
 //! The folder is one the user works in, so nothing of theirs is touched: no file, no branch, not even `origin/main`.
 //! What is fetched goes to a ref of JobView's own. Signing in is left to git, which may not ask for anything.
@@ -33,8 +33,8 @@ pub enum Stand {
 pub struct View {
     pub state: Stand,
     pub folder: Option<String>,
-    /// `owner/name`, if it is on GitHub.
-    pub repo: Option<String>,
+    /// The address of `origin`, without a password.
+    pub remote: Option<String>,
     /// Checked out in the folder. Nothing if that is a commit without a branch.
     pub branch: Option<String>,
     /// How many commits the server has that the folder doesn't.
@@ -58,14 +58,13 @@ pub struct Commit {
 pub fn view(folder: Option<&str>, plan: &str, look: bool) -> View {
     let Some(folder) = folder else { return View::default() };
     let mut view = View { folder: Some(folder.into()), ..View::default() };
-    let Some(program) = program() else { return View { state: Stand::NoGit, ..view } };
-    let git = Git { program, folder: folder.into() };
+    let Some(git) = Git::of(Path::new(folder)) else { return View { state: Stand::NoGit, ..view } };
     if git.ask(&["rev-parse", "--git-dir"]).is_none() {
         return View { state: Stand::NotGit, ..view };
     }
     let origin = git.ask(&["remote", "get-url", "origin"]);
     view.state = if origin.is_some() { Stand::Connected } else { Stand::Local };
-    view.repo = origin.as_deref().and_then(on_github);
+    view.remote = origin.as_deref().map(without_password);
     view.branch = git.ask(&["symbolic-ref", "--short", "-q", "HEAD"]);
     if look && origin.is_some() {
         view.error = git.fetch().err();
@@ -88,48 +87,57 @@ fn commit(line: &str) -> Option<Commit> {
     Some(Commit { id: parts.next()?, on: parts.next()?, subject: parts.next()? })
 }
 
-/// `owner/name` from the address of a remote, and nothing else of it: it can have a password in it.
-fn on_github(url: &str) -> Option<String> {
-    let rest = url.strip_prefix("git@github.com:").or_else(|| {
-        let (scheme, rest) = url.split_once("://")?;
-        let (host, path) = rest.split_once('/')?;
-        let host = host.rsplit('@').next()?;
-        (matches!(scheme, "https" | "http" | "ssh" | "git") && host.eq_ignore_ascii_case("github.com")).then_some(path)
-    })?;
-    let rest = rest.trim_end_matches('/');
-    let (owner, name) = rest.strip_suffix(".git").unwrap_or(rest).split_once('/')?;
-    let plain = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b));
-    (plain(owner) && plain(name)).then(|| format!("{owner}/{name}"))
-}
-
-struct Git {
+pub(crate) struct Git {
     program: PathBuf,
     folder: PathBuf,
 }
 
 impl Git {
-    fn run(&self, args: &[&str], limit: u64) -> Res<String> {
+    /// None if this computer has no git.
+    pub fn of(folder: &Path) -> Option<Self> {
+        Some(Self { program: program()?, folder: folder.into() })
+    }
+
+    fn command(&self) -> Command {
         let mut command = Command::new(&self.program);
-        // Nothing that the repository would have git start on the way.
-        command.args(["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-C"]).arg(&self.folder).args(args);
-        command.env("GIT_OPTIONAL_LOCKS", "0").env("LC_ALL", "C");
-        // It fails rather than ask for a password.
+        // The names of files are taken as they are, and a question that nobody can answer is a failure.
+        command.env("LC_ALL", "C").env("GIT_LITERAL_PATHSPECS", "1");
         command.env("GIT_TERMINAL_PROMPT", "0").env("GIT_ASKPASS", "").env("SSH_ASKPASS", "").env("GCM_INTERACTIVE", "never");
         add_path(&mut command, None);
+        command
+    }
+
+    /// For looking. Nothing that the repository would have git start on the way is started.
+    pub fn run(&self, args: &[&str], limit: u64) -> Res<String> {
+        let mut command = self.command();
+        command.args(["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-C"]).arg(&self.folder).args(args).env("GIT_OPTIONAL_LOCKS", "0");
         let out = finish(command, Duration::from_secs(limit))?;
         if out.status.success() {
-            return Ok(String::from_utf8_lossy(&out.stdout).trim().to_string());
+            return Ok(String::from_utf8_lossy(&out.stdout).trim_end().to_string());
         }
         let said = String::from_utf8_lossy(&out.stderr);
         let line = said.lines().find(|l| l.starts_with("fatal:") || l.starts_with("error:")).or_else(|| said.lines().next()).unwrap_or("it failed");
         Err(format!("Git says: {}", without_password(line)))
     }
 
-    fn ask(&self, args: &[&str]) -> Option<String> {
+    /// For what the user asked for, with their own settings and hooks. If it fails, all that git said is the reason.
+    pub fn act(&self, args: &[&str], limit: u64) -> Res<()> {
+        let mut command = self.command();
+        command.arg("-C").arg(&self.folder).args(args);
+        let out = finish(command, Duration::from_secs(limit))?;
+        if out.status.success() {
+            return Ok(());
+        }
+        let said = [out.stderr, out.stdout].map(|t| String::from_utf8_lossy(&t).trim().to_string());
+        let lines: Vec<_> = said.iter().flat_map(|t| t.lines()).filter(|l| !l.trim().is_empty()).take(15).collect();
+        Err(format!("Git says: {}", if lines.is_empty() { "it failed".into() } else { without_password(&lines.join("\n")) }))
+    }
+
+    pub fn ask(&self, args: &[&str]) -> Option<String> {
         self.run(args, 10).ok().filter(|t| !t.is_empty())
     }
 
-    fn count(&self, range: &str) -> Option<usize> {
+    pub fn count(&self, range: &str) -> Option<usize> {
         self.ask(&["rev-list", "--count", range, "--"])?.parse().ok()
     }
 
@@ -154,11 +162,11 @@ impl Git {
 }
 
 /// `https://name:password@host` as `https://host`.
-fn without_password(text: &str) -> String {
+pub(crate) fn without_password(text: &str) -> String {
     let mut parts = text.split("://");
     let first = parts.next().unwrap_or_default().to_string();
     parts.fold(first, |all, part| {
-        let host = part.find(['/', ' ', '\'']).unwrap_or(part.len());
+        let host = part.find(['/', ' ', '\'', '\n']).unwrap_or(part.len());
         let from = part[..host].rfind('@').map_or(0, |at| at + 1);
         format!("{all}://{}", &part[from..])
     })
@@ -181,12 +189,12 @@ fn program() -> Option<PathBuf> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::store::tests::folder;
 
     /// The user's own settings, such as signing, stay out of it.
-    fn git(dir: &Path, args: &[&str]) -> String {
+    pub(crate) fn git(dir: &Path, args: &[&str]) -> String {
         let mut command = Command::new(program().unwrap());
         command.arg("-C").arg(dir).args(["-c", "user.name=Test", "-c", "user.email=test@example.com"]).args(args);
         let out = command.env("GIT_CONFIG_GLOBAL", if cfg!(windows) { "NUL" } else { "/dev/null" }).env("GIT_CONFIG_NOSYSTEM", "1").output().unwrap();
@@ -276,15 +284,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_name_is_taken_from_an_address() {
-        for url in ["https://github.com/o/r.git", "https://github.com/o/r", "https://me:secret@github.com/o/r.git", "git@github.com:o/r.git", "ssh://git@github.com/o/r.git/"] {
-            assert_eq!(on_github(url).as_deref(), Some("o/r"), "{url}");
-        }
-        for url in
-            ["https://example.com/o/r.git", "/some/where", "https://github.com/o", "https://github.com/o/r/x", "https://github.com.example.com/o/r", "https://github.com/o/r\"><b>"]
-        {
-            assert_eq!(on_github(url), None, "{url}");
-        }
+    fn a_password_in_an_address_is_never_shown() {
         assert_eq!(without_password("fatal: unable to access 'https://me:se@cret@github.com/o/r/': no"), "fatal: unable to access 'https://github.com/o/r/': no");
         assert_eq!(without_password("fatal: no@where"), "fatal: no@where");
     }
