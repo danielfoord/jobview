@@ -2,6 +2,7 @@
   "name": "jobview",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +11,8 @@
     "bundle": "tauri build",
     "browser": "cargo run -q --manifest-path src-tauri/Cargo.toml --example serve",
     "snapshot": "cargo run -q --manifest-path src-tauri/Cargo.toml --example snapshot --",
-    "test": "node --test \"src/**/*.test.ts\" && cargo test --manifest-path src-tauri/Cargo.toml",
+    "test:unit": "node --test \"src/**/*.test.ts\"",
+    "test": "npm run test:unit && cargo test --manifest-path src-tauri/Cargo.toml",
     "ci": "npm run build && npm test && cargo fmt --check --manifest-path src-tauri/Cargo.toml && cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings",
     "tauri": "tauri"
   },

@@ -23,7 +23,9 @@ impl Shared {
 
 #[tauri::command]
 fn load(store: tauri::State<Shared>) -> Result<State, String> {
-    store.get()?.state()
+    let state = store.get()?.state()?;
+    eprintln!("[jobview] sent the plan"); // scripts/smoke.mjs waits for this
+    Ok(state)
 }
 
 #[tauri::command]

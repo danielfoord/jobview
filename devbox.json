@@ -1,0 +1,39 @@
+{
+  "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/0.23.0/.schema/devbox.schema.json",
+  "packages": [
+    "nodejs@24",
+    "rustup@latest"
+  ],
+  "env": {
+    "RUSTUP_HOME": "$DEVBOX_PROJECT_ROOT/.rustup"
+  },
+  "shell": {
+    "init_hook": [
+      ". \"$DEVBOX_PROJECT_ROOT/scripts/xcode-env.sh\"",
+      "rustup toolchain list 2>/dev/null | grep -q '^stable' || rustup toolchain install stable --profile minimal --component clippy,rustfmt",
+      "[ -d node_modules ] || npm install --no-audit --no-fund"
+    ],
+    "scripts": {
+      "dev": [
+        ". \"$DEVBOX_PROJECT_ROOT/scripts/xcode-env.sh\"",
+        "npm run tauri dev"
+      ],
+      "build": [
+        ". \"$DEVBOX_PROJECT_ROOT/scripts/xcode-env.sh\"",
+        "npm run tauri build",
+        "scripts/check-macos-links.sh"
+      ],
+      "test": [
+        ". \"$DEVBOX_PROJECT_ROOT/scripts/xcode-env.sh\"",
+        "npm run ci"
+      ],
+      "version": [
+        "node scripts/version.mjs \"$@\""
+      ],
+      "snapshot": [
+        ". \"$DEVBOX_PROJECT_ROOT/scripts/xcode-env.sh\"",
+        "npm run snapshot -- \"$@\""
+      ]
+    }
+  }
+}
