@@ -14,6 +14,8 @@ use std::path::{Path, PathBuf};
 mod edit;
 use edit::Files;
 pub use edit::{Edit, find_order, find_part};
+mod sources;
+pub use sources::{POUNDS, Quote, Search, Source, Sourcing, quoted};
 
 type Res<T> = Result<T, String>;
 const NEAR: f64 = 1e-6;
@@ -62,6 +64,7 @@ const MIGRATIONS: &[&str] = &[
     CREATE TABLE history (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, by TEXT NOT NULL, what TEXT NOT NULL);
     CREATE TABLE history_row (entry INTEGER NOT NULL, tbl TEXT NOT NULL, key TEXT NOT NULL, before TEXT, after TEXT, PRIMARY KEY (entry, tbl, key));
 ",
+    sources::MIGRATION,
 ];
 
 struct Table {
@@ -82,7 +85,9 @@ const LIST: &[Table] = &[
 const DONE: &[Table] = &[
     Table { name: "order_state", key: &["key"] },
     Table { name: "step_done", key: &["key", "step"] },
-    Table { name: "price", key: &["item"] },
+    Table { name: "source", key: &["id"] },
+    Table { name: "sourced", key: &["item"] },
+    Table { name: "searched", key: &["item"] },
     Table { name: "purchase", key: &["id"] },
     Table { name: "model", key: &["id"] },
 ];
@@ -139,6 +144,8 @@ pub struct State {
     pub orders: Vec<OrderView>,
     pub purchases: Vec<Purchase>,
     pub money: Money,
+    /// Parts still to buy without a shop or a link.
+    pub no_source: usize,
     /// What is wrong with the list. Everything else still works.
     pub problems: Vec<Problem>,
     /// A built-in plan that differs from the one last taken on.
@@ -215,6 +222,8 @@ pub struct Money {
     pub to_spend: f64,
     /// Parts still to buy that have no price.
     pub unpriced: usize,
+    /// Parts still to buy with a price in another currency. That isn't in `to_spend`, and is never converted.
+    pub foreign: usize,
     /// Orders without a finished design, so more may have to be bought.
     pub undesigned: usize,
     /// False if anything is missing from `spent` or `to_spend`: then it is only the least it can be.
@@ -240,6 +249,21 @@ pub struct ItemView {
     pub dropped: bool,
     /// The user's own first.
     pub models: Vec<ModelView>,
+    /// Where it can be bought. The first is the one it is bought from, and what `item` says about shop, link and price.
+    pub sources: Vec<Source>,
+    /// None for what is made.
+    pub sourcing: Option<Sourcing>,
+    /// When the user looked for it and found nothing.
+    pub searched: Option<Search>,
+    /// Still to be bought, and there is no shop and no link.
+    pub no_source: bool,
+}
+
+impl ItemView {
+    /// Its price is in another currency.
+    pub fn is_foreign(&self) -> bool {
+        self.item.price.is_none() && self.sources.first().is_some_and(|s| s.price.is_some())
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -258,8 +282,11 @@ pub struct ModelView {
 /// Of one. Bought parts count as the share of a pack that is used.
 #[derive(Debug, Clone, Copy, Default, Serialize)]
 pub struct Cost {
+    /// In pounds.
     pub known: f64,
     pub unpriced: usize,
+    /// Priced in another currency, so not in `known`.
+    pub foreign: usize,
     /// Things in it without a finished design. What they take isn't known yet.
     pub undesigned: usize,
 }
@@ -275,6 +302,8 @@ pub struct OrderView {
     pub my_note: String,
     pub ticked: Vec<bool>,
     pub waits: Vec<Wait>,
+    /// Which of its parts are still to be bought and have no source. Nothing once it is started.
+    pub no_source: Vec<String>,
     /// No longer in the plan, but started.
     pub dropped: bool,
 }
@@ -341,12 +370,35 @@ pub enum Change {
         order: String,
         text: String,
     },
-    /// No price means unknown.
+    /// Of the source it is bought from, in pounds. No price means unknown.
     Price {
         item: String,
         price: Option<f64>,
         supplier: String,
         url: String,
+    },
+    /// Changes one of a part's sources, or adds one if there is no id.
+    Source {
+        item: String,
+        id: Option<i64>,
+        quote: Quote,
+        /// Puts it before the others.
+        #[serde(default)]
+        first: bool,
+    },
+    RemoveSource {
+        item: String,
+        id: i64,
+    },
+    /// Buys it from this one: puts it before its other sources.
+    PreferSource {
+        item: String,
+        id: i64,
+    },
+    /// The user looked for it and found nothing. No note takes that back.
+    Searched {
+        item: String,
+        note: Option<String>,
     },
     /// All of them, or none if one is refused.
     Buy {
@@ -1027,6 +1079,11 @@ fn sentence(tx: &Transaction, now: &State, change: &Change) -> Res<Option<String
         Change::Note { order: o, .. } => format!("Changed the notes of {}", order(o)),
         Change::Price { item: i, price: Some(price), .. } => format!("Set the price of {} to £{}", item(i), if *price < 1.0 { price.to_string() } else { format!("{price:.2}") }),
         Change::Price { item: i, .. } => format!("Removed the price of {}", item(i)),
+        Change::Source { item: i, id, quote, .. } => format!("{} a source of {}: {quote}", if id.is_some() { "Changed" } else { "Added" }, item(i)),
+        Change::RemoveSource { item: i, .. } => format!("Removed a source of {}", item(i)),
+        Change::PreferSource { item: i, .. } => format!("Chose another source for {}", item(i)),
+        Change::Searched { item: i, note: Some(_) } => format!("Looked for {} and found nothing", item(i)),
+        Change::Searched { item: i, .. } => format!("{} is to be looked for again", item(i)),
         Change::Buy { lines, .. } => format!("Bought {}", several(lines.iter().map(|l| &l.item).collect())),
         Change::Arrive { ids, .. } => format!("Arrived: {}", bought(ids)),
         Change::Unbuy { id } => format!("Removed a purchase of {}", bought(&[*id])),
@@ -1066,8 +1123,7 @@ fn state(db: &Connection, dir: Option<&Path>, built_in: Option<&Snapshot>) -> Re
     let purchases = rows(db, "SELECT id, item, qty, paid, supplier, ordered_on, arrived_on FROM purchase ORDER BY ordered_on, id", |r| {
         Ok(Purchase { id: r.get(0)?, item: r.get(1)?, qty: r.get(2)?, paid: r.get(3)?, supplier: r.get(4)?, ordered_on: r.get(5)?, arrived_on: r.get(6)? })
     })?;
-    let prices: HashMap<String, (Option<f64>, String, String, String)> =
-        rows(db, "SELECT item, price, supplier, url, set_on FROM price", |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))))?.into_iter().collect();
+    let mut kept = sources::Kept::read(db)?;
     let ticks: HashSet<(String, String)> = rows(db, "SELECT key, step FROM step_done", |r| Ok((r.get(0)?, r.get(1)?)))?.into_iter().collect();
     let folder: Option<String> = db.query_row("SELECT value FROM setting WHERE key = 'folder'", [], |r| r.get(0)).optional().map_err(sql)?;
     let mut added: HashMap<String, Vec<ModelView>> = HashMap::new();
@@ -1098,7 +1154,7 @@ fn state(db: &Connection, dir: Option<&Path>, built_in: Option<&Snapshot>) -> Re
             "started" => Status::Started,
             _ => Status::Waiting,
         };
-        orders.push(OrderView { order, number, status, started_on, done_on, my_note, ticked, waits: vec![], dropped: !current });
+        orders.push(OrderView { order, number, status, started_on, done_on, my_note, ticked, waits: vec![], no_source: vec![], dropped: !current });
     }
     // An order that was added, or put in another stage, goes to the end of its stage.
     orders.sort_by_key(|o| (o.dropped, facts.stages.iter().position(|s| *s == o.order.stage)));
@@ -1138,9 +1194,7 @@ fn state(db: &Connection, dir: Option<&Path>, built_in: Option<&Snapshot>) -> Re
                 continue;
             }
         };
-        if let Some((price, supplier, url, set_on)) = prices.get(&item.key) {
-            (item.price, item.supplier, item.url, item.price_date) = (*price, supplier.clone(), url.clone(), set_on.clone());
-        }
+        let (sources, sourcing, searched) = kept.of(&mut item);
         let of_plan = item.models.iter().map(|m| {
             let view = ModelView { name: m.file.clone(), parts: m.parts.clone(), ..Default::default() };
             seen(view, folder.as_ref().map(|f| Path::new(f).join(&m.file)))
@@ -1149,16 +1203,21 @@ fn state(db: &Connection, dir: Option<&Path>, built_in: Option<&Snapshot>) -> Re
         let k = item.key.as_str();
         let needed = of(&used_up, k).max(of(&most, k));
         let short = needed - of(&bought, k);
+        let packs_to_buy = if item.made || short <= NEAR { 0.0 } else { (short / item.pack - NEAR).ceil() };
         items.push(ItemView {
             needed,
             bought: of(&bought, k),
             arrived: of(&arrived, k),
             free: of(&arrived, k) - of(&taken, k),
-            packs_to_buy: if item.made || short <= NEAR { 0.0 } else { (short / item.pack - NEAR).ceil() },
+            packs_to_buy,
             released: item.gate.as_ref().is_none_or(|g| done.contains(g)),
             cost: Cost::default(),
             dropped: seq < 0,
             models,
+            no_source: packs_to_buy > 0.0 && matches!(sourcing, Some(Sourcing::NoShop | Sourcing::NothingFound)),
+            sources,
+            sourcing,
+            searched,
             item,
         });
     }
@@ -1181,6 +1240,7 @@ fn state(db: &Connection, dir: Option<&Path>, built_in: Option<&Snapshot>) -> Re
         // What isn't used up only has to have arrived once.
         let parts = o.order.parts.iter().filter_map(|(k, q)| short(k, *q, by_key.get(k.as_str())?.free));
         let needs = o.order.needs.iter().filter_map(|(k, q)| short(k, *q, by_key.get(k.as_str())?.arrived));
+        o.no_source = o.order.parts.keys().chain(o.order.needs.keys()).filter(|k| by_key.get(k.as_str()).is_some_and(|i| i.no_source)).cloned().collect();
         o.waits = hold.into_iter().chain(after).chain(parts).chain(needs).chain(gone).collect();
         if o.waits.is_empty() {
             o.status = Status::Ready;
@@ -1192,12 +1252,13 @@ fn state(db: &Connection, dir: Option<&Path>, built_in: Option<&Snapshot>) -> Re
     for i in items.iter().filter(|i| i.packs_to_buy > 0.0) {
         match i.item.price {
             Some(p) => money.to_spend += p * i.packs_to_buy,
+            None if i.is_foreign() => money.foreign += 1,
             None => money.unpriced += 1,
         }
     }
     money.undesigned = orders.iter().filter(|o| !o.dropped && !o.order.hold.is_empty()).count();
     money.spent_complete = money.paid_unknown == 0;
-    money.to_spend_complete = money.unpriced == 0 && money.undesigned == 0;
+    money.to_spend_complete = money.unpriced == 0 && money.foreign == 0 && money.undesigned == 0;
 
     let (lines, circles) = without_circles(all_lines);
     let list = List { items: by_key, orders: &orders, lines: &lines, purchases: &purchases, root: &facts.root };
@@ -1206,6 +1267,7 @@ fn state(db: &Connection, dir: Option<&Path>, built_in: Option<&Snapshot>) -> Re
     problems.extend(list.stuck());
     problems.extend(missing_models(&items, folder.as_deref(), dir.is_some()));
     let offer = offer(db, built_in)?;
+    let no_source = items.iter().filter(|i| i.no_source).count();
     Ok(State {
         name: facts.name,
         root: facts.root,
@@ -1218,6 +1280,7 @@ fn state(db: &Connection, dir: Option<&Path>, built_in: Option<&Snapshot>) -> Re
         orders,
         purchases,
         money,
+        no_source,
         problems,
         offer,
     })
@@ -1453,7 +1516,7 @@ fn seen(view: ModelView, file: Option<PathBuf>) -> ModelView {
 /// `held`: made things without a finished design.
 fn costs(items: &[ItemView], lines: &[Line], held: &HashSet<&str>) -> HashMap<String, Cost> {
     struct Tree<'a> {
-        items: HashMap<&'a str, &'a Item>,
+        items: HashMap<&'a str, &'a ItemView>,
         parts: HashMap<&'a str, Vec<&'a Line>>,
         held: &'a HashSet<&'a str>,
     }
@@ -1461,6 +1524,7 @@ fn costs(items: &[ItemView], lines: &[Line], held: &HashSet<&str>) -> HashMap<St
     struct Sum<'a> {
         known: f64,
         unpriced: HashSet<&'a str>,
+        foreign: HashSet<&'a str>,
         undesigned: HashSet<&'a str>,
     }
     fn sum<'a>(key: &'a str, tree: &Tree<'a>, path: &mut Vec<&'a str>) -> Sum<'a> {
@@ -1470,9 +1534,10 @@ fn costs(items: &[ItemView], lines: &[Line], held: &HashSet<&str>) -> HashMap<St
             all.unpriced.insert(key);
             return all;
         }
-        if let Some(i) = tree.items.get(key).filter(|i| !i.made) {
-            match i.price {
-                Some(p) => all.known = p / i.pack,
+        if let Some(i) = tree.items.get(key).filter(|i| !i.item.made) {
+            match i.item.price {
+                Some(p) => all.known = p / i.item.pack,
+                None if i.is_foreign() => _ = all.foreign.insert(key),
                 None => _ = all.unpriced.insert(key),
             }
             return all;
@@ -1485,16 +1550,17 @@ fn costs(items: &[ItemView], lines: &[Line], held: &HashSet<&str>) -> HashMap<St
             let each = sum(&l.child, tree, path);
             all.known += each.known * l.qty;
             all.unpriced.extend(each.unpriced);
+            all.foreign.extend(each.foreign);
             all.undesigned.extend(each.undesigned);
         }
         path.pop();
         all
     }
-    let mut tree = Tree { items: items.iter().map(|i| (i.item.key.as_str(), &i.item)).collect(), parts: HashMap::new(), held };
+    let mut tree = Tree { items: items.iter().map(|i| (i.item.key.as_str(), i)).collect(), parts: HashMap::new(), held };
     for l in lines {
         tree.parts.entry(&l.parent).or_default().push(l);
     }
-    let cost = |s: Sum| Cost { known: s.known, unpriced: s.unpriced.len(), undesigned: s.undesigned.len() };
+    let cost = |s: Sum| Cost { known: s.known, unpriced: s.unpriced.len(), foreign: s.foreign.len(), undesigned: s.undesigned.len() };
     items.iter().map(|i| (i.item.key.clone(), cost(sum(&i.item.key, &tree, &mut Vec::new())))).collect()
 }
 
@@ -1549,9 +1615,16 @@ fn apply(tx: &Transaction, now: &State, change: Change, files: &mut Files, built
             set_note(tx, &key, &text)?;
         }
         Change::Price { item: key, price, supplier, url } => {
-            item(&key)?;
-            set_price(tx, &key, price, &supplier, &url)?;
+            let i = item(&key)?;
+            sources::save(tx, &i.item.key, &i.sources, i.sources.first().map(|s| s.id), Quote { shop: supplier, url, price, currency: POUNDS.into() }, false)?;
         }
+        Change::Source { item: key, id, quote, first } => {
+            let i = item(&key)?;
+            sources::save(tx, &i.item.key, &i.sources, id, quote, first)?;
+        }
+        Change::RemoveSource { item: key, id } => sources::remove(tx, item(&key)?, id)?,
+        Change::PreferSource { item: key, id } => sources::prefer(tx, item(&key)?, id)?,
+        Change::Searched { item: key, note } => sources::searched(tx, item(&key)?, note)?,
         Change::Buy { lines, date, arrived } => {
             if lines.is_empty() {
                 return Err("What did you buy?".into());
@@ -1621,19 +1694,6 @@ fn set_note(tx: &Transaction, order: &str, text: &str) -> Res<()> {
     Ok(())
 }
 
-/// None means unknown.
-fn set_price(tx: &Transaction, item: &str, price: Option<f64>, supplier: &str, url: &str) -> Res<()> {
-    if !url.is_empty() && !url.starts_with("https://") {
-        return Err("The link must start with https://".into());
-    }
-    tx.execute(
-        "INSERT INTO price VALUES (?1, ?2, ?3, ?4, date('now', 'localtime')) ON CONFLICT (item) DO UPDATE SET price = ?2, supplier = ?3, url = ?4, set_on = excluded.set_on",
-        params![item, amount(price)?, supplier, url],
-    )
-    .map_err(sql)?;
-    Ok(())
-}
-
 fn day(tx: &Transaction, text: &str) -> Res<String> {
     let same: Option<String> = tx.query_row("SELECT date(?1)", [text], |r| r.get(0)).map_err(sql)?;
     same.filter(|d| d == text).ok_or_else(|| "That isn't a date.".into())
@@ -1668,6 +1728,9 @@ pub fn export(state: &State, what: &str) -> Res<String> {
                 "Wait for",
                 "Issue",
                 "Note",
+                "Source",
+                "Price in another currency",
+                "Other sources",
             ])
             .map_err(bad)?;
             for v in state.items.iter().filter(|v| !v.item.made) {
@@ -1691,18 +1754,33 @@ pub fn export(state: &State, what: &str) -> Res<String> {
                     &i.gate.as_deref().filter(|_| !v.released).map(number).unwrap_or_default(),
                     &link(i.issue),
                     &i.note,
+                    &v.sourcing_text(),
+                    &v.sources.first().filter(|s| s.currency != POUNDS).and_then(|s| s.price.map(|p| quoted(p, &s.currency))).unwrap_or_default(),
+                    &v.sources.iter().skip(1).map(Source::to_string).collect::<Vec<_>>().join("; "),
                 ])
                 .map_err(bad)?;
             }
         }
         "bom" => {
-            out.write_record(["Level", "Part", "Part number", "Quantity", "In all", "Unit", "Known cost of one", "Parts without a price", "Not designed yet"]).map_err(bad)?;
+            out.write_record([
+                "Level",
+                "Part",
+                "Part number",
+                "Quantity",
+                "In all",
+                "Unit",
+                "Known cost of one",
+                "Parts without a price",
+                "Priced in another currency",
+                "Not designed yet",
+            ])
+            .map_err(bad)?;
             let mut stack: Vec<(usize, &str, f64, f64)> = state.items.iter().rev().filter(|i| i.item.trial).map(|i| (0, i.item.key.as_str(), 1.0, 1.0)).collect();
             stack.push((0, &state.root, 1.0, 1.0));
             while let Some((level, key, qty, all)) = stack.pop() {
                 let Some(v) = names.get(key) else {
                     let text = format!("{key} (not in the parts list)");
-                    out.write_record([&level.to_string(), &text, "", &qty.to_string(), &all.to_string(), "", "", "1", "0"]).map_err(bad)?;
+                    out.write_record([&level.to_string(), &text, "", &qty.to_string(), &all.to_string(), "", "", "1", "0", "0"]).map_err(bad)?;
                     continue;
                 };
                 out.write_record([
@@ -1714,6 +1792,7 @@ pub fn export(state: &State, what: &str) -> Res<String> {
                     v.item.unit.clone(),
                     format!("{:.4}", v.cost.known),
                     v.cost.unpriced.to_string(),
+                    v.cost.foreign.to_string(),
                     v.cost.undesigned.to_string(),
                 ])
                 .map_err(bad)?;
@@ -1760,7 +1839,8 @@ pub fn export(state: &State, what: &str) -> Res<String> {
 mod tests {
     use super::*;
 
-    const EVERY: [&str; 9] = ["item", "line", "works_order", "order_number", "order_state", "step_done", "price", "purchase", "model"];
+    /// `price` became `source`: sources.rs has the test of that.
+    const EVERY: [&str; 8] = ["item", "line", "works_order", "order_number", "order_state", "step_done", "purchase", "model"];
 
     /// Everything in a table, as SQLite itself writes it.
     fn dump(db: &Connection, table: &str) -> Vec<String> {
@@ -1866,6 +1946,8 @@ mod tests {
             }
             assert_eq!(dump(s.db(), "setting"), setting);
             let state = s.state().unwrap();
+            let mouse = &state.items.iter().find(|i| i.item.key == "mouse").unwrap().item;
+            assert_eq!((mouse.price, mouse.supplier.as_str(), mouse.url.as_str(), mouse.price_date.as_str()), (Some(25.1), "Shop", "", "2026-12-01"));
             assert!(state.offer.is_none(), "the built-in plan is the one it came from");
             assert!(state.items.iter().any(|i| i.item.key == "own") && !state.items.iter().any(|i| i.item.key == gone));
             assert!(state.lines.iter().any(|l| l.child == "own") && !state.lines.iter().any(|l| l.child == gone));

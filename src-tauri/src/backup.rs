@@ -75,6 +75,7 @@ pub struct Holds {
     pub done: i64,
     pub started: i64,
     pub purchases: i64,
+    /// Shops and prices.
     pub prices: i64,
     pub models: i64,
 }
@@ -116,9 +117,14 @@ fn now(db: &Connection, format: &str) -> Res<String> {
 }
 
 fn holds(db: &Connection) -> Res<Holds> {
+    // A copy that an older JobView saved still has its sources in `price`.
+    let older: bool = db.query_row("SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE name = 'price')", [], |r| r.get(0)).map_err(sql)?;
+    let sources = if older { "price" } else { "source" };
     db.query_row(
-        "SELECT (SELECT count(*) FROM order_state WHERE status = 'done'), (SELECT count(*) FROM order_state WHERE status = 'started'),
-            (SELECT count(*) FROM purchase), (SELECT count(*) FROM price), (SELECT count(*) FROM model)",
+        &format!(
+            "SELECT (SELECT count(*) FROM order_state WHERE status = 'done'), (SELECT count(*) FROM order_state WHERE status = 'started'),
+            (SELECT count(*) FROM purchase), (SELECT count(*) FROM {sources}), (SELECT count(*) FROM model)"
+        ),
         [],
         |r| Ok(Holds { done: r.get(0)?, started: r.get(1)?, purchases: r.get(2)?, prices: r.get(3)?, models: r.get(4)? }),
     )
@@ -128,7 +134,7 @@ fn holds(db: &Connection) -> Res<Holds> {
 fn is_fresh(db: &Connection) -> Res<bool> {
     let nothing_done: bool = db
         .query_row(
-            "SELECT NOT EXISTS (SELECT 1 FROM order_state) AND NOT EXISTS (SELECT 1 FROM step_done) AND NOT EXISTS (SELECT 1 FROM price)
+            "SELECT NOT EXISTS (SELECT 1 FROM order_state) AND NOT EXISTS (SELECT 1 FROM step_done) AND NOT EXISTS (SELECT 1 FROM sourced) AND NOT EXISTS (SELECT 1 FROM searched)
             AND NOT EXISTS (SELECT 1 FROM purchase) AND NOT EXISTS (SELECT 1 FROM model)",
             [],
             |r| r.get(0),
@@ -822,5 +828,13 @@ mod tests {
         let left: Vec<_> = all.iter().filter(|n| !gone.contains(n)).collect();
         assert_eq!(left.len(), DAYS + 11 + 1);
         assert!(left.iter().any(|n| *n == "jobview-2026-01-01.db") && left.iter().any(|n| n.ends_with("-replaced.db")));
+    }
+
+    #[test]
+    fn a_copy_from_before_there_were_several_sources_can_still_be_told_apart() {
+        let store = Store::in_memory().unwrap();
+        assert_eq!(holds(store.db()).unwrap().prices, 0);
+        store.db().execute_batch("DROP TABLE source; CREATE TABLE price (item TEXT PRIMARY KEY); INSERT INTO price VALUES ('a'), ('b')").unwrap();
+        assert_eq!(holds(store.db()).unwrap().prices, 2);
     }
 }

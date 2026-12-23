@@ -31,13 +31,33 @@ export interface Item {
   free: number;
   packs_to_buy: number;
   released: boolean;
-  cost: { known: number; unpriced: number; undesigned: number };
+  cost: { known: number; unpriced: number; foreign: number; undesigned: number };
   dropped: boolean;
   models: ModelFile[];
   /** Not needed any more, or replaced. */
   retired?: boolean;
   replaced_by?: string;
+  /** The first is the one it is bought from: shop, link, date and price above are its own, the price only if in pounds. */
+  sources: Source[];
+  /** Null for what is made. */
+  sourcing: "found" | "no_link" | "no_shop" | "nothing_found" | null;
+  searched: { note: string; on: string } | null;
+  /** Still to buy, without a shop or a link. */
+  no_source: boolean;
 }
+
+export interface Source {
+  /** 0 for the one that came with the parts list. */
+  id: number;
+  shop: string;
+  url: string;
+  price: number | null;
+  currency: string;
+  checked_on: string;
+}
+
+/** A source as the user gives it. */
+export type Quote = Pick<Source, "shop" | "url" | "price" | "currency">;
 
 export interface ModelFile {
   /** Of a file the user added. */
@@ -70,6 +90,8 @@ export interface Order {
   my_note: string;
   ticked: boolean[];
   waits: Wait[];
+  /** Parts still to buy without a source. */
+  no_source: string[];
   dropped: boolean;
 }
 
@@ -94,7 +116,9 @@ export interface State {
   lines: { parent: string; child: string; qty: number }[];
   orders: Order[];
   purchases: Purchase[];
-  money: { spent: number; paid_unknown: number; to_spend: number; unpriced: number; undesigned: number; spent_complete: boolean; to_spend_complete: boolean };
+  /** Parts still to buy without a source. */
+  no_source: number;
+  money: { spent: number; paid_unknown: number; to_spend: number; unpriced: number; foreign: number; undesigned: number; spent_complete: boolean; to_spend_complete: boolean };
   problems: Problem[];
   offer: Offer | null;
 }
@@ -144,6 +168,9 @@ export type Change =
   | { do: "step"; order: string; step: string; done: boolean }
   | { do: "note"; order: string; text: string }
   | { do: "price"; item: string; price: number | null; supplier: string; url: string }
+  | { do: "source"; item: string; id: number | null; quote: Quote; first?: boolean }
+  | { do: "remove_source" | "prefer_source"; item: string; id: number }
+  | { do: "searched"; item: string; note: string | null }
   | { do: "buy"; lines: Bought[]; date: string; arrived: boolean }
   | { do: "arrive"; ids: number[]; date: string }
   | { do: "unbuy"; id: number }

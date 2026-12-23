@@ -5,7 +5,7 @@
 //! says which issue everything belongs to, and the client does the rest.
 
 use crate::backup::{Backup, Stand};
-use crate::store::{Bought, By, Change, Done, ItemView, OrderView, State, Status, Store, Wait, find_order, find_part};
+use crate::store::{Bought, By, Change, Done, ItemView, OrderView, POUNDS, Quote, Source, State, Status, Store, Wait, find_order, find_part};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -27,6 +27,7 @@ Put all that belongs together in one call. Call it with `preview` first, show th
 Take quantities and part numbers from the design or the user, never from a guess, and don't write to the database any other way. \
 If the backup in `overview` is `found` and `fresh`, the database was lost: record nothing, and tell the user to open JobView and restore it. If the backup failed or has an `upload_error`, tell the user once. \
 If `overview` lists `problems`, the parts list has a fault: tell the user once. \
+A source is a real shop or page that sells the part, never a guess. A price in another currency is kept as quoted: never convert it. Totals are in pounds and count such parts as `foreign`. \
 An unknown price stays unknown, and a total is only complete if `to_spend_complete` says so. Nothing here orders anything.";
 
 /// Answers until the client closes the connection.
@@ -83,13 +84,14 @@ fn tools() -> Value {
     let order = json!({ "type": "string", "description": "Its number, such as WO-031, or its key" });
     let part = json!({ "type": "string", "description": "Its key, or its full name" });
     let issue = json!({ "type": "integer", "description": "Only what belongs to this GitHub issue" });
+    let currency = json!({ "type": "string", "description": "Three letters, such as USD, as the shop quotes it. Pounds if left out" });
     let date = json!({ "type": "string", "description": "YYYY-MM-DD. Today if left out" });
     let tool = |name: &str, description: &str, properties: Value, required: &[&str], reads: bool| {
         json!({
             "name": name,
             "description": description,
             "inputSchema": { "type": "object", "properties": properties, "required": required, "additionalProperties": false },
-            "annotations": { "readOnlyHint": reads, "destructiveHint": (["remove_purchase", "change_list"].contains(&name)), "openWorldHint": false },
+            "annotations": { "readOnlyHint": reads, "destructiveHint": name.starts_with("remove_") || name == "change_list", "openWorldHint": false },
         })
     };
     json!([
@@ -123,8 +125,8 @@ fn tools() -> Value {
         ),
         tool(
             "list_parts",
-            "Bought parts with quantities, prices and shops.",
-            json!({ "show": { "enum": ["to_buy", "on_the_way", "here", "no_price", "retired", "all"], "description": "to_buy if left out. Only retired and all have those that are retired" }, "search": { "type": "string" }, "issue": issue }),
+            "Bought parts with quantities, prices and shops. `sourcing` says how far each is from being found: `found`, `no_link` (a shop only), `no_shop` or `nothing_found`. `sources` has every shop; the first is the one it is bought from. `price` is in pounds, so null if that one quotes another currency.",
+            json!({ "show": { "enum": ["to_buy", "on_the_way", "here", "no_price", "no_source", "retired", "all"], "description": "to_buy if left out. Only retired and all have those that are retired. no_source: still to buy, without a shop or a link" }, "search": { "type": "string" }, "issue": issue }),
             &[],
             true
         ),
@@ -179,9 +181,30 @@ fn tools() -> Value {
         tool("remove_purchase", "Take a purchase that was recorded by mistake off the list.", json!({ "purchase": { "type": "integer" } }), &["purchase"], false),
         tool(
             "set_price",
-            "Set the price of a bought part, from a shop's page or as the user says. Never an estimate.",
-            json!({ "part": part, "price": { "type": "number", "description": "Pounds for one pack" }, "shop": { "type": "string" }, "url": { "type": "string", "description": "The shop's page, https://" } }),
+            "Set the price of a bought part, from a shop's page or as the user says. Never an estimate. It is for the source with that shop, or else for the first one. To add a shop next to it, use set_source.",
+            json!({ "part": part, "price": { "type": "number", "description": "For one pack" }, "currency": currency, "shop": { "type": "string" }, "url": { "type": "string", "description": "The shop's page, https://" } }),
             &["part", "price"],
+            false
+        ),
+        tool(
+            "set_source",
+            "Record where a bought part can be bought. A price isn't needed: leave it out if the shop shows none. Adds a source, or with `source` changes that one and keeps what is left out.",
+            json!({ "part": part, "source": { "type": "integer", "description": "The id of the one to change, from list_parts" }, "shop": { "type": "string" }, "url": { "type": "string", "description": "The shop's page, https://" }, "price": { "type": ["number", "null"], "description": "For one pack, as quoted. null: unknown" }, "currency": currency, "first": { "type": "boolean", "description": "true: buy it from this one" } }),
+            &["part"],
+            false
+        ),
+        tool(
+            "remove_source",
+            "Take a source off a part, for example a shop that no longer has it.",
+            json!({ "part": part, "source": { "type": "integer", "description": "Its id, from list_parts" } }),
+            &["part", "source"],
+            false
+        ),
+        tool(
+            "set_nothing_found",
+            "Note that somebody searched for a part and found nothing, with today's date. Only for a part without a source, and only after a real search. Adding a source takes it back.",
+            json!({ "part": part, "note": { "type": "string", "description": "Where was searched, and what for" }, "searched": { "type": "boolean", "description": "false takes the note back. true if left out" } }),
+            &["part"],
             false
         ),
     ])
@@ -204,7 +227,28 @@ enum Call {
     RecordPurchases { lines: Vec<Line>, date: Option<String>, arrived: Option<bool> },
     RecordArrival { purchases: Vec<i64>, date: Option<String> },
     RemovePurchase { purchase: i64 },
-    SetPrice { part: String, price: f64, shop: Option<String>, url: Option<String> },
+    SetPrice { part: String, price: f64, currency: Option<String>, shop: Option<String>, url: Option<String> },
+    SetSource(SetSource),
+    RemoveSource { part: String, source: i64 },
+    SetNothingFound { part: String, note: Option<String>, searched: Option<bool> },
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SetSource {
+    part: String,
+    source: Option<i64>,
+    shop: Option<String>,
+    url: Option<String>,
+    /// Null, which makes it unknown, isn't the same as nothing said.
+    #[serde(default, deserialize_with = "given")]
+    price: Option<Option<f64>>,
+    currency: Option<String>,
+    first: Option<bool>,
+}
+
+fn given<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Option<Option<f64>>, D::Error> {
+    Option::deserialize(from).map(Some)
 }
 
 #[derive(Deserialize)]
@@ -224,6 +268,7 @@ enum Show {
     Here,
     NoPrice,
     Retired,
+    NoSource,
     All,
 }
 
@@ -258,8 +303,9 @@ fn call(store: &mut Store, backup: &Backup, name: &str, mut arguments: Value) ->
                     Show::ToBuy => i.packs_to_buy > 0.0,
                     Show::OnTheWay => i.bought > i.arrived,
                     Show::Here => i.arrived > 0.0,
-                    Show::NoPrice => i.packs_to_buy > 0.0 && i.item.price.is_none(),
                     Show::Retired => i.item.retired,
+                    Show::NoPrice => i.packs_to_buy > 0.0 && i.item.price.is_none() && !i.is_foreign(),
+                    Show::NoSource => i.no_source,
                     Show::All => true,
                 };
                 let named = || [&i.item.name, &i.item.key, &i.item.supplier, &i.item.category].iter().any(|t| t.to_lowercase().contains(&search));
@@ -322,10 +368,49 @@ fn call(store: &mut Store, backup: &Backup, name: &str, mut arguments: Value) ->
             store.change(Change::Unbuy { id: purchase })?;
             json!({ "removed": purchase })
         }
-        Call::SetPrice { part: key, price, shop, url } => {
-            let i = &bought_part(&s, &key)?.item;
-            let (supplier, url) = (shop.unwrap_or_else(|| i.supplier.clone()), url.unwrap_or_else(|| i.url.clone()));
-            let s = store.change(Change::Price { item: i.key.clone(), price: Some(price), supplier, url })?;
+        Call::SetPrice { part: key, price, currency, shop, url } => {
+            let i = bought_part(&s, &key)?;
+            let named = |x: &&Source| shop.as_ref().is_some_and(|shop| x.shop.eq_ignore_ascii_case(shop.trim()));
+            let of = i.sources.iter().find(named).or(i.sources.first());
+            // Another shop's link would lead to the wrong page.
+            let old_url = of.filter(|x| shop.is_none() || x.shop.is_empty() || named(x)).map(|x| x.url.clone());
+            let quote = Quote {
+                shop: of.filter(named).map(|x| x.shop.clone()).or(shop.clone()).or(of.map(|x| x.shop.clone())).unwrap_or_default(),
+                url: url.or(old_url).unwrap_or_default(),
+                price: Some(price),
+                currency: currency.unwrap_or_default(),
+            };
+            let s = store.change(Change::Source { item: i.item.key.clone(), id: of.map(|x| x.id), quote, first: false })?;
+            part(&s, bought_part(&s, &key)?)
+        }
+        Call::SetSource(SetSource { part: key, source, shop, url, price, currency, first }) => {
+            let i = bought_part(&s, &key)?;
+            let old = source.map(|id| i.sources.iter().find(|x| x.id == id).ok_or(format!("{} has no source {id}. list_parts has them.", i.item.name))).transpose()?;
+            // A price and its currency belong together: the one mustn't change what the other means.
+            let unclear = match (&price, &currency) {
+                (Some(Some(_)), None) => old.is_some_and(|x| x.currency != POUNDS),
+                (None, Some(c)) => old.is_some_and(|x| x.price.is_some() && !x.currency.eq_ignore_ascii_case(c.trim())),
+                _ => false,
+            };
+            if unclear {
+                return Err("Give both the price and its currency.".into());
+            }
+            let quote = Quote {
+                shop: shop.or(old.map(|x| x.shop.clone())).unwrap_or_default(),
+                url: url.or(old.map(|x| x.url.clone())).unwrap_or_default(),
+                price: price.unwrap_or(old.and_then(|x| x.price)),
+                currency: currency.or(old.map(|x| x.currency.clone())).unwrap_or_default(),
+            };
+            let s = store.change(Change::Source { item: i.item.key.clone(), id: source, quote, first: first.unwrap_or(false) })?;
+            part(&s, bought_part(&s, &key)?)
+        }
+        Call::RemoveSource { part: key, source } => {
+            let s = store.change(Change::RemoveSource { item: bought_part(&s, &key)?.item.key.clone(), id: source })?;
+            part(&s, bought_part(&s, &key)?)
+        }
+        Call::SetNothingFound { part: key, note, searched } => {
+            let note = searched.unwrap_or(true).then(|| note.unwrap_or_default());
+            let s = store.change(Change::Searched { item: bought_part(&s, &key)?.item.key.clone(), note })?;
             part(&s, bought_part(&s, &key)?)
         }
     })
@@ -345,7 +430,7 @@ fn bought_part<'a>(s: &'a State, asked: &str) -> Res<&'a ItemView> {
 
 /// What came of a call of `change_list`, or would.
 fn changed(before: &State, done: &Done, preview: bool) -> Value {
-    let money = |s: &State| json!({ "to_spend": s.money.to_spend, "parts_without_a_price": s.money.unpriced });
+    let money = |s: &State| json!({ "to_spend": s.money.to_spend, "parts_without_a_price": s.money.unpriced, "parts_not_priced_in_pounds": s.money.foreign });
     json!({
         "made": !preview, "changes": done.says, "doubts": done.doubts, "still_to_buy": { "before": money(before), "after": money(&done.state) },
         "next": if preview { "Nothing is changed yet. Show this to the user, and call again with preview false if they agree." } else { "Done. An open window of JobView shows it." },
@@ -361,6 +446,7 @@ fn brief(s: &State, o: &OrderView) -> Value {
     json!({
         "order": number(o), "key": o.order.key, "name": o.order.name, "stage": o.order.stage, "issue": o.order.issue, "status": o.status,
         "steps_done": format!("{} of {}", o.ticked.iter().filter(|t| **t).count(), o.ticked.len()), "waits_for": waits,
+        "parts_without_a_source": o.no_source.iter().map(|k| name(s, k)).collect::<Vec<_>>(),
     })
 }
 
@@ -414,7 +500,8 @@ fn part(s: &State, i: &ItemView) -> Value {
     let wait = i.item.gate.as_ref().filter(|_| !i.released && i.packs_to_buy > 0.0).and_then(|g| s.orders.iter().find(|o| o.order.key == *g)).map(number);
     json!({
         "part": i.item.name, "key": i.item.key, "category": i.item.category, "issue": i.item.issue, "unit": i.item.unit, "needed": i.needed, "here": i.arrived, "on_the_way": i.bought - i.arrived,
-        "packs_to_buy": i.packs_to_buy, "pack": i.item.pack, "price": i.item.price, "shop": i.item.supplier, "url": i.item.url, "do_not_order_before": wait, "retired": i.item.retired, "purchases": purchases,
+        "packs_to_buy": i.packs_to_buy, "pack": i.item.pack, "price": i.item.price, "shop": i.item.supplier, "url": i.item.url, "sourcing": i.sourcing, "searched": i.searched, "sources": i.sources,
+        "do_not_order_before": wait, "retired": i.item.retired, "purchases": purchases,
     })
 }
 
@@ -444,7 +531,7 @@ fn overview(s: &State, backup: &Backup) -> Value {
         "orders": { "waiting": of(Status::Waiting).count(), "ready": of(Status::Ready).count(), "started": of(Status::Started).count(), "done": of(Status::Done).count() },
         "ready": of(Status::Ready).map(|o| brief(s, o)).collect::<Vec<_>>(),
         "started": of(Status::Started).map(|o| brief(s, o)).collect::<Vec<_>>(),
-        "on_the_way": coming, "money": s.money, "problems": s.problems.iter().map(|p| &p.text).collect::<Vec<_>>(), "backup": if backup.last().state == Stand::Checking { backup.run() } else { backup.last() },
+        "on_the_way": coming, "money": s.money, "parts_without_a_source": s.no_source, "problems": s.problems.iter().map(|p| &p.text).collect::<Vec<_>>(), "backup": if backup.last().state == Stand::Checking { backup.run() } else { backup.last() },
     })
 }
 
@@ -658,5 +745,50 @@ mod tests {
         let overview = ask(&mut s, "overview", json!({})).unwrap();
         assert!(overview["problems"].as_array().unwrap().iter().all(|p| p.as_str().unwrap().contains("`gpu`")));
         assert_eq!((overview["problems"].as_array().unwrap().len(), &overview["money"]["to_spend_complete"]), (state.problems.len(), &json!(false)));
+    }
+
+    #[test]
+    fn a_part_without_a_source_gets_one() {
+        let mut s = store();
+        let list = |s: &mut Store, show: &str| ask(s, "list_parts", json!({ "show": show })).unwrap().as_array().unwrap().clone();
+        let lacking = list(&mut s, "no_source");
+        assert!(!lacking.is_empty() && lacking.iter().all(|p| p["sourcing"] == "no_shop" && p["shop"] == "" && p["url"] == ""));
+        assert_eq!(ask(&mut s, "overview", json!({})).unwrap()["parts_without_a_source"], lacking.len());
+        let (part, name) = {
+            let bare = lacking.iter().find(|p| p["price"].is_null()).unwrap();
+            (bare["key"].clone(), bare["part"].clone())
+        };
+        let flagged = |s: &mut Store| {
+            ask(s, "list_orders", json!({})).unwrap().as_array().unwrap().iter().filter(|o| o["parts_without_a_source"].as_array().unwrap().contains(&name)).count()
+        };
+        assert!(flagged(&mut s) > 0, "its works orders say so");
+
+        let noted = ask(&mut s, "set_nothing_found", json!({ "part": part, "note": "Two shops" })).unwrap();
+        assert_eq!((&noted["sourcing"], &noted["searched"]["note"]), (&json!("nothing_found"), &json!("Two shops")));
+        assert_eq!(list(&mut s, "no_source").len(), lacking.len(), "still without one");
+        let url = "https://example.com/1";
+        let one = ask(&mut s, "set_source", json!({ "part": part, "shop": "One", "url": url })).unwrap();
+        assert_eq!((&one["price"], &one["sourcing"], &one["shop"]), (&json!(null), &json!("found"), &json!("One")));
+        assert_eq!(list(&mut s, "no_source").len(), lacking.len() - 1);
+        assert_eq!(flagged(&mut s), 0);
+
+        // Changing one keeps what isn't given; a price needs its own currency.
+        let id = one["sources"][0]["id"].clone();
+        let one = ask(&mut s, "set_source", json!({ "part": part, "source": id, "price": 4.2, "currency": "USD" })).unwrap();
+        assert_eq!((&one["sources"][0]["url"], &one["sources"][0]["price"], &one["price"]), (&json!(url), &json!(4.2), &json!(null)));
+        assert!(ask(&mut s, "set_source", json!({ "part": part, "source": id, "price": 4.0 })).unwrap_err().contains("currency"));
+        assert!(ask(&mut s, "set_source", json!({ "part": part, "source": id, "currency": "EUR" })).unwrap_err().contains("currency"));
+        let one = ask(&mut s, "set_source", json!({ "part": part, "source": id, "price": null })).unwrap();
+        assert_eq!((&one["sources"][0]["price"], &one["shop"]), (&json!(null), &json!("One")));
+
+        let two = ask(&mut s, "set_source", json!({ "part": part, "shop": "Two", "price": 3, "first": true })).unwrap();
+        assert_eq!((&two["shop"], &two["price"], two["sources"].as_array().unwrap().len()), (&json!("Two"), &json!(3.0), 2));
+        // The price of the shop that is named, or of the first.
+        let both = ask(&mut s, "set_price", json!({ "part": part, "shop": "one", "price": 9 })).unwrap();
+        assert_eq!((&both["price"], &both["sources"][1]["price"], &both["sources"][1]["url"]), (&json!(3.0), &json!(9.0), &json!(url)));
+        let both = ask(&mut s, "set_price", json!({ "part": part, "price": 8 })).unwrap();
+        assert_eq!((&both["price"], &both["shop"]), (&json!(8.0), &json!("Two")));
+        let left = ask(&mut s, "remove_source", json!({ "part": part, "source": both["sources"][0]["id"] })).unwrap();
+        assert_eq!((&left["shop"], &left["price"]), (&json!("One"), &json!(9.0)));
     }
 }

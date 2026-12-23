@@ -303,6 +303,11 @@ form { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 10px; padding: 2p
 form label { color: var(--muted); }
 form :is(input, textarea) { color: var(--text); }
 form .wide, form .actions { grid-column: 1 / -1; }
+select:focus { outline: none; border-color: var(--accent); }
+.sources > li { margin-inline: -12px; padding-inline: 12px !important; }
+.sources > li:has([aria-pressed="true"]) { background: var(--select-soft); box-shadow: inset 2px 0 0 var(--select); }
+.side section > .note { margin-block: 8px; }
+.side section > .actions { margin: 4px 0 8px; }
 .check { display: flex; gap: 8px; align-self: end; padding-bottom: 5px; }
 dialog { width: min(720px, calc(100vw - 40px)); max-height: calc(100vh - 60px); padding: 18px 20px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 16px 50px var(--shadow); }
 dialog::backdrop { background: var(--scrim); }

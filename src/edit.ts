@@ -79,7 +79,7 @@ function show(title: string, body: Html, reads: () => Edit[]): void {
 /** What the changes come to: in words, in money, and what to think about. */
 function outcome(says: string[], doubts: string[], after: State): Html {
   const [was, now] = [host.state().money, after.money];
-  const cost = (m: State["money"]) => `${money(m.to_spend)}${m.unpriced ? ` + ${m.unpriced} without a price` : ""}`;
+  const cost = (m: State["money"]) => `${money(m.to_spend)}${m.unpriced ? ` + ${m.unpriced} without a price` : ""}${m.foreign ? ` + ${m.foreign} not priced in pounds` : ""}`;
   return html`<ul class="note">${says.map((s) => html`<li>${s}.</li>`)}${cost(was) !== cost(now) && html`<li>Still to buy, at least: ${cost(now)}, was ${cost(was)}.</li>`}</ul>${doubts.length > 0 && html`<ul class="note warn">${doubts.map((d) => html`<li>${d}</li>`)}</ul>`}`;
 }
 
