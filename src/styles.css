@@ -334,3 +334,11 @@ dialog .q { width: 130px; } dialog .p { width: 120px; }
 #backup label { display: flex; align-items: center; gap: 8px; }
 #backup select { height: 26px; padding: 0 6px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
 #backup .actions { display: flex; gap: 8px; margin-top: 20px; }
+
+/* Updates */
+.updates { width: min(480px, calc(100vw - 40px)); }
+.updates p { margin: 8px 0 0; }
+.updates .notes { max-height: 240px; margin-top: 12px; padding: 8px 10px; overflow: auto; white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
+.updates .check { display: flex; align-items: center; gap: 6px; margin-top: 14px; }
+.updates .actions { display: flex; gap: 8px; }
+button.update { color: var(--accent); }

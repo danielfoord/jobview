@@ -3,6 +3,7 @@ import { Html, type Value, amount, day, html, money, orderNumber, plural, readMo
 import { themeButton } from "./theme.ts";
 import { after, fillThumbs } from "./thumbs.ts";
 import type { Backup, BackupAction, Change, Item, Order, State, Status } from "./types.ts";
+import { offerUpdates } from "./updates.ts";
 import { Viewer } from "./viewer.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -475,7 +476,7 @@ function drawStatus(): void {
   }[page]!();
   const [text, bad] = backupText();
   status.innerHTML = html`<span class="grow">${left || `Spent ${money(spent)}, still to buy at least ${money(to_spend)}${unknowns({ unpriced, undesigned }) && ` + ${unknowns({ unpriced, undesigned })}`}`}</span>
-    <button class="link" data-folder title="Choose the folder with the project's files">${state.folder ? `Models: ${state.folder.split(/[\\/]/).pop()}` : "Models: no folder chosen"}</button><button class="link ${bad && "bad"}" data-backup title="Backup and restore">${text}</button><span title="The version of the project that the quantities are from">Plan ${state.commit}</span>`.text;
+    <button class="link" data-folder title="Choose the folder with the project's files">${state.folder ? `Models: ${state.folder.split(/[\\/]/).pop()}` : "Models: no folder chosen"}</button><button class="link ${bad && "bad"}" data-backup title="Backup and restore">${text}</button><span title="The version of the project that the quantities are from">Plan ${state.commit}</span>${!api.hasMenu() && html`<button class="link" data-updates>Check for updates</button>`}`.text;
 }
 
 function backupText(): [string, boolean] {
@@ -771,6 +772,8 @@ document.addEventListener("click", async (event) => {
       if (price !== null && !l.paid.value) l.paid.value = (price * Number(l.packs.value)).toFixed(2);
     }
     sumRecord();
+  } else if ("updates" in d) {
+    await checkForUpdates();
   } else if ("backup" in d) {
     await openBackup();
   } else if ("folder" in d) {
@@ -899,6 +902,7 @@ async function command(id: string): Promise<void> {
   else if (id === "export") await exportList();
   else if (id === "record") openRecord();
   else if (id === "backup") await openBackup();
+  else if (id === "updates") await checkForUpdates();
   else if (!item) say("Choose a part first.");
   else if (id === "add-model") await chooseModel(item);
   else if (id === "stepview") {
@@ -1006,6 +1010,7 @@ for (const split of document.querySelectorAll<HTMLElement>("[data-split]")) {
   });
 }
 
+const checkForUpdates = offerUpdates("JobView", searchBox);
 let setTheme = (_: string): void => {};
 try {
   take(await api.load());

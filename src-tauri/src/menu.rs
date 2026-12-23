@@ -18,6 +18,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                 true,
                 &[
                     &P::about(app, None, Some(about))?,
+                    &item("updates", "Check for Updates…", None)?,
                     &line()?,
                     &P::services(app, None)?,
                     &line()?,

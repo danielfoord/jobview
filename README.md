@@ -64,7 +64,7 @@ On macOS it is in `~/Library/Application Support/io.github.danielfoord.jobview`:
 
 ### Backup
 
-On a Mac with iCloud Drive, JobView saves a copy of everything to the folder `JobView` there, within seconds of each change, whether you made it in the window or Claude Code did. macOS uploads it to your own iCloud account. Or let it save to [Google Drive](#google-drive), on any system. Or choose a folder that something else copies off the computer, such as Dropbox's. It is one of them at a time. The status bar says when it was last saved, and warns if iCloud isn't taking it, for example because it is full; click it, or File ▸ Backup and Restore…, to restore, to choose another folder or to turn it off. Apart from Google Drive, if you choose it, JobView sends nothing anywhere.
+On a Mac with iCloud Drive, JobView saves a copy of everything to the folder `JobView` there, within seconds of each change, whether you made it in the window or Claude Code did. macOS uploads it to your own iCloud account. Or let it save to [Google Drive](#google-drive), on any system. Or choose a folder that something else copies off the computer, such as Dropbox's. It is one of them at a time. The status bar says when it was last saved, and warns if iCloud isn't taking it, for example because it is full; click it, or File ▸ Backup and Restore…, to restore, to choose another folder or to turn it off. Apart from Google Drive, if you choose it, JobView sends what you record nowhere.
 
 - **After losing the database or the computer:** install JobView and start it. It finds a backup in iCloud Drive by itself and offers to restore it. For Google Drive or a folder of your own, choose that in Backup and Restore… first.
 - **Older versions:** the last copy of each day for 30 days, then one a month.
@@ -100,6 +100,12 @@ To build the client into the app, so that nobody has to choose a file, set `JOBV
 OpenTofu's state stays in `infra/google` on your computer, outside git. It holds no secrets.
 
 To try things without touching it, set `JOBVIEW_DB` to another file. That one has no backup, unless `JOBVIEW_BACKUP` names a folder for it.
+
+## Updates
+
+JobView looks for a new version on GitHub when it starts and then once a day, and shows a button when there is one. It installs nothing until you say so. First it puts a copy of the database in the folder `backups`, next to it. Restart Claude Code afterwards, so that it uses the new version too. For that look, it asks GitHub for one public file, which tells GitHub your address on the internet and nothing else. To turn it off, choose JobView ▸ Check for Updates… (in the status bar on Windows and Linux) and untick it there.
+
+An update is only installed if it is signed with JobView's own key. On Linux, a `.deb` or `.rpm` asks for your password. After an update macOS may ask again whether JobView may use what you allowed it before, since the app has no Apple certificate.
 
 ## Models
 
@@ -177,6 +183,7 @@ The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (t
 | `src/main.ts` | The pages |
 | `src/viewer.ts`, `src/model.ts` | The 3D view, and reading what the loader packs |
 | `src/thumbs.ts` | The small pictures in lists |
+| `src-tauri/src/updates.rs`, `src/updates.ts`, `scripts/updates.mjs` | Updating the app, which is the same in StepView |
 | `src-tauri/src/menu.rs` | The menu bar. `src/main.ts` carries out what is chosen |
 | `src/styles.css`, `src/theme.ts`, `src-tauri/src/theme.rs` | The look, which is StepView's |
 

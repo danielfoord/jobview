@@ -306,6 +306,15 @@ impl Backup {
         Ok(lock)
     }
 
+    /// A copy of the database here, should a newer version of the app spoil it.
+    pub fn before_update(&self, version: &str) -> Res<()> {
+        let copy = aside(&self.db, &format!("before-{version}"))?;
+        if copy.exists() {
+            fs::remove_file(&copy).map_err(io(&copy))?;
+        }
+        store::copy(&self.db, &copy)
+    }
+
     /// An empty folder next to the database, to work in while locked.
     fn desk(&self) -> Res<Desk> {
         let dir = self.db.with_extension("backup");

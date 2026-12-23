@@ -15,3 +15,5 @@ LICENSES.txt
 *.tfvars
 google-client*.json
 client_secret*.json
+*.key
+*.key.pub
