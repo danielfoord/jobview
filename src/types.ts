@@ -142,6 +142,17 @@ export interface Start {
   error: string | null;
   /** The database of an older JobView is there. */
   old: boolean;
+  /** The newest first. */
+  recent: Recent[];
+}
+
+/** A project that was open: src-tauri/src/settings.rs */
+export interface Recent {
+  path: string;
+  /** Empty if it isn't known. */
+  name: string;
+  /** In seconds since 1970. */
+  opened: number | null;
 }
 
 /** What came over from an older JobView. */

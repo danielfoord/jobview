@@ -1,18 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a3140"/><stop offset="1" stop-color="#12161f"/></linearGradient>
-    <linearGradient id="card" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9fd3ff"/><stop offset="1" stop-color="#5aa9f0"/></linearGradient>
-    <linearGradient id="left" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d7fc4"/><stop offset="1" stop-color="#2a5e98"/></linearGradient>
-    <linearGradient id="right" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b4f7c"/><stop offset="1" stop-color="#1c3657"/></linearGradient>
-  </defs>
-  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)"/>
-  <g stroke="#0d1118" stroke-width="10" stroke-linejoin="round">
-    <rect x="270" y="214" width="484" height="596" rx="44" fill="url(#card)"/>
-    <path d="M620 540 L782 634 L620 728 L458 634 Z" fill="#9fd3ff"/>
-    <path d="M458 634 L620 728 L620 890 L458 796 Z" fill="url(#left)"/>
-    <path d="M782 634 L620 728 L620 890 L782 796 Z" fill="url(#right)"/>
-  </g>
-  <g fill="none" stroke="#12161f" stroke-width="34" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M342 342l34 34 58-66M342 478l34 34 58-66M508 346h170M508 482h96"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect x="6" y="6" width="188" height="188" rx="42" fill="#3A1408"/><g transform="translate(17 17) scale(.83)"><polygon points="37.6,136.0 100.0,172.0 100.0,157.6 37.6,121.6" fill="#B23E14" stroke="#B23E14" stroke-width=".7" stroke-linejoin="round"/><polygon points="162.3,136.0 100.0,172.0 100.0,157.6 162.3,121.6" fill="#86300F" stroke="#86300F" stroke-width=".7" stroke-linejoin="round"/><polygon points="100.0,85.6 162.3,121.6 100.0,157.6 37.6,121.6" fill="#FF7F50" stroke="#FF7F50" stroke-width=".7" stroke-linejoin="round"/><polygon points="37.6,107.2 100.0,143.2 100.0,128.8 37.6,92.8" fill="#B23E14" stroke="#B23E14" stroke-width=".7" stroke-linejoin="round"/><polygon points="162.3,107.2 100.0,143.2 100.0,128.8 162.3,92.8" fill="#86300F" stroke="#86300F" stroke-width=".7" stroke-linejoin="round"/><polygon points="100.0,56.8 162.3,92.8 100.0,128.8 37.6,92.8" fill="#FF7F50" stroke="#FF7F50" stroke-width=".7" stroke-linejoin="round"/><polygon points="37.6,78.4 100.0,114.4 100.0,100.0 37.6,64.0" fill="#FF7F50" stroke="#FF7F50" stroke-width=".7" stroke-linejoin="round"/><polygon points="162.3,78.4 100.0,114.4 100.0,100.0 162.3,64.0" fill="#B23E14" stroke="#B23E14" stroke-width=".7" stroke-linejoin="round"/><polygon points="100.0,28.0 162.3,64.0 100.0,100.0 37.6,64.0" fill="#FFDCCF" stroke="#FFDCCF" stroke-width=".7" stroke-linejoin="round"/><path d="M78 62 L96 74 L126 50" fill="none" stroke="#3A1408" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g></svg>

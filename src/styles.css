@@ -1,4 +1,14 @@
-/* The colours, sizes and controls are StepView's. Dark; the light theme below has to define the same colours. */
+/* Archivo, for names, sizes and amounts: the Latin letters, in every weight and width. */
+@font-face {
+  font-family: "Archivo";
+  src: url("@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: block;
+}
+
+/* The greys, sizes and controls are StepView's; the orange is JobView's own. Amber only means "selected". Dark; the
+   light theme below has to define the same colours. */
 :root {
   --bg: #14171e;
   --panel: #1a1e27;
@@ -6,20 +16,25 @@
   --line: #2b313d;
   --text: #dfe4ec;
   --muted: #8f99ab;
-  --accent: #5aa9f0;
-  --accent-2: #2a72bd;
-  --accent-2-hover: #2c77c5;
-  --accent-soft: rgba(90, 169, 240, 0.25);
+  /* The block with the mark, and what is on it. The same in both themes. */
+  --brand: #ff7f50;
+  --on-brand: #3a1408;
+  --accent: #ff7f50;
+  --accent-2: #ff7f50;
+  --accent-2-hover: #ff9872;
+  --on-accent: #3a1408;
   --select: #ffb020;
-  --select-soft: rgba(255, 176, 32, 0.14);
+  --select-soft: rgba(255, 176, 32, 0.18);
+  /* --muted, on --select-soft. */
+  --select-muted: #aab3c3;
 
   --hover: #283040;
   --hover-line: #3a4352;
   --hover-soft: rgba(255, 255, 255, 0.04);
   --hover-strong: rgba(255, 255, 255, 0.08);
-  --on: rgba(90, 169, 240, 0.18);
-  --on-line: rgba(90, 169, 240, 0.55);
-  --on-text: #cfe6ff;
+  --on: #3a1408;
+  --on-line: #ff7f50;
+  --on-text: #ffdccf;
 
   --floating: rgba(26, 30, 39, 0.94);
   --scrim: rgba(14, 16, 21, 0.55);
@@ -40,10 +55,11 @@
 
   --good: #6fd0a6;
   --good-soft: rgba(111, 208, 166, 0.16);
-  --busy: #f0bf6a;
-  --busy-soft: rgba(240, 191, 106, 0.16);
+  --busy: #ff7f50;
+  --busy-soft: rgba(255, 127, 80, 0.13);
   --bad: #ff9d92;
 
+  --names: "Archivo", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --radius: 7px;
   color-scheme: dark;
   font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
@@ -60,20 +76,21 @@
   --line: #d3d9e3;
   --text: #1d2430;
   --muted: #586377;
-  --accent: #1565bd;
-  --accent-2: #1f6dc2;
-  --accent-2-hover: #185ca8;
-  --accent-soft: rgba(21, 101, 189, 0.22);
+  --accent: #b23e14;
+  --accent-2: #b23e14;
+  --accent-2-hover: #86300f;
+  --on-accent: #ffffff;
   --select: #c87400;
   --select-soft: rgba(255, 176, 32, 0.22);
+  --select-muted: #4f596c;
 
   --hover: #e6eaf1;
   --hover-line: #bcc5d3;
   --hover-soft: rgba(20, 35, 60, 0.05);
   --hover-strong: rgba(20, 35, 60, 0.1);
-  --on: rgba(21, 101, 189, 0.12);
-  --on-line: rgba(21, 101, 189, 0.5);
-  --on-text: #0f4d92;
+  --on: #ffdccf;
+  --on-line: #b23e14;
+  --on-text: #3a1408;
 
   --floating: rgba(255, 255, 255, 0.95);
   --scrim: rgba(60, 72, 92, 0.35);
@@ -93,8 +110,8 @@
 
   --good: #0b6b48;
   --good-soft: rgba(11, 107, 72, 0.13);
-  --busy: #7a4b00;
-  --busy-soft: rgba(214, 140, 0, 0.18);
+  --busy: #b23e14;
+  --busy-soft: rgba(178, 62, 20, 0.1);
   --bad: #a3261c;
 
   color-scheme: light;
@@ -113,6 +130,10 @@ svg { width: 16px; height: 16px; flex: none; }
 code { font: 12px ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
 .muted { color: var(--muted); }
 .n { text-align: right; font-variant-numeric: tabular-nums; }
+/* Names, and sizes and amounts. The line height keeps the other font from making a line taller. */
+.doc h1, .side h2 { font-family: var(--names); font-weight: 700; font-stretch: 112%; }
+td.n, .number, .totals dd, .facts dd, .amount { font-family: var(--names); font-stretch: 86%; font-variant-numeric: tabular-nums; }
+.number { line-height: 1; }
 .bad { color: var(--bad); }
 .note { padding: 8px 12px; border-radius: var(--radius); background: var(--panel-2); border: 1px solid var(--line); }
 .note.warn { background: var(--busy-soft); border-color: transparent; }
@@ -128,8 +149,8 @@ button {
 button:hover { background: var(--hover); border-color: var(--hover-line); }
 button:active { transform: translateY(0.5px); }
 button:disabled { opacity: 0.45; pointer-events: none; }
-button.primary { background: var(--accent-2); border-color: var(--accent-2); color: #fff; font-weight: 600; }
-button.primary:hover { background: var(--accent-2-hover); }
+button.primary { background: var(--accent-2); border-color: var(--accent-2); color: var(--on-accent); font-weight: 600; }
+button.primary:hover { background: var(--accent-2-hover); border-color: var(--accent-2-hover); }
 button.small { height: 24px; padding: 0 8px; font-size: 12px; }
 button.link { display: inline; height: auto; padding: 0; border: 0; background: none; color: inherit; text-align: left; white-space: normal; }
 button.link:active { transform: none; }
@@ -156,14 +177,15 @@ input[type="checkbox"] { width: 15px; height: 15px; flex: none; margin: 1px 0 0;
 /* ------------------------------------------------------------------ layout */
 
 .toolbar { display: flex; align-items: center; gap: 6px; flex: none; min-height: 46px; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
-.brand { display: flex; align-items: center; gap: 7px; margin-right: 10px; font-weight: 700; letter-spacing: 0.2px; color: var(--accent); }
-.brand span { color: var(--text); }
-.brand svg { width: 20px; height: 20px; }
+/* As tall as the toolbar, out to its edges. */
+.brand { flex: none; align-self: stretch; display: flex; align-items: center; gap: 7px; margin: -6px 6px -6px -12px; padding: 0 13px 0 9px; color: var(--on-brand); background: var(--brand); }
+.brand span { font-family: var(--names); font-size: 13px; font-weight: 800; font-stretch: 112%; letter-spacing: -0.025em; line-height: 1; }
+.brand i { font-style: normal; font-weight: 400; }
+.brand svg { width: 28px; height: 28px; }
 .spacer { flex: 1; }
 /* In a narrow window what doesn't fit goes on a second row, not over the search box. */
 .toolbar .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
 .toolbar input { width: 190px; flex: 0 1 auto; min-width: 90px; }
-.brand { margin-right: 4px; }
 .columns { flex: 1; display: flex; min-height: 0; }
 .columns > * { min-height: 0; overflow: auto; overscroll-behavior: none; }
 main { flex: 1; min-width: 0; background: var(--panel); container-type: inline-size; }
@@ -196,7 +218,7 @@ main { flex: 1; min-width: 0; background: var(--panel); container-type: inline-s
 .nav .stages .muted { font-size: 11px; font-variant-numeric: tabular-nums; }
 .bar { display: flex; gap: 1px; width: 100%; height: 3px; margin-top: 4px; border-radius: 2px; overflow: hidden; }
 .bar i { background: var(--hover); }
-.bar .done { background: var(--good); } .bar .started { background: var(--busy); } .bar .ready { background: var(--accent); }
+.bar .done { background: var(--good); } .bar .started { background: var(--busy); } .bar .ready { background: color-mix(in srgb, var(--accent) 45%, var(--hover)); }
 
 /* ------------------------------------------------------------------- lists */
 
@@ -206,14 +228,16 @@ main { flex: 1; min-width: 0; background: var(--panel); container-type: inline-s
 .side .rows > li { padding-inline: 0; }
 .number { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .badge { flex: none; display: inline-block; padding: 0 7px; border-radius: 8px; font-size: 11px; line-height: 16px; font-weight: 600; white-space: nowrap; color: var(--muted); background: var(--panel-2); }
-.badge.ready { color: var(--on-text); background: var(--on); }
-.badge.started { color: var(--busy); background: var(--busy-soft); }
+/* As the dots in the list: a ring, and filled. */
+.badge.ready { color: var(--on-text); background: none; box-shadow: inset 0 0 0 1px var(--on-line); }
+.badge.started { color: var(--on-text); background: var(--on); }
 .badge.done { color: var(--good); background: var(--good-soft); }
 .list .head { position: sticky; top: 0; z-index: 2; background: var(--panel-2); border-bottom: 1px solid var(--line); }
 .order-list li { display: flex; align-items: baseline; gap: 8px; padding: 4px 12px 5px 10px; }
 .order-list .name { display: block; }
 .order-list .muted.name { font-size: 11.5px; }
-.order-list li.on, .pick tr.on { background: var(--select-soft); box-shadow: inset 2px 0 0 var(--select); }
+.order-list li.on, .pick tr.on { --muted: var(--select-muted); background: var(--select-soft); }
+.order-list li.on { box-shadow: inset 2px 0 0 var(--select); }
 .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--muted); }
 .dot.ready { border-color: var(--accent); }
 .dot.started { border-color: var(--busy); background: var(--busy); }
@@ -226,6 +250,18 @@ td.n { white-space: nowrap; }
 .pick { table-layout: fixed; }
 .pick thead th { position: sticky; top: 0; z-index: 3; height: 26px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .pick .part-head td { position: sticky; top: 26px; z-index: 2; height: 26px; font-size: 11.5px; font-weight: 600; color: var(--muted); background: var(--panel-2); border-bottom: 1px solid var(--line); }
+.pick tr.ticked { --muted: var(--select-muted); background: var(--select-soft); }
+/* On the cells: WebKit draws no shadow on a row. A line around the one that the panel shows, among ticked ones. */
+.pick tr.on td:first-child { box-shadow: inset 2px 0 0 var(--select); }
+.pick tr.on.ticked td { box-shadow: inset 0 1px 0 var(--select), inset 0 -1px 0 var(--select); }
+.pick tr.on.ticked td:first-child { box-shadow: inset 2px 0 0 var(--select), inset 0 1px 0 var(--select), inset 0 -1px 0 var(--select); }
+.pick .tick input { accent-color: var(--select); }
+main.buying { display: flex; flex-direction: column; }
+main.buying > * { flex: none; }
+/* A little past the edge: at 150% the list would show through a gap of half a pixel. */
+.ticked-bar { position: sticky; bottom: -1px; z-index: 4; display: flex; align-items: center; gap: 10px; height: 40px; margin-top: auto; padding: 0 12px; background: linear-gradient(var(--select-soft), var(--select-soft)), var(--panel); border-top: 2px solid var(--select); }
+.ticked-bar .amount { font-weight: 700; font-size: 15px; }
+main:has(.ticked-bar) .pick tr { scroll-margin-bottom: 44px; }
 .pick tr:not(.part-head) td { border-bottom: 1px solid var(--hover-soft); }
 .pick tr { scroll-margin: 54px 0 4px; }
 .order-list li { scroll-margin: 30px 0 4px; }
@@ -267,6 +303,10 @@ main:is(.next, .orders) { display: flex; flex-direction: column; overflow: hidde
 .card { border-bottom: 1px solid var(--line); padding-bottom: 6px; }
 .col > .card:last-of-type { border-bottom: 0; }
 .doc { display: flex; align-items: center; gap: 8px; flex: none; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+/* The name, how it stands, and under them the rest. */
+.doc > .grow { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; }
+.doc p { flex-basis: 100%; }
+.doc .number { font-weight: 400; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .steps label { display: flex; gap: 9px; padding: 4px 12px; }
 .steps input:checked + span { color: var(--muted); }
@@ -296,6 +336,7 @@ details > summary { padding: 3px 12px; color: var(--muted); }
 .view p { position: absolute; inset: 0; display: grid; place-content: center; padding: 20px; text-align: center; color: var(--muted); }
 .model-bar .group { max-width: 100%; }
 .model-bar .group button { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+:is(.model-bar, .foot) button svg { width: 15px; height: 15px; }
 .model-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 7px 12px 2px; }
 
 /* ------------------------------------------------------------------- forms */
@@ -306,7 +347,7 @@ form :is(input, textarea) { color: var(--text); }
 form .wide, form .actions { grid-column: 1 / -1; }
 select:focus { outline: none; border-color: var(--accent); }
 .sources > li { margin-inline: -12px; padding-inline: 12px !important; }
-.sources > li:has([aria-pressed="true"]) { background: var(--select-soft); box-shadow: inset 2px 0 0 var(--select); }
+.sources > li:has([aria-pressed="true"]) { --muted: var(--select-muted); background: var(--select-soft); box-shadow: inset 2px 0 0 var(--select); }
 .side section > .note { margin-block: 8px; }
 .side section > .actions { margin: 4px 0 8px; }
 .check { display: flex; gap: 8px; align-self: end; padding-bottom: 5px; }
@@ -329,6 +370,10 @@ dialog .q { width: 130px; } dialog .p { width: 120px; }
   .cols, .cols.order { display: block; overflow: auto; }
   .cols > .col { overflow: visible; }
   .cols > .col + .col { border-left: 0; border-top: 1px solid var(--line); }
+  /* The buttons go under the name before they squeeze it. */
+  .doc { flex-wrap: wrap; row-gap: 4px; }
+  .doc > .grow { flex-basis: 260px; }
+  .doc p { flex-basis: auto; }
   .pick .shop, .pick td.muted.name { display: none; }
   /* The badges go under the name, which they would push out. */
   .pick .named { flex-wrap: wrap; row-gap: 1px; padding-block: 2px; }
@@ -336,6 +381,7 @@ dialog .q { width: 130px; } dialog .p { width: 120px; }
 }
 @media (max-width: 1180px) {
   .brand span, .nav .grow, .nav .count, .nav .head, .nav .stages { display: none; }
+  .brand { width: 41px; justify-content: center; padding: 0; }
   .nav { flex-basis: 41px; padding-top: 6px; }
   .side { flex-basis: 270px; }
 }
@@ -346,8 +392,7 @@ dialog .q { width: 130px; } dialog .p { width: 120px; }
 .notice.wrong { background: var(--error); border-color: var(--error-line); }
 
 /* A total that isn't complete */
-.totals small { font-size: 12px; font-weight: 400; color: var(--busy); }
-.totals p.part-of { color: var(--busy); }
+.totals small { margin-right: 2px; font-size: 12px; font-weight: 400; }
 
 /* What is wrong with the list */
 #problems p { margin: 8px 0 0; }
@@ -383,8 +428,20 @@ main.commits .others { margin: 10px 0; }
 .log > li { align-items: start; }
 #message, .failed p { white-space: pre-line; }
 body.closed :is(#nav, #back, #search, #status, #detail) { display: none; }
-.start { display: grid; gap: 12px; width: min(560px, calc(100% - 40px)); margin: 12vh auto 0; }
-.start h2 { margin-top: 18px; }
+body.closed main { display: flex; background: var(--bg); }
+.start { width: min(420px, calc(100% - 32px)); margin: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.start header { display: flex; align-items: center; gap: 14px; padding: 10px 16px; color: var(--on-brand); background: var(--brand); }
+.start header svg { width: 58px; height: 58px; }
+.start h1 { font-family: var(--names); font-size: 19px; font-weight: 800; font-stretch: 112%; line-height: 1.25; }
+.start > div { display: grid; gap: 10px; padding: 12px 16px; }
+.start > div + * { border-top: 1px solid var(--line); }
+.start .head { padding-inline: 16px; }
+.start .rows { padding-bottom: 6px; }
+.start .rows button { display: flex; align-items: center; gap: 10px; width: 100%; height: 26px; padding: 0 16px; border: 0; border-radius: 0; background: none; text-align: left; }
+.start .rows button:hover { background: var(--hover); }
+.start .rows > li { min-height: 0; padding: 0; }
+.start .rows button:focus-visible { outline-offset: -2px; }
+.start .rows .muted { max-width: 60%; font-size: 12px; }
 #new { width: min(460px, calc(100vw - 40px)); }
 #new :is(label, p) { margin-top: 12px; }
 #new label { display: block; }

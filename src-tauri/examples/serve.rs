@@ -4,6 +4,7 @@
 
 use jobview_lib::claude::Claude;
 use jobview_lib::log::Log;
+use jobview_lib::settings::Settings;
 use jobview_lib::store::{Store, export};
 use jobview_lib::{began, boardview, git, import, open, stepview};
 use serde_json::{Value, json};
@@ -69,6 +70,7 @@ fn call(body: &[u8], served: &Served) -> Result<Vec<u8>, String> {
     let folder = PathBuf::from(given("folder"));
     match command.as_str() {
         "start" => return text(json!(began(store.as_ref(), &served.data))),
+        "forget_projects" => return Settings::change(&served.data, Settings::forget).map(|()| vec![]),
         "open_project" => *store = Some(open(&folder, &served.data)?),
         "new_project" => {
             let stages: Vec<String> = serde_json::from_value(args["stages"].clone()).map_err(|e| e.to_string())?;
@@ -97,7 +99,10 @@ fn call(body: &[u8], served: &Served) -> Result<Vec<u8>, String> {
         "change" => text(json!(s.change(serde_json::from_value(args["change"].clone()).map_err(|e| e.to_string())?)?)),
         "preview" => text(json!(s.make(serde_json::from_value(args["change"].clone()).map_err(|e| e.to_string())?, true)?)),
         "export" => export(&s.state()?, &given("what")).map(String::into_bytes),
-        "open_project" | "new_project" => Ok(vec![]),
+        "open_project" | "new_project" => {
+            let name = s.state()?.name;
+            Settings::change(&served.data, |x| x.open(project, name)).map(|()| vec![])
+        }
         // The rest can take seconds.
         "git_state" => {
             drop(store);
