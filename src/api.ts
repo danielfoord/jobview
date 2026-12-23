@@ -86,6 +86,10 @@ export async function pickModel(title: string): Promise<string | null> {
   return isTauri() ? open({ title, filters: [{ name: "Models", extensions: ["step", "stp", "stl", "3mf", "obj"] }] }) : fromAddress("model");
 }
 
+export async function pickClient(title: string): Promise<string | null> {
+  return isTauri() ? open({ title, filters: [{ name: "Google client", extensions: ["json"] }] }) : fromAddress("client");
+}
+
 /** Calls `drop` with the files dropped on the window. */
 export function onDrop(drop: (paths: string[]) => void): void {
   if (isTauri()) void getCurrentWebview().onDragDropEvent((e) => e.payload.type === "drop" && drop(e.payload.paths));

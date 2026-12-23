@@ -117,6 +117,7 @@ function next(): Html {
   const row = (o: Order, more: Value) => html`<li data-order="${o.key}">${thumb(made(o))}<span class="grow">${orderLink(o)}</span><span class="muted">${more}</span></li>`;
   const lost = !state.folder && state.items.some((i) => i.models.some((m) => m.id === null));
   return html`
+    ${saved?.fresh && (saved.state === "empty" || saved.state === "off") && html`<p class="notice"><span class="grow">Have you used JobView before? Get back what you recorded from your backup.</span><button class="small" data-backup>Find the backup…</button></p>`}
     ${lost && html`<p class="notice"><span class="grow">Tell JobView where the project's files are to see its parts in 3D.</span><button class="small" data-folder>Choose the folder…</button></p>`}
     <dl class="totals">
       <div><dt>Works orders done</dt><dd>${is("done").length} of ${all.length}</dd></div>
@@ -498,7 +499,9 @@ function when(at: string | null): string {
 }
 const dayName = (day: string) => new Date(`${day}T12:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
+const GOOGLE = "google-drive:";
 function placeName(path: string): string {
+  if (path === GOOGLE) return "Google Drive ▸ JobView";
   const cloud = path.split("/com~apple~CloudDocs/")[1];
   return cloud ? `iCloud Drive ▸ ${cloud.replaceAll("/", " ▸ ")}` : path;
 }
@@ -512,7 +515,8 @@ function versionName(file: string): string {
 async function lookAtBackup(): Promise<void> {
   const before = saved?.state;
   saved = await api.backup();
-  drawStatus();
+  if (page === "next") drawMain();
+  else drawStatus();
   if (backupBox.open) drawBackup();
   else if (saved.state === "found" && before !== "found" && (saved.fresh || saved.damaged) && !record.open) showBackup();
 }
@@ -537,17 +541,18 @@ function drawBackup(): void {
     ${s.damaged && html`<p class="note warn">The database couldn't be read. It was moved to ${s.damaged}.</p>`}
     ${found && html`<p>${s.fresh ? "Nothing is recorded on this computer, and there is a backup" : "The backup isn't from the database on this computer. It is"} from ${when(s.at)}${what && html`: ${what}`}.</p>
       ${!s.fresh && html`<p class="muted">Nothing is saved until you choose. Whichever you don't choose is kept as well.</p>`}`}
-    ${s.state === "saved" && html`<p>Everything you recorded was saved at ${when(s.at)}${s.uploaded ? ", and iCloud has it" : ""}. Changes are saved within seconds.</p>
+    ${s.state === "saved" && html`<p>Everything you recorded was saved at ${when(s.at)}${s.uploaded ? `, and ${s.folder === GOOGLE ? "Google Drive" : "iCloud"} has it` : ""}. Changes are saved within seconds.</p>
       ${s.upload_error ? html`<p class="note warn">It is only on this computer so far: iCloud isn't taking it. macOS says: “${s.upload_error}” Check in System Settings ▸ your name ▸ iCloud that you are signed in and that there is space left.</p>` : s.uploaded === false && html`<p class="muted">macOS is still uploading it to iCloud.</p>`}`}
     ${s.state === "empty" && html`<p>Nothing is recorded yet. The first thing you record is saved.</p>`}
     ${s.state === "off" && html`<p class="note warn">There is no backup. If this computer or its disk is lost, so is what you recorded.</p>`}
     ${s.state === "failed" && html`<p class="note warn">${s.error}</p>`}
-    ${s.folder && html`<p class="muted">Folder: ${placeName(s.folder)}</p>`}
+    ${s.folder && html`<p class="muted">Kept in: ${placeName(s.folder)}</p>`}
+    ${s.folder !== GOOGLE && html`<p class="muted">${s.google ? "Google Drive: you sign in in your browser. JobView can see only the files it puts there." : "Google Drive needs a Google client first. The README says how to make one; then choose its file here."}</p>`}
     ${(s.versions.length > 0 || found) && html`<div class="fields"><label>Restore <select name="version">${html`<option value="">The newest${s.at && `, ${when(s.at)}`}</option>`}${s.versions.map((v) => html`<option value="${v}" ${v === chosen && "selected"}>${versionName(v)}</option>`)}</select></label>
       <button type="button" data-backup-do="restore" class="${found && "primary"}">Restore</button>${found && html`<button type="button" data-backup-do="keep">${s.fresh ? "Start new" : "Keep what is here"}</button>`}</div>
       <p class="muted">What is on this computer now is put aside first, in the folder <code>backups</code> next to the database.</p>`}
     <div class="actions">${s.state === "failed" && html`<button type="button" data-backup-do="now">Try again</button>`}${s.state !== "off" && html`<button type="button" data-backup-do="off">Turn off</button>`}
-      ${s.usual && s.folder !== s.usual && html`<button type="button" data-backup-do="usual">Use ${placeName(s.usual).split(" ▸ ")[0]}</button>`}<button type="button" data-backup-do="folder">Choose another folder…</button><button type="button" data-backup-do="close">Close</button></div></form>`.text;
+      ${s.usual && s.folder !== s.usual && html`<button type="button" data-backup-do="usual">Use ${placeName(s.usual).split(" ▸ ")[0]}</button>`}${s.folder === GOOGLE ? html`${s.state === "failed" && html`<button type="button" data-backup-do="google">Sign in again…</button>`}<button type="button" data-backup-do="google_sign_out">Sign out of Google</button>` : html`<button type="button" data-backup-do="${s.google ? "google" : "google_client"}">${s.google ? "Use Google Drive…" : "Set up Google Drive…"}</button>`}<button type="button" data-backup-do="folder">Choose another folder…</button><button type="button" data-backup-do="close">Close</button></div></form>`.text;
 }
 
 backupBox.addEventListener("click", async (event) => {
@@ -560,10 +565,15 @@ backupBox.addEventListener("click", async (event) => {
     const path = await api.pickFolder("Choose where to keep the backup");
     if (!path) return;
     action = { do: "folder", path };
+  } else if (todo === "google_client") {
+    const path = await api.pickClient("Choose the file of the Google client");
+    if (!path) return;
+    action = { do: "google_client", path };
   } else if (todo === "restore") action = { do: "restore", version: backupBox.querySelector("select")?.value || null };
-  else action = { do: todo as "now" | "keep" | "usual" | "off" };
+  else action = { do: todo as "now" | "keep" | "usual" | "off" | "google" | "google_sign_out" };
   saving = true;
-  for (const b of backupBox.querySelectorAll("button")) b.disabled = true;
+  for (const b of backupBox.querySelectorAll("button")) b.disabled = b.dataset.backupDo !== "close";
+  if (todo === "google") backupBox.querySelector(".actions")!.insertAdjacentHTML("beforebegin", html`<p class="note">Go on in your browser: sign in to Google and allow JobView its own files.</p>`.text);
   try {
     const missing = await api.backUp(action);
     take(await api.load());

@@ -64,16 +64,40 @@ On macOS it is in `~/Library/Application Support/io.github.danielfoord.jobview`:
 
 ### Backup
 
-On a Mac with iCloud Drive, JobView saves a copy of everything to the folder `JobView` there, within seconds of each change, whether you made it in the window or Claude Code did. macOS uploads it to your own iCloud account. Elsewhere, choose a folder that something else copies off the computer, such as Dropbox's. The status bar says when it was last saved, and warns if iCloud isn't taking it, for example because it is full; click it, or File ▸ Backup and Restore…, to restore, to choose another folder or to turn it off. JobView itself sends nothing anywhere.
+On a Mac with iCloud Drive, JobView saves a copy of everything to the folder `JobView` there, within seconds of each change, whether you made it in the window or Claude Code did. macOS uploads it to your own iCloud account. Or let it save to [Google Drive](#google-drive), on any system. Or choose a folder that something else copies off the computer, such as Dropbox's. It is one of them at a time. The status bar says when it was last saved, and warns if iCloud isn't taking it, for example because it is full; click it, or File ▸ Backup and Restore…, to restore, to choose another folder or to turn it off. Apart from Google Drive, if you choose it, JobView sends nothing anywhere.
 
-- **After losing the database or the computer:** install JobView and start it. It finds the backup and offers to restore it.
+- **After losing the database or the computer:** install JobView and start it. It finds a backup in iCloud Drive by itself and offers to restore it. For Google Drive or a folder of your own, choose that in Backup and Restore… first.
 - **Older versions:** the last copy of each day for 30 days, then one a month.
 - **It never overwrites a backup it didn't write.** With a new database, or after another computer saved to the same folder, it saves nothing until you choose which to keep. The other one is kept too.
 - Restoring first puts what is here in the folder `backups`, next to the database.
 
 It is a backup, not a way to work on two computers at once.
 
-By hand: `jobview.db` and `jobview.models` in the backup folder are the same as those above. Quit JobView and copy them back.
+By hand, from a folder: `jobview.db` and `jobview.models` in the backup folder are the same as those above. Quit JobView and copy them back.
+
+### Google Drive
+
+File ▸ Backup and Restore… ▸ Use Google Drive… opens Google's sign-in in your browser. JobView then saves to the folder `JobView` in your Drive. It asks only for the permission `drive.file`: it can see the files it made there, and nothing else of yours. What keeps it signed in is in the system's keychain. "Sign out of Google" takes the permission back; the backup stays in your Drive.
+
+Google has to know the app first, as a "client" in a Google Cloud project. That is done once and costs nothing:
+
+```sh
+gcloud auth application-default login
+devbox run infra init
+devbox run infra apply -var project_id=jobview-<something of your own>
+```
+
+[OpenTofu](infra/google/main.tf) makes the project and switches on the Drive API. Google lets nobody automate the rest, so open the three links it prints:
+
+1. **Sign-in page:** the app's name `JobView`, your email address, and the audience External.
+2. **Publish app**, under Audience. Left on Testing, Google signs you out every 7 days and the backups stop.
+3. **Client** of the type Desktop app. Download its JSON file at once, since Google shows the secret only then.
+
+Then choose that file in JobView: Backup and Restore… ▸ Set up Google Drive…. Keep it somewhere other than this computer too: after losing the computer you need it, or a new secret for the same client, to reach the backup. A client of another project can't see these files, though you still can, in your Drive.
+
+To build the client into the app, so that nobody has to choose a file, set `JOBVIEW_GOOGLE_CLIENT_ID` and `JOBVIEW_GOOGLE_CLIENT_SECRET` when building. Releases take them from the repository's secrets of the same names.
+
+OpenTofu's state stays in `infra/google` on your computer, outside git. It holds no secrets.
 
 To try things without touching it, set `JOBVIEW_DB` to another file. That one has no backup, unless `JOBVIEW_BACKUP` names a folder for it.
 
@@ -145,6 +169,8 @@ The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (t
 | `src-tauri/src/store.rs` | The database and all the rules |
 | `src-tauri/src/stepview.rs` | Reading a model, and opening it in StepView |
 | `src-tauri/src/backup.rs` | The backup, and restoring it |
+| `src-tauri/src/place.rs`, `src-tauri/src/google.rs` | Where the backup is kept: a folder, or Google Drive |
+| `infra/google` | The Google Cloud project for signing in, in OpenTofu |
 | `src-tauri/src/cloud.rs` | Whether iCloud has a file yet |
 | `src-tauri/src/mcp.rs` | The MCP server for Claude Code |
 | `src-tauri/tests/project.rs` | The CJ4 plan checked against its design, and built to the end |

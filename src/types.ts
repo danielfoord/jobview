@@ -123,7 +123,8 @@ export interface Backup {
   error: string | null;
   uploaded: boolean | null;
   upload_error: string | null;
+  google: boolean;
   damaged: string | null;
 }
 
-export type BackupAction = { do: "now" | "keep" | "usual" | "off" } | { do: "restore"; version: string | null } | { do: "folder"; path: string };
+export type BackupAction = { do: "now" | "keep" | "usual" | "off" | "google" | "google_sign_out" } | { do: "google_client"; path: string } | { do: "restore"; version: string | null } | { do: "folder"; path: string };

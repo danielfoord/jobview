@@ -9,3 +9,9 @@ src-tauri/gen/schemas/
 .devbox/
 .rustup/
 LICENSES.txt
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+google-client*.json
+client_secret*.json

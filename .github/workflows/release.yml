@@ -89,6 +89,10 @@ jobs:
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - run: node scripts/licences.mjs LICENSES.txt ${{ matrix.rust }}
       - run: npx tauri build --ci --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config src-tauri/release.conf.json -- --locked
+        env:
+          # How Google knows the app. Without them the user chooses a client file.
+          JOBVIEW_GOOGLE_CLIENT_ID: ${{ secrets.JOBVIEW_GOOGLE_CLIENT_ID }}
+          JOBVIEW_GOOGLE_CLIENT_SECRET: ${{ secrets.JOBVIEW_GOOGLE_CLIENT_SECRET }}
       - if: runner.os == 'macOS'
         run: scripts/check-macos-links.sh "$OUT/jobview"
       - name: Start the app

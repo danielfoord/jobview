@@ -1,8 +1,10 @@
 pub mod backup;
 mod cloud;
+mod google;
 mod mcp;
 #[cfg(target_os = "macos")]
 mod menu;
+mod place;
 pub mod plan;
 pub mod stepview;
 pub mod store;
