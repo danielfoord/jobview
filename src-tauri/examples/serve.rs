@@ -96,6 +96,10 @@ fn call(body: &[u8], store: &Mutex<Store>, backup: Option<&Backup>) -> Result<Ve
         Some("load") => store.state()?,
         Some("history") => return text(serde_json::json!(store.history()?)),
         Some("change") => store.change(serde_json::from_value(args["change"].take()).map_err(|e| e.to_string())?)?,
+        Some("preview") => {
+            let done = store.make(serde_json::from_value(args["change"].take()).map_err(|e| e.to_string())?, true)?;
+            return serde_json::to_vec(&done).map_err(|e| e.to_string());
+        }
         Some("export") => return export(&store.state()?, args["what"].as_str().unwrap_or_default()).map(String::into_bytes),
         Some(what @ ("mesh" | "show")) => {
             let model = store.model(args["item"].as_str().unwrap_or_default(), args["n"].as_u64().unwrap_or_default() as usize)?;

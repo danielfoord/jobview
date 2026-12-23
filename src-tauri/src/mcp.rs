@@ -5,11 +5,13 @@
 //! says which issue everything belongs to, and the client does the rest.
 
 use crate::backup::{Backup, Stand};
-use crate::store::{Bought, By, Change, ItemView, OrderView, State, Status, Store, Wait};
+use crate::store::{Bought, By, Change, Done, ItemView, OrderView, State, Status, Store, Wait, find_order, find_part};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::{BufRead, Write};
+
+mod edits;
 
 type Res<T> = Result<T, String>;
 
@@ -20,6 +22,9 @@ The project's GitHub issues hold the discussion; JobView holds what has been bou
 To compare the two, call `issues` and set it against `gh issue list` in the project's repository: an issue is ready to close when `settled` is true. \
 Several works orders and parts can share one issue. Read the issue's own acceptance criteria before proposing to close it, and ask the user first. \
 Record only what the user says or an issue shows has happened: never tick a step, record a purchase or set a price on a guess. \
+When a design changes, change the list with `change_list`: parts, what each works order takes, the works orders, notes and models. \
+Put all that belongs together in one call. Call it with `preview` first, show the user what it says it would do, with the doubts and the money, and call it again with `preview` false only once they agree. \
+Take quantities and part numbers from the design or the user, never from a guess, and don't write to the database any other way. \
 If the backup in `overview` is `found` and `fresh`, the database was lost: record nothing, and tell the user to open JobView and restore it. If the backup failed or has an `upload_error`, tell the user once. \
 If `overview` lists `problems`, the parts list has a fault: tell the user once. \
 An unknown price stays unknown, and a total is only complete if `to_spend_complete` says so. Nothing here orders anything.";
@@ -84,7 +89,7 @@ fn tools() -> Value {
             "name": name,
             "description": description,
             "inputSchema": { "type": "object", "properties": properties, "required": required, "additionalProperties": false },
-            "annotations": { "readOnlyHint": reads, "destructiveHint": name == "remove_purchase", "openWorldHint": false },
+            "annotations": { "readOnlyHint": reads, "destructiveHint": (["remove_purchase", "change_list"].contains(&name)), "openWorldHint": false },
         })
     };
     json!([
@@ -119,9 +124,22 @@ fn tools() -> Value {
         tool(
             "list_parts",
             "Bought parts with quantities, prices and shops.",
-            json!({ "show": { "enum": ["to_buy", "on_the_way", "here", "no_price", "all"], "description": "to_buy if left out" }, "search": { "type": "string" }, "issue": issue }),
+            json!({ "show": { "enum": ["to_buy", "on_the_way", "here", "no_price", "retired", "all"], "description": "to_buy if left out. Only retired and all have those that are retired" }, "search": { "type": "string" }, "issue": issue }),
             &[],
             true
+        ),
+        tool("get_part", "One part, bought or made, in full: what takes it, its note, model files, price and purchases.", json!({ "part": part }), &["part"], true),
+        tool(
+            "change_list",
+            "Change the list itself: add, change, replace or retire parts, say what a works order takes, add, change or remove works orders, edit notes, and give parts 3D models. \
+             The changes are made in order, all of them or none if one is refused, so a later one can name what an earlier one added. \
+             It gives what each does in words, what is doubtful about the result, and the money before and after. The user can undo it in the app's History, apart from notes and model files.",
+            json!({
+                "changes": { "type": "array", "minItems": 1, "items": { "oneOf": edits::changes() } },
+                "preview": { "type": "boolean", "description": "true, also if left out: only tells what would happen. false makes the changes: only after the user has agreed to the preview" },
+            }),
+            &["changes"],
+            false
         ),
         tool(
             "set_order_status",
@@ -139,7 +157,7 @@ fn tools() -> Value {
         ),
         tool(
             "add_note",
-            "Add a line to the user's notes on a works order: measurements, problems, changes. What is there stays.",
+            "Add a line to the user's notes on a works order: measurements, problems, changes. What is there stays: `change_list` can edit or remove it.",
             json!({ "order": order, "text": { "type": "string" } }),
             &["order", "text"],
             false
@@ -178,6 +196,8 @@ enum Call {
     ListOrders { status: Option<Status>, stage: Option<String>, issue: Option<u32> },
     GetOrder { order: String },
     ListParts { show: Option<Show>, search: Option<String>, issue: Option<u32> },
+    GetPart { part: String },
+    ChangeList { changes: Vec<Value>, preview: Option<bool> },
     SetOrderStatus { order: String, action: Action },
     TickSteps { order: String, steps: Vec<usize>, done: Option<bool> },
     AddNote { order: String, text: String },
@@ -203,6 +223,7 @@ enum Show {
     OnTheWay,
     Here,
     NoPrice,
+    Retired,
     All,
 }
 
@@ -238,12 +259,19 @@ fn call(store: &mut Store, backup: &Backup, name: &str, mut arguments: Value) ->
                     Show::OnTheWay => i.bought > i.arrived,
                     Show::Here => i.arrived > 0.0,
                     Show::NoPrice => i.packs_to_buy > 0.0 && i.item.price.is_none(),
+                    Show::Retired => i.item.retired,
                     Show::All => true,
                 };
                 let named = || [&i.item.name, &i.item.key, &i.item.supplier, &i.item.category].iter().any(|t| t.to_lowercase().contains(&search));
                 !i.item.made && shown && named() && (issue.is_none() || issue == i.item.issue)
             };
             json!(s.items.iter().filter(fits).map(|i| part(&s, i)).collect::<Vec<_>>())
+        }
+        Call::GetPart { part } => whole_part(&s, find_part(&s, &part, "part", |_| true)?),
+        Call::ChangeList { changes, preview } => {
+            let preview = preview.unwrap_or(true);
+            let done = store.make(Change::Edit { edits: edits::read(changes)? }, preview)?;
+            changed(&s, &done, preview)
         }
         Call::SetOrderStatus { order, action } => {
             let order = find_order(&s, &order)?.order.key.clone();
@@ -274,7 +302,7 @@ fn call(store: &mut Store, backup: &Backup, name: &str, mut arguments: Value) ->
         Call::RecordPurchases { lines, date, arrived } => {
             let mut bought = Vec::new();
             for l in lines {
-                let i = find_part(&s, &l.part)?;
+                let i = bought_part(&s, &l.part)?;
                 let packs = l.packs.unwrap_or(i.packs_to_buy);
                 if packs <= 0.0 {
                     return Err(format!("Nothing is left to buy of {}. Say how many packs were bought.", i.item.name));
@@ -295,10 +323,10 @@ fn call(store: &mut Store, backup: &Backup, name: &str, mut arguments: Value) ->
             json!({ "removed": purchase })
         }
         Call::SetPrice { part: key, price, shop, url } => {
-            let i = &find_part(&s, &key)?.item;
+            let i = &bought_part(&s, &key)?.item;
             let (supplier, url) = (shop.unwrap_or_else(|| i.supplier.clone()), url.unwrap_or_else(|| i.url.clone()));
             let s = store.change(Change::Price { item: i.key.clone(), price: Some(price), supplier, url })?;
-            part(&s, find_part(&s, &key)?)
+            part(&s, bought_part(&s, &key)?)
         }
     })
 }
@@ -311,18 +339,16 @@ fn number(o: &OrderView) -> String {
     format!("WO-{:03}", o.number)
 }
 
-fn find_order<'a>(s: &'a State, asked: &str) -> Res<&'a OrderView> {
-    let digits = asked.trim().to_ascii_uppercase();
-    let n: Option<i64> = digits.strip_prefix("WO-").unwrap_or(&digits).parse().ok();
-    s.orders.iter().find(|o| o.order.key == asked || Some(o.number) == n).ok_or_else(|| format!("There is no works order {asked}. list_orders has them all."))
+fn bought_part<'a>(s: &'a State, asked: &str) -> Res<&'a ItemView> {
+    find_part(s, asked, "bought part", |i| !i.item.made)
 }
 
-fn find_part<'a>(s: &'a State, asked: &str) -> Res<&'a ItemView> {
-    let low = asked.trim().to_lowercase();
-    let bought = || s.items.iter().filter(|i| !i.item.made);
-    bought().find(|i| i.item.key == asked || i.item.name.to_lowercase() == low).ok_or_else(|| {
-        let near: Vec<_> = bought().filter(|i| i.item.name.to_lowercase().contains(&low)).take(8).map(|i| i.item.name.as_str()).collect();
-        if near.is_empty() { format!("There is no bought part {asked}. list_parts has them all.") } else { format!("Which one: {}?", near.join("; ")) }
+/// What came of a call of `change_list`, or would.
+fn changed(before: &State, done: &Done, preview: bool) -> Value {
+    let money = |s: &State| json!({ "to_spend": s.money.to_spend, "parts_without_a_price": s.money.unpriced });
+    json!({
+        "made": !preview, "changes": done.says, "doubts": done.doubts, "still_to_buy": { "before": money(before), "after": money(&done.state) },
+        "next": if preview { "Nothing is changed yet. Show this to the user, and call again with preview false if they agree." } else { "Done. An open window of JobView shows it." },
     })
 }
 
@@ -351,7 +377,8 @@ fn wait(s: &State, w: &Wait) -> String {
 fn whole(s: &State, o: &OrderView) -> Value {
     let mut v = brief(s, o);
     let steps: Vec<_> = o.order.steps.iter().zip(&o.ticked).enumerate().map(|(n, (text, done))| json!({ "step": n + 1, "text": text, "done": done })).collect();
-    let parts: Vec<_> = o.order.parts.iter().chain(&o.order.needs).map(|(key, qty)| json!({ "part": name(s, key), "key": key, "quantity": qty })).collect();
+    let takes = |(key, qty): (&String, &f64), used_up: bool| json!({ "part": name(s, key), "key": key, "quantity": qty, "used_up": used_up });
+    let parts: Vec<_> = o.order.parts.iter().map(|p| takes(p, true)).chain(o.order.needs.iter().map(|p| takes(p, false))).collect();
     let next: Vec<_> = s
         .orders
         .iter()
@@ -363,6 +390,9 @@ fn whole(s: &State, o: &OrderView) -> Value {
     v["opens_the_way_to"] = json!(next);
     v["notes"] = json!(o.my_note);
     v["plan_note"] = json!(o.order.note);
+    v["hold"] = json!(o.order.hold);
+    v["after"] = json!(o.order.after.iter().map(|a| s.orders.iter().find(|x| x.order.key == *a).map_or(a.clone(), OrderView::title)).collect::<Vec<_>>());
+    v["makes"] = json!(o.order.item.as_ref().map(|i| json!({ "part": name(s, i), "quantity": o.order.qty })));
     v["file"] = json!(o.order.source);
     v["issue_url"] = json!(url(s, o.order.issue));
     v["started_on"] = json!(o.started_on);
@@ -384,8 +414,21 @@ fn part(s: &State, i: &ItemView) -> Value {
     let wait = i.item.gate.as_ref().filter(|_| !i.released && i.packs_to_buy > 0.0).and_then(|g| s.orders.iter().find(|o| o.order.key == *g)).map(number);
     json!({
         "part": i.item.name, "key": i.item.key, "category": i.item.category, "issue": i.item.issue, "unit": i.item.unit, "needed": i.needed, "here": i.arrived, "on_the_way": i.bought - i.arrived,
-        "packs_to_buy": i.packs_to_buy, "pack": i.item.pack, "price": i.item.price, "shop": i.item.supplier, "url": i.item.url, "do_not_order_before": wait, "purchases": purchases,
+        "packs_to_buy": i.packs_to_buy, "pack": i.item.pack, "price": i.item.price, "shop": i.item.supplier, "url": i.item.url, "do_not_order_before": wait, "retired": i.item.retired, "purchases": purchases,
     })
+}
+
+fn whole_part(s: &State, i: &ItemView) -> Value {
+    let mut v = part(s, i);
+    let orders = |fits: &dyn Fn(&&OrderView) -> bool| s.orders.iter().filter(fits).map(OrderView::title).collect::<Vec<_>>();
+    let uses = s.orders.iter().filter_map(|o| Some(json!({ "order": o.title(), "quantity": o.order.parts.get(&i.item.key).or(o.order.needs.get(&i.item.key))? })));
+    v["used_in"] = json!(uses.collect::<Vec<_>>());
+    v["made_by"] = json!(orders(&|o| o.order.item.as_ref() == Some(&i.item.key)));
+    v["maker_part_number"] = json!(i.item.mpn);
+    v["note"] = json!(i.item.note);
+    v["replaced_by"] = json!(i.item.replaced_by.as_ref().map(|k| name(s, k)));
+    v["models"] = json!(i.models.iter().map(|m| json!({ "model": m.id.map_or(json!(m.name), |id| json!(id)), "file": m.name, "there": m.path.is_some() })).collect::<Vec<_>>());
+    v
 }
 
 fn overview(s: &State, backup: &Backup) -> Value {
@@ -512,6 +555,83 @@ mod tests {
         assert!(ask(&mut s, "record_purchases", json!({ "lines": [{ "part": part }] })).is_err());
         ask(&mut s, "record_arrival", json!({ "purchases": [bought[0]["purchases"][0]["id"]] })).unwrap();
         assert_eq!(settled(&mut s, &issue), true);
+    }
+
+    #[test]
+    fn the_list_is_changed_after_a_preview() {
+        let mut s = store();
+        let part = |s: &mut Store, name: &str| ask(s, "get_part", json!({ "part": name }));
+        s.by = By::Mcp;
+        // Some would still have to be bought after the first pack, for a price that is known.
+        let some =
+            ask(&mut s, "list_parts", json!({})).unwrap().as_array().unwrap().iter().find(|p| p["packs_to_buy"].as_f64() > Some(1.0) && !p["price"].is_null()).unwrap().clone();
+        let old = some["part"].as_str().unwrap().to_string();
+        let order = part(&mut s, &old).unwrap()["used_in"][0]["order"].clone();
+        let takes = |s: &mut Store| ask(s, "get_order", json!({ "order": order })).unwrap()["parts"].as_array().unwrap().clone();
+        ask(&mut s, "record_purchases", json!({ "lines": [{ "part": old, "packs": 1, "paid": 5 }] })).unwrap();
+        let changes = json!([
+            { "do": "add_part", "name": "A better one", "category": "Electronics", "pack": 10, "url": "https://example.com/1" },
+            { "do": "retire_part", "part": old, "replaced_by": "A better one" },
+            { "do": "set_notes", "order": order, "text": "Buy the better one" },
+        ]);
+        let first = ask(&mut s, "change_list", json!({ "changes": changes })).unwrap();
+        assert_eq!((&first["made"], first["changes"].as_array().unwrap().len()), (&json!(false), 3));
+        assert_ne!(first["still_to_buy"]["before"], first["still_to_buy"]["after"]);
+        assert!(part(&mut s, "A better one").is_err() && s.history().unwrap().len() == 1, "a preview changes nothing");
+
+        assert_eq!(ask(&mut s, "change_list", json!({ "changes": changes, "preview": false })).unwrap()["made"], true);
+        assert!(takes(&mut s).iter().any(|p| p["part"] == "A better one") && !takes(&mut s).iter().any(|p| p["part"] == *old));
+        let was = part(&mut s, &old).unwrap();
+        assert_eq!((&was["retired"], &was["replaced_by"], was["purchases"].as_array().unwrap().len()), (&json!(true), &json!("A better one"), 1));
+        let listed = |s: &mut Store, show: &str| ask(s, "list_parts", json!({ "show": show })).unwrap().as_array().unwrap().iter().any(|p| p["part"] == *old);
+        assert!(!listed(&mut s, "to_buy") && listed(&mut s, "retired"));
+        assert_eq!(ask(&mut s, "get_order", json!({ "order": order })).unwrap()["notes"], "Buy the better one");
+        assert_eq!(s.history().unwrap()[0].by, "mcp");
+    }
+
+    #[test]
+    fn a_wrong_change_is_named_and_stops_the_others() {
+        let mut s = store();
+        let good = json!({ "do": "change_order", "order": "WO-001", "name": "Ask again" });
+        for (bad, why) in [
+            (json!({ "do": "change_part", "part": "mouse", "colour": "red" }), "Change 2: unknown field `colour`"),
+            (json!({ "do": "burn_part", "part": "mouse" }), "Change 2: unknown variant `burn_part`"),
+            (json!({ "do": "change_order", "order": "WO-002", "after": ["WO-002"] }), "wait for each other"),
+            (json!({ "do": "set_order_parts", "order": "WO-013", "parts": [{ "part": "flux capacitor", "quantity": 1 }] }), "Change 2 of 2: There is no part flux capacitor."),
+        ] {
+            let e = ask(&mut s, "change_list", json!({ "changes": [good, bad], "preview": false })).unwrap_err();
+            assert!(e.contains(why), "{e}");
+        }
+        assert_ne!(ask(&mut s, "get_order", json!({ "order": "WO-001" })).unwrap()["name"], "Ask again");
+    }
+
+    /// The schema is written by hand, so it could name a field that isn't there, or leave one out.
+    #[test]
+    fn the_schema_has_the_fields_of_each_change() {
+        fn sample(of: &Value) -> Value {
+            let kind = if of["type"].is_array() { &of["type"][0] } else { &of["type"] };
+            match kind.as_str() {
+                _ if of.get("const").is_some() => of["const"].clone(),
+                Some("string") => json!("x"),
+                Some("number" | "integer") => json!(1),
+                Some("boolean") => json!(true),
+                Some("array") => json!([sample(&of["items"])]),
+                Some("object") => of["properties"].as_object().unwrap().iter().map(|(k, v)| (k.clone(), sample(v))).collect::<serde_json::Map<_, _>>().into(),
+                _ => panic!("{of}"),
+            }
+        }
+        for one in edits::changes().as_array().unwrap() {
+            let mut whole = sample(one);
+            edits::read(vec![whole.clone()]).unwrap_or_else(|e| panic!("{e}: {whole}"));
+            // Serde names every field it knows when it meets one that it doesn't.
+            whole["nonsense"] = json!(1);
+            let e = edits::read(vec![whole.clone()]).unwrap_err();
+            let known = e.split("expected ").nth(1).unwrap().split('`').skip(1).step_by(2).map(String::from).collect::<std::collections::BTreeSet<_>>();
+            let told = one["properties"].as_object().unwrap().keys().filter(|k| *k != "do").cloned().collect();
+            assert_eq!(known, told, "{}", one["properties"]["do"]);
+            let needed: serde_json::Map<_, _> = one["required"].as_array().unwrap().iter().map(|k| (k.as_str().unwrap().to_string(), whole[k.as_str().unwrap()].clone())).collect();
+            edits::read(vec![needed.into()]).unwrap();
+        }
     }
 
     #[test]
