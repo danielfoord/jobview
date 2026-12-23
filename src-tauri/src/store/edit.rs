@@ -426,7 +426,11 @@ fn add_part(tx: &Transaction, now: &State, new: NewPart) -> Res<String> {
         return Err(format!("{name} is made, so it has no pack, price or shop."));
     }
     let gate = new.do_not_order_before.map(|o| find_order(now, &o).map(|o| o.order.key.clone())).transpose()?;
-    let key = new_key(tx, &name, "SELECT ?1 IN (SELECT key FROM item UNION SELECT item FROM purchase UNION SELECT item FROM price UNION SELECT item FROM model)")?;
+    let key = new_key(
+        tx,
+        &name,
+        "SELECT ?1 IN (SELECT key FROM item UNION SELECT item FROM purchase UNION SELECT item FROM source UNION SELECT item FROM sourced UNION SELECT item FROM searched UNION SELECT item FROM model)",
+    )?;
     let item = Item {
         key: key.clone(),
         name: name.clone(),
@@ -443,7 +447,7 @@ fn add_part(tx: &Transaction, now: &State, new: NewPart) -> Res<String> {
     };
     keep_part(tx, &item)?;
     if new.price.is_some() || !new.shop.is_empty() || !new.url.is_empty() {
-        set_price(tx, &key, new.price, new.shop.trim(), new.url.trim())?;
+        sources::save(tx, &key, &[], None, Quote { shop: new.shop, url: new.url, price: new.price, currency: POUNDS.into() }, false)?;
     }
     let mut uses = Vec::new();
     for u in &new.orders {
@@ -455,7 +459,8 @@ fn add_part(tx: &Transaction, now: &State, new: NewPart) -> Res<String> {
 }
 
 fn change_part(tx: &Transaction, now: &State, change: PartChange) -> Res<String> {
-    let i = &any_part(now, &change.part)?.item;
+    let view = any_part(now, &change.part)?;
+    let i = &view.item;
     let mut to = kept_part(tx, &i.key)?;
     let mut said = Vec::new();
     if let Some(name) = change.name {
@@ -481,8 +486,7 @@ fn change_part(tx: &Transaction, now: &State, change: PartChange) -> Res<String>
         to.pack = above_zero(pack, "The pack size")?;
         said.push(format!("pack of {pack}, was {}", i.pack));
         // The price was for the other pack, and nobody knows what this one costs.
-        if i.price.is_some() {
-            set_price(tx, &i.key, None, &i.supplier, &i.url)?;
+        if sources::forget_prices(tx, view)? {
             said.push("price unknown until you set the one for this pack".into());
         }
     }

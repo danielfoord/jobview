@@ -2,8 +2,12 @@ const pounds = new Intl.NumberFormat("en-GB", { style: "currency", currency: "GB
 const number = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 });
 const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
-/** Small parts cost fractions of a penny each: those get as many digits as they need. */
-export function money(v: number): string {
+/**
+ * Small parts cost fractions of a penny each: those get as many digits as they need. Another currency is written as
+ * it was quoted, with its letters where the sign alone could mean several, as in US$12.50.
+ */
+export function money(v: number, currency = "GBP"): string {
+  if (currency !== "GBP") return new Intl.NumberFormat("en-GB", { style: "currency", currency, maximumFractionDigits: 4 }).format(v);
   return v > 0 && v < 1 && Math.abs(v * 100 - Math.round(v * 100)) > 1e-9 ? `£${v.toFixed(3)}` : pounds.format(v);
 }
 
@@ -37,9 +41,14 @@ export function sum(known: number, missing: string): string {
   return known > 0 ? `at least ${money(known)} + ${missing}` : missing;
 }
 
-/** What someone typed as pounds. Null if empty, NaN if it isn't an amount. */
-export function readMoney(text: string): number | null {
-  const t = text.trim().replace(/^£\s*/, "").replace(/,(?=\d{3}\b)/g, "");
+/** The signs that may be typed before an amount. */
+const SIGNS: Record<string, string> = { GBP: "£", EUR: "€", USD: "$", CNY: "¥", JPY: "¥" };
+
+/** What someone typed as an amount, in pounds unless said otherwise. Null if empty, NaN if it isn't one. */
+export function readMoney(text: string, currency = "GBP"): number | null {
+  const typed = text.trim();
+  const sign = SIGNS[currency];
+  const t = (sign && typed.startsWith(sign) ? typed.slice(sign.length).trim() : typed).replace(/,(?=\d{3}\b)/g, "");
   if (!t) return null;
   return /^\d*\.?\d+$|^\d+\.$/.test(t) ? Number(t) : NaN;
 }

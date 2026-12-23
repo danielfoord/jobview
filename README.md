@@ -23,6 +23,8 @@ Everything works from the keyboard too: ⌘1 to ⌘4 for the pages, arrow keys i
 
 **It never orders anything.** You buy the part, then record it here. A part without a price says so, and so does one that isn't designed yet. A total that lacks any of those reads "at least", with how many are missing.
 
+**It says which parts nobody knows where to buy.** Those still to buy without a shop or a link are flagged in Buying and on the works orders that need them, counted on What's next, and listed under No source. If you searched and found nothing, note where: the part then shows that, with the date.
+
 ## Install
 
 Download JobView from [Releases](https://github.com/danielfoord/jobview/releases):
@@ -137,6 +139,12 @@ When the design changes, change the list: in the window, or by asking Claude Cod
 
 Your changes outlive a new version of the built-in plan.
 
+## Where to buy a part
+
+A part can have several sources, each with a shop, a link and a price. All but one of those may be missing: a shop and a link can be saved while the price is still unknown. The first source is the one you buy from. "Buy from this one" puts another one first, for when a shop runs out.
+
+A price can be in another currency. It is shown as quoted and never converted, so it is in no total: the totals are in pounds, and say how many parts aren't priced in pounds. What you paid is always in pounds.
+
 ## Claude Code
 
 JobView is also an MCP server, so that Claude Code can read and record what the app shows. Choose JobView ▸ Claude Code… (in the status bar on Windows and Linux) and add it. The same window removes it. It is then there in every project, from the next start of Claude Code. JobView lets Claude Code's own command change the settings, so you can do the same in a terminal. On macOS, with JobView in Applications:
@@ -151,6 +159,7 @@ Then, while working on the project, ask for example:
 - "Which CJ4 issues are settled in JobView but still open on GitHub?"
 - "The panel screws arrived. Record it."
 - "The panels use M3 × 12 screws now instead of M3 × 10. Change the list."
+- "Which parts have no source? Find me a shop for each, and note those that you can't find."
 - "I finished step 3 of WO-019. The regulator gives 3.31 V: note that."
 
 It has the app's rules: an order that isn't ready can't be started, and nothing is ever ordered. An open window shows a change within a second; it doesn't have to be open. JobView itself never talks to GitHub: it says what belongs to which issue, and Claude Code uses `gh`.
@@ -201,6 +210,7 @@ The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (t
 | `src-tauri/src/store.rs` | The database and all the rules |
 | `src-tauri/src/log.rs`, `src/screen.ts` | The error log, and what a page shows when it can't be drawn |
 | `src-tauri/src/store/edit.rs` | Changing the list: its parts, what each works order takes, and the works orders |
+| `src-tauri/src/store/sources.rs` | The part of the rules about where to buy a part |
 | `src-tauri/src/stepview.rs` | Reading a model, and opening it in StepView |
 | `src-tauri/src/backup.rs` | The backup, and restoring it |
 | `src-tauri/src/place.rs`, `src-tauri/src/google.rs` | Where the backup is kept: a folder, or Google Drive |
