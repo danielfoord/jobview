@@ -1,5 +1,4 @@
 use super::*;
-use crate::plan::{Item, Line as OldLine, Order as OldOrder, Snapshot};
 use crate::project::{DesignFile, is_key};
 use serde_json::{Value, json};
 
@@ -38,44 +37,51 @@ fn keep(project: &Project) -> Kept {
     Kept(Store::create(&dir.join("project"), &dir.join("data"), project), dir)
 }
 
-pub(crate) fn snapshot() -> Snapshot {
-    serde_json::from_str(include_str!("../../../projects/cj4/snapshot.json")).unwrap()
+/// A made-up project with something of everything, beside a design whose files are empty.
+pub(crate) fn observatory() -> Kept {
+    let s = store(&made_up());
+    let design = s.path().parent().unwrap();
+    std::fs::create_dir(design.join(".git")).unwrap();
+    lay_out(design);
+    s
 }
 
-pub(crate) fn cj4() -> Kept {
-    store(&snapshot())
+pub(crate) fn made_up() -> Project {
+    Folder(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/observatory")).read().unwrap().0
 }
 
-pub(crate) fn store(plan: &Snapshot) -> Kept {
-    keep(&crate::import::of_plan(plan).unwrap())
+/// The files that the made-up project names in its design.
+pub(crate) fn lay_out(design: &Path) {
+    for file in made_up().parts.iter().flat_map(|p| &p.design_files) {
+        let file = design.join(&file.file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, "").unwrap();
+    }
 }
 
-fn new_part(key: &str, name: &str) -> Item {
-    Item { key: key.into(), name: name.into(), pack: 1.0, category: "Things".into(), price: Some(0.1), ..Default::default() }
+pub(crate) fn store(project: &Project) -> Kept {
+    keep(project)
 }
 
 /// Two boxes with a lid and four screws each go into a crate.
-pub(crate) fn plan() -> Snapshot {
-    let made = |key: &str, name: &str| Item { made: true, price: None, ..new_part(key, name) };
-    let line = |parent: &str, child: &str, qty: f64| OldLine { parent: parent.into(), child: child.into(), qty };
-    let order = |key: &str, qty: f64, parts: &[(&str, f64)]| OldOrder {
-        key: key.into(),
+pub(crate) fn plan() -> Project {
+    let part = |key: &str, name: &str| Part { key: key.into(), name: name.into(), pack: 1.0, category: "Things".into(), ..Default::default() };
+    let bought = |key: &str, name: &str| Part { sources: vec![Source { price: Some(0.1), currency: POUNDS.into(), ..Default::default() }], ..part(key, name) };
+    let made = |key: &str, name: &str| Part { made: true, ..part(key, name) };
+    let order = |number: i64, key: &str, qty: f64, parts: &[(&str, f64)]| Order {
+        key: project::order_key(number),
         item: Some(key.into()),
         qty,
         name: format!("Make {key}"),
         stage: "Work".into(),
         parts: parts.iter().map(|(k, q)| (k.to_string(), *q)).collect(),
-        steps: vec!["Do it".into()],
+        steps: vec![Step { text: "Do it".into(), done: false }],
         ..Default::default()
     };
-    Snapshot {
-        name: "Crate".into(),
-        root: "crate".into(),
-        commit: "one".into(),
-        stages: vec!["Work".into()],
-        items: vec![new_part("screw", "Screw"), new_part("lid", "Lid"), new_part("glue", "Glue"), made("box", "Box"), made("crate", "Crate")],
-        lines: vec![line("box", "screw", 4.1), line("box", "lid", 1.0), line("box", "glue", 0.1), line("crate", "box", 2.0)],
-        orders: vec![order("box", 2.0, &[("screw", 8.2), ("lid", 2.0), ("glue", 0.2)]), order("crate", 1.0, &[("box", 2.0)])],
+    Project {
+        about: project::About { name: "Crate".into(), root: "crate".into(), stages: vec!["Work".into()], last_order: 2, ..Default::default() },
+        parts: vec![bought("screw", "Screw"), bought("lid", "Lid"), bought("glue", "Glue"), made("box", "Box"), made("crate", "Crate")],
+        orders: vec![order(1, "box", 2.0, &[("screw", 8.2), ("lid", 2.0), ("glue", 0.2)]), order(2, "crate", 1.0, &[("box", 2.0)])],
         ..Default::default()
     }
 }
@@ -363,7 +369,7 @@ fn model_files_are_added_replaced_and_removed() {
     };
 
     let mut p = plan();
-    p.items[0].models = vec![crate::plan::Model { file: "screw.step".into(), parts: vec![] }];
+    p.parts[0].design_files = vec![DesignFile { file: "screw.step".into(), parts: vec![] }];
     let mut s = store(&p);
     let copies = s.path().join("models");
     let kept = || std::fs::read_dir(copies.join("lid")).map_or(0, |d| d.count());
@@ -413,7 +419,7 @@ fn a_window_that_is_open_sees_what_another_program_changed_on_every_screen() {
 
 /// The project as somebody left it who doesn't know the rules.
 fn problems(change: impl Fn(&mut Project)) -> (State, Vec<String>) {
-    let mut p = crate::import::of_plan(&plan()).unwrap();
+    let mut p = plan();
     change(&mut p);
     let state = keep(&p).state().unwrap();
     for what in ["buying", "bom", "orders"] {
@@ -452,21 +458,57 @@ fn a_circle_is_named_and_has_an_end() {
 }
 
 #[test]
-fn a_missing_model_file_is_named() {
-    let design = folder("design");
-    let mut p = crate::import::of_plan(&plan()).unwrap();
-    p.parts[1].design_files = ["lid.stl", "gone.stl"].map(|f| DesignFile { file: f.into(), parts: vec![] }).into();
-    let mut s = keep(&p);
-    assert!(s.state().unwrap().problems.is_empty(), "nobody said where the design is");
-    std::fs::write(design.join("lid.stl"), "").unwrap();
-    let now = s.change(Change::Folder { path: design.to_string_lossy().into_owned() }).unwrap();
-    assert_eq!(now.problems.iter().map(|p| p.text.as_str()).collect::<Vec<_>>(), ["The model file gone.stl of Lid isn't there."]);
-    assert_eq!(now.problems[0].item.as_deref(), Some("lid"));
-    std::fs::remove_dir_all(&design).unwrap();
-    assert!(s.state().unwrap().problems[0].text.starts_with("The folder with the design isn't there"));
+fn a_file_of_the_design_is_looked_for_in_the_repository() {
+    let mut p = plan();
+    p.parts[1].design_files = ["parts/lid.stl", "gone.stl"].map(|f| DesignFile { file: f.into(), parts: vec![] }).into();
+    let s = keep(&p);
+    let texts = |s: &Store| s.state().unwrap().problems.iter().map(|p| p.text.clone()).collect::<Vec<_>>();
+    let gone = "The model file gone.stl of Lid isn't there.";
+    // In no repository: in the project's own folder.
+    std::fs::create_dir_all(s.path().join("parts")).unwrap();
+    std::fs::write(s.path().join("parts/lid.stl"), "").unwrap();
+    assert_eq!(texts(&s), [gone]);
+    assert_eq!(s.state().unwrap().problems[0].item.as_deref(), Some("lid"));
+    // In one: beside the project. In a worktree `.git` is a file.
+    let root = s.path().parent().unwrap().to_path_buf();
+    std::fs::write(root.join(".git"), "gitdir: elsewhere").unwrap();
+    assert_eq!(texts(&s), ["The model file parts/lid.stl of Lid isn't there.", gone]);
+    std::fs::create_dir_all(root.join("parts")).unwrap();
+    std::fs::write(root.join("parts/lid.stl"), "").unwrap();
+    assert_eq!(texts(&s), [gone]);
+    assert_eq!(s.model("lid", 0).unwrap().path.unwrap(), root.join("parts/lid.stl").to_string_lossy());
+    #[cfg(unix)]
+    {
+        let outside = folder("outside");
+        std::fs::write(outside.join("x.stl"), "").unwrap();
+        std::os::unix::fs::symlink(outside.join("x.stl"), root.join("gone.stl")).unwrap();
+        assert_eq!(texts(&s), [gone], "a link out of the repository isn't followed");
+        std::fs::remove_dir_all(outside).unwrap();
+    }
     std::fs::create_dir_all(s.path().join("models/cap")).unwrap();
     std::fs::write(s.path().join("models/cap/cap.stl"), "").unwrap();
-    assert!(s.state().unwrap().problems.iter().any(|p| p.text.contains("models/cap is for a part")));
+    assert!(texts(&s).iter().any(|p| p.contains("models/cap is for a part")));
+
+    let s = observatory();
+    assert_eq!(texts(&s), Vec::<String>::new());
+    std::fs::remove_dir_all(s.path().parent().unwrap().join(".git")).unwrap();
+    assert_eq!(texts(&s), ["9 model files aren't there, from desk/screen.step to desk/frame.step."], "said once, when the design isn't there at all");
+}
+
+#[test]
+fn the_project_beside_a_design_is_found_from_the_design() {
+    let s = store(&plan());
+    let root = s.path().parent().unwrap().to_path_buf();
+    std::fs::create_dir_all(root.join("frame/drawings")).unwrap();
+    assert_eq!(project::near(&root.join("frame")), None, "that isn't a repository");
+    std::fs::create_dir(root.join(".git")).unwrap();
+    for from in ["", "frame/drawings", "project", "project/orders"] {
+        assert_eq!(project::near(&root.join(from)).as_deref(), Some(s.path()), "{from}");
+    }
+    std::fs::create_dir(root.join("other")).unwrap();
+    std::fs::write(root.join("other/jobview.toml"), "").unwrap();
+    assert_eq!(project::near(&root), None, "which of the two?");
+    assert_eq!(project::near(&root.join("project")).as_deref(), Some(s.path()));
 }
 
 #[test]
@@ -506,8 +548,7 @@ fn text(s: &Store, name: &str) -> String {
 
 /// A project with something in every field there is.
 fn full() -> Kept {
-    let mut p = crate::import::of_plan(&plan()).unwrap();
-    p.about.design_commit = "2da8d1303, with changes".into();
+    let mut p = plan();
     p.parts[0] = Part {
         mpn: "ISO 4762 \"M3\"".into(),
         unit: "m".into(),
@@ -545,7 +586,7 @@ fn full() -> Kept {
 
 #[test]
 fn what_is_read_and_written_again_is_the_same_text() {
-    for s in [full(), cj4()] {
+    for s in [full(), observatory()] {
         let (project, _) = s.folder.read().unwrap();
         let again = keep(&project);
         assert_eq!(files(&again), files(&s));
@@ -560,7 +601,7 @@ fn what_is_read_and_written_again_is_the_same_text() {
 
 #[test]
 fn a_small_change_touches_only_its_own_file() {
-    let mut s = cj4();
+    let mut s = observatory();
     // Somebody laid this one out by hand.
     let by_hand = format!("# mine\n{}", text(&s, "orders/WO-007.toml").replace(" = ", "   =   "));
     write(&s, "orders/WO-007.toml", &by_hand);
@@ -579,7 +620,7 @@ fn a_small_change_touches_only_its_own_file() {
     assert_eq!(differ(&before, &s), ["purchases.toml"]);
     let before = files(&s);
     done(&mut s, json!([{ "do": "add_order", "name": "Look", "stage": "Panels", "steps": ["Look."] }]));
-    assert_eq!(differ(&before, &s), ["jobview.toml", &format!("orders/WO-{:03}.toml", snapshot().orders.len() + 1)]);
+    assert_eq!(differ(&before, &s), ["jobview.toml", &format!("orders/WO-{:03}.toml", made_up().orders.len() + 1)]);
     assert_eq!(text(&s, "orders/WO-007.toml"), by_hand);
 }
 
@@ -699,7 +740,7 @@ fn stopping_between_two_files_leaves_something_that_can_be_read() {
 fn nothing_leads_out_of_the_folder() {
     for bad in ["", ".", "..", "../x", "a/b", "a\\b", "C:", "nul", "Com1.x", ".git", "x ", "x.", "a\nb", &"x".repeat(101)] {
         assert!(!is_key(bad), "{bad:?}");
-        let mut p = crate::import::of_plan(&plan()).unwrap();
+        let mut p = plan();
         p.parts[0].key = bad.into();
         let dir = folder("escape");
         assert!(Store::create(&dir.join("p"), &dir.join("d"), &p).is_err(), "{bad:?}");
@@ -712,7 +753,7 @@ fn nothing_leads_out_of_the_folder() {
     for file in ["../x.step", "/etc/x.step", "a/../../x.step", "C:/x.step", "a\\\\b.step"] {
         let good = text(&s, "parts.toml");
         write(&s, "parts.toml", &good.replace("panel/face 1.step", file));
-        assert!(s.state().unwrap_err().contains("design's folder"), "{file}");
+        assert!(s.state().unwrap_err().contains("by its path in the repository"), "{file}");
         write(&s, "parts.toml", &good);
     }
     s.state().unwrap();

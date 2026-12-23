@@ -15,20 +15,20 @@ type Res<T> = Result<T, String>;
 
 const VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
-const INSTRUCTIONS: &str = "JobView keeps the parts list, purchases and works orders of a build in a project folder of plain TOML files, which the user commits to git. \
+const INSTRUCTIONS: &str = "JobView keeps the parts list, purchases and works orders of a build in a project folder of plain TOML files, which the user commits to git, often in the repository of the design it is for. `design_folder` in `overview` is where the paths of design files start. \
 Use these tools to change it: they check the rules, and one call changes every file that belongs to it. Editing the files by hand is possible too, and JobView says what is wrong with them, but it can't be checked before. \
 Record only what the user says has happened: never tick a step, record a purchase or set a price on a guess. \
-When a design changes, change the list with `change_list`: parts, what each works order takes, the works orders, comments and models. \
+When a design changes in a way that changes what it takes, change the list with `change_list`: parts, what each works order takes, the works orders, comments and models. \
 Put all that belongs together in one call. Call it with `preview` first, show the user what it says it would do, with the doubts and the money, and call it again with `preview` false only once they agree. \
 Take quantities and part numbers from the design or the user, never from a guess. \
 Every part and works order has `comments`, one text in Markdown: what to know about it, measurements, decisions, and links to what is discussed elsewhere. \
 In `overview`, `uncommitted` has the project's files that aren't in git yet. Commit them only if the user asks. \
-`design` has the commits in the design's repository since the one the list was made from, as of when JobView's window last asked its server. Look at them to see whether they change parts or quantities, and propose that with `change_list`; don't say the list is wrong before you have. \
 If `overview` lists `problems`, the parts list has a fault: tell the user once. If a tool says that a file can't be read, show the user the file, the line and the reason: nothing can be recorded until it is right. \
 A source is a real shop or page that sells the part, never a guess. A price in another currency is kept as quoted: never convert it. Totals are in pounds and count such parts as `foreign`. \
 An unknown price stays unknown, and a total is only complete if `to_spend_complete` says so. Nothing here orders anything.";
 
-const NO_PROJECT: &str = "No JobView project was found. Start Claude Code in a project's folder, open the project once in JobView, or set JOBVIEW_PROJECT to its folder.";
+const NO_PROJECT: &str =
+    "No JobView project was found. Start Claude Code in a project's folder or its repository, open the project once in JobView, or set JOBVIEW_PROJECT to its folder.";
 
 /// Answers until the client closes the connection.
 /// `folder`: the project, or nothing if none was found.
@@ -104,7 +104,7 @@ fn tools() -> Value {
     json!([
         tool(
             "overview",
-            "How the build stands: orders by status, what can start now, what is in progress, deliveries on their way, the money, the files that aren't committed to git, and what has changed in the design's repository since the list was made from it.",
+            "How the build stands: orders by status, what can start now, what is in progress, deliveries on their way, the money and the files that aren't committed to git.",
             json!({}),
             &[],
             true
@@ -503,11 +503,11 @@ fn overview(s: &State) -> Value {
         .collect();
     let git = crate::git::view(Path::new(&s.project));
     json!({
-        "project": s.name, "folder": s.project, "design_commit": s.commit,
+        "project": s.name, "folder": s.project, "design_folder": s.design,
         "orders": { "waiting": of(Status::Waiting).count(), "ready": of(Status::Ready).count(), "started": of(Status::Started).count(), "done": of(Status::Done).count() },
         "ready": of(Status::Ready).map(|o| brief(s, o)).collect::<Vec<_>>(),
         "started": of(Status::Started).map(|o| brief(s, o)).collect::<Vec<_>>(),
-        "on_the_way": coming, "money": s.money, "uncommitted": git.changed, "unpushed_commits": git.unpushed, "design": crate::repo::view(s.folder.as_deref(), &s.commit, false), "parts_without_a_source": s.no_source, "problems": s.problems.iter().map(|p| &p.text).collect::<Vec<_>>(),
+        "on_the_way": coming, "money": s.money, "uncommitted": git.changed, "unpushed_commits": git.unpushed, "parts_without_a_source": s.no_source, "problems": s.problems.iter().map(|p| &p.text).collect::<Vec<_>>(),
     })
 }
 
@@ -515,10 +515,10 @@ fn overview(s: &State) -> Value {
 mod tests {
     use super::*;
 
-    use crate::store::tests::{Kept, cj4};
+    use crate::store::tests::{Kept, observatory};
 
     fn store() -> Kept {
-        cj4()
+        observatory()
     }
 
     fn ask(store: &mut Kept, tool: &str, arguments: Value) -> Res<Value> {

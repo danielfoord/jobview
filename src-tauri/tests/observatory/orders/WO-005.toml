@@ -1,0 +1,16 @@
+# JobView writes this file, and you can edit it too. Lines like this one aren't kept.
+
+name = "Try a button"
+stage = "Trial pieces"
+makes = "button-trial"
+
+[parts]
+LED-W = 2
+SW-6 = 1
+"Resistor 330 Ω, 0603" = 2
+
+[[steps]]
+text = "Solder it."
+
+[[steps]]
+text = "Press it a hundred times."

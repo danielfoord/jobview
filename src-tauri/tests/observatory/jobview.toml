@@ -1,0 +1,7 @@
+# JobView writes this file, and you can edit it too. Lines like this one aren't kept.
+
+format = 1
+name = "Garden observatory"
+root = "observatory"
+stages = ["Decide and measure", "Trial pieces", "Circuit boards", "Prints", "Panels", "Observatory", "First light"]
+last_order = 20

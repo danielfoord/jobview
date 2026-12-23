@@ -162,7 +162,7 @@ fn a_wrong_source_is_refused() {
         assert!(e.contains(why), "{e}");
     }
     assert!(s.change(Change::Source { item: key.clone(), id: Some(0), quote: quote("Shop", "", None, ""), first: false }).is_err());
-    assert!(s.change(add("station", quote("Shop", "", None, ""))).is_err(), "a made part isn't bought");
+    assert!(s.change(add("observatory", quote("Shop", "", None, ""))).is_err(), "a made part isn't bought");
     assert!(item(&s.state().unwrap(), &key).sources.is_empty(), "nothing is left behind");
 }
 

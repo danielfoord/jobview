@@ -43,9 +43,6 @@ pub struct About {
     pub root: String,
     /// In the order of work.
     pub stages: Vec<String>,
-    /// The commit of the design that the list was made from.
-    #[serde(default)]
-    pub design_commit: String,
     /// The highest number that a works order ever had, so that none is used again.
     #[serde(default)]
     pub last_order: i64,
@@ -92,7 +89,7 @@ pub struct Part {
     /// Where it can be bought. It is bought from the first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<Source>,
-    /// What it looks like, in the repository of the design. The best one is first.
+    /// What it looks like: files of the design, by their paths in the repository. The best one is first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub design_files: Vec<DesignFile>,
 }
@@ -347,11 +344,11 @@ fn quantities<'de, D: Deserializer<'de>>(from: D) -> Result<Quantities, D::Error
         None => Ok(all),
     }
 }
-/// A path in the design's repository, and not out of it.
+/// A path in the repository, and not out of it.
 fn inside<'de, D: Deserializer<'de>>(from: D) -> Result<String, D::Error> {
     use std::path::Component;
     let fits = |t: &String| !t.is_empty() && !t.contains([':', '\\']) && Path::new(t).components().all(|c| matches!(c, Component::Normal(_)));
-    checked(from, fits, "that isn't a file in the design's folder: write it like panel/face.step")
+    checked(from, fits, "write a file of the design by its path in the repository, like panel/face.step")
 }
 
 // ------------------------------------------------------------------ text
@@ -741,6 +738,26 @@ pub fn is_own(path: &str) -> bool {
 /// The project in this folder, or in one above it.
 pub fn around(folder: &Path) -> Option<PathBuf> {
     folder.ancestors().find(|f| f.join(MAIN).is_file()).map(Path::to_path_buf)
+}
+
+/// The project that somebody in this folder means: the one it is in, or else the only one directly in the repository,
+/// such as `workshop/` beside the design.
+pub fn near(folder: &Path) -> Option<PathBuf> {
+    around(folder).or_else(|| {
+        let all = fs::read_dir(repository(folder)?).ok()?.flatten().map(|e| e.path());
+        let mut all = all.filter(|f| f.join(MAIN).is_file());
+        all.next().filter(|_| all.next().is_none())
+    })
+}
+
+/// The repository that a folder is in. In a worktree `.git` is a file.
+fn repository(folder: &Path) -> Option<&Path> {
+    folder.ancestors().find(|f| f.join(".git").exists())
+}
+
+/// Where the design's files are named from: the repository, or the project's own folder if it is in none.
+pub fn design(project: &Path) -> &Path {
+    repository(project).unwrap_or(project)
 }
 
 /// A key for something new, from its name.

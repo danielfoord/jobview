@@ -1,0 +1,10 @@
+# JobView writes this file, and you can edit it too. Lines like this one aren't kept.
+
+name = "Measure the site"
+stage = "Decide and measure"
+
+[[steps]]
+text = "Measure the ground."
+
+[[steps]]
+text = "Mark the four corners."

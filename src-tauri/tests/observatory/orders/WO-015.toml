@@ -1,0 +1,10 @@
+# JobView writes this file, and you can edit it too. Lines like this one aren't kept.
+
+name = "Shelf for the camera"
+stage = "Observatory"
+makes = "shelf"
+hold = "Waits for its design."
+after = ["WO-003"]
+
+[[steps]]
+text = "Make it."

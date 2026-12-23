@@ -7,7 +7,7 @@ import { about, lookUp, screen } from "./screen.ts";
 import * as begin from "./start.ts";
 import { themeButton } from "./theme.ts";
 import { after, fillThumbs } from "./thumbs.ts";
-import type { Change, Claude, Item, Order, Repo, Source, State, Status } from "./types.ts";
+import type { Change, Claude, Item, Order, Source, State, Status } from "./types.ts";
 import { offerUpdates } from "./updates.ts";
 import { Viewer } from "./viewer.ts";
 
@@ -15,7 +15,6 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const [nav, tools, list, main, detail, status, message] = [$("nav"), $("tools"), $("list"), $("main"), $("detail"), $("status"), $("message")];
 const searchBox = $<HTMLInputElement>("search");
 const record = $<HTMLDialogElement>("record");
-const designBox = $<HTMLDialogElement>("design");
 const claudeBox = $<HTMLDialogElement>("claude");
 const problemsBox = $<HTMLDialogElement>("problems");
 
@@ -34,11 +33,6 @@ let selected: string | null = null;
 /** Which of its rows is meant, if the part is in several places. */
 let spot: string | null = null;
 let search = "";
-/** The design's repository, once known. */
-let repo: Repo | undefined;
-/** When its server was last asked, and what came of it. */
-let looked: { at: number; error: string | null } | undefined;
-let looking = false;
 const filter: Record<string, string> = { orders: "all", buying: "buy" };
 const open = new Set<string>();
 /** Closed by hand during a search, which opens everything it finds. */
@@ -149,9 +143,7 @@ function next(): Html {
   const { spent, to_spend, unpriced, foreign, undesigned, paid_unknown } = state.money;
   const made = (o: Order) => (o.makes ? items.get(o.makes) : undefined);
   const row = (o: Order, more: Value) => html`<li data-order="${o.key}">${thumb(made(o))}<span class="grow">${orderLink(o)}</span><span class="muted">${more}</span></li>`;
-  const lost = !state.folder && state.items.some((i) => i.models.some((m) => m.id === null));
   return html`
-    ${lost && html`<p class="notice"><span class="grow">Tell JobView where the design is on this computer to see its parts in 3D.</span><button class="small" data-folder>Choose the folder…</button></p>`}
     <dl class="totals">
       <div><dt>Works orders done</dt><dd>${is("done").length} of ${all.length}</dd></div>
       <div><dt>Spent</dt><dd>${!spent_complete && atLeast}${money(spent)}</dd><p class="${!spent_complete && "part-of"}">${paid_unknown > 0 && `+ ${plural(paid_unknown, "purchase")} without an amount`}</p></div>
@@ -165,7 +157,6 @@ function next(): Html {
       </div>
       <div class="col">
         ${deliveries()}
-        ${newCommits()}
         ${card("Buy next", wanted.length ? html`<ul class="rows">${wanted.map(({ o, l }) => row(o, `${plural(l.buy.length, "part")}, ${priced(l.cost, l.unknown)}`))}</ul>` : none("Nothing right now."), html`<span class="plain">All that these orders lack</span>`)}
       </div>
     </div>`;
@@ -173,11 +164,6 @@ function next(): Html {
 
 /** In front of a total that isn't complete. */
 const atLeast = html`<small>at least </small>`;
-
-const commitRow = ({ id, on, subject }: Repo["commits"][number]) => html`<li title="${id}"><span class="grow">${subject}</span><span class="muted">${day(on)}</span></li>`;
-
-/** What has changed in the design since the list was made. */
-const newCommits = (): Value => !!repo?.newer && card("New in the design since the list", html`<ul class="rows commits">${repo.commits.slice(0, 5).map(commitRow)}</ul>`, repo.newer > 5 && html`<button class="link" data-design>All ${repo.newer}…</button>`);
 
 /** What is on its way, by shop and day. */
 function deliveries(): Html[] {
@@ -302,7 +288,7 @@ function modelCard(i: Item): Html {
   const base = (name: string) => name.split("/").pop()!;
   const label = (x: typeof m) => (x.parts.length ? `In ${base(x.name)}` : base(x.name));
   return html`<div class="card">
-    <div class="view" ${m.path && html`data-view="${i.key}" data-n="${n}"`}>${!m.path && html`<p>${m.id === null && !state.folder ? html`<button data-folder>Choose the design's folder…</button>` : `${m.name} isn't there.`}</p>`}</div>
+    <div class="view" ${m.path && html`data-view="${i.key}" data-n="${n}"`}>${!m.path && html`<p>${m.name} isn't there.</p>`}</div>
     <div class="model-bar">
       ${i.models.length > 1 && html`<div class="group" role="group" aria-label="Model file">${i.models.map((x, at) => html`<button class="small" data-model="${i.key}" data-n="${at}" aria-pressed="${String(at === n)}" title="${x.name}">${label(x)}</button>`)}</div>`}
       ${m.path && html`<button class="small" data-stepview="${i.key}" data-n="${n}" title="${m.name}">Open in StepView</button><button class="small" data-fit>Fit</button>`}
@@ -584,7 +570,7 @@ function drawStatus(): void {
   const [text, bad] = changes.inShort();
   const last = (path: string) => path.split(/[\\/]/).pop();
   status.innerHTML = html`<span class="grow">${left || `Spent ${sum(spent, paid_unknown ? `${plural(paid_unknown, "purchase")} without an amount` : "")}, still to buy ${sum(to_spend, unknowns({ unpriced, foreign, undesigned }))}`}</span>
-    ${edit.waits() > 0 && html`<button class="link waiting" data-waiting title="See them, and make them together">${plural(edit.waits(), "change")} not made yet</button>`}<button class="link ${bad && "bad"}" data-page="commits" title="${state.project}">Project: ${last(state.project)}${text && `, ${text}`}</button><button class="link" data-design title="The folder with the design, and its repository">${state.folder ? `Design: ${last(state.folder)}` : "Design: no folder chosen"}${!!repo?.newer && `, ${plural(repo.newer, "new commit")}`}</button>${!api.hasMenu() && html`<button class="link" data-start="new">New project</button><button class="link" data-start="open">Open folder</button><button class="link" data-log>Error log</button><button class="link" data-claude>Claude Code</button><button class="link" data-updates>Check for updates</button>`}`.text;
+    ${edit.waits() > 0 && html`<button class="link waiting" data-waiting title="See them, and make them together">${plural(edit.waits(), "change")} not made yet</button>`}<button class="link ${bad && "bad"}" data-page="commits" title="${state.project}">Project: ${last(state.project)}${text && `, ${text}`}</button>${!api.hasMenu() && html`<button class="link" data-start="new">New project</button><button class="link" data-start="open">Open folder</button><button class="link" data-log>Error log</button><button class="link" data-claude>Claude Code</button><button class="link" data-updates>Check for updates</button>`}`.text;
 }
 
 /** Reads how the project stands in git. Nobody waits for it. */
@@ -607,73 +593,6 @@ async function gitDo(what: "init" | "commit" | "push" | "remote"): Promise<void>
   };
   await changes.act(what, draw).then((text) => text && say(text), (e) => say(String(e), true));
 }
-
-/** Reads how the repository stands. `ask`: asks its server too, for what others have done. */
-async function lookAtRepo(ask: boolean): Promise<void> {
-  if (looking) return;
-  looking = ask;
-  if (designBox.open) drawDesign();
-  try {
-    const now = await api.repo(ask);
-    if (ask && now.state === "connected") looked = { at: Date.now(), error: now.error };
-    const same = JSON.stringify([now.newer, now.commits, now.remote]) === JSON.stringify([repo?.newer, repo?.commits, repo?.remote]);
-    repo = now;
-    if (!same && page === "next") drawMain();
-    else if (!same) drawStatus();
-  } finally {
-    if (ask) looking = false;
-    if (designBox.open) drawDesign();
-  }
-}
-
-/** Nobody waits for it, so what goes wrong is only in the dialog and the error log. */
-const lookQuietly = (ask: boolean) => lookAtRepo(ask).catch((e) => api.log(`The repository can't be read. ${e}`));
-
-const LOOK_EVERY = 15 * 60_000;
-const isDue = () => !looked || Date.now() - looked.at > LOOK_EVERY - 1000;
-
-async function openDesign(): Promise<void> {
-  await lookAtRepo(false);
-  drawDesign();
-  if (!designBox.open) designBox.showModal();
-}
-
-function drawDesign(): void {
-  if (!repo) return;
-  const { state: stand, folder, remote, branch, behind, newer, commits } = repo;
-  const at = designBox.querySelector(".scroll")?.scrollTop ?? 0;
-  const says = {
-    no_folder: html`<p>Choose the folder with the design's files, if there is one. JobView then shows its parts in 3D, and what has changed in its repository.</p>`,
-    no_git: html`<p class="note warn">JobView can't find git on this computer, so it can't tell what has changed in the design.</p>`,
-    not_git: html`<p>The folder isn't a git repository, so JobView can't tell what has changed in it.</p>`,
-    local: html`<p>The repository is only on this computer: it has no <code>origin</code>.</p>`,
-    connected: "",
-  }[stand];
-  const since = !state.commit ? "" : newer === null ? html`<p class="note warn">The commit that the list was made from, ${state.commit}, isn't in this repository. Is it the right folder?</p>`
-    : newer === 0 ? html`<p>Nothing has changed there since the list was made, at ${state.commit}.</p>`
-    : html`<p>${plural(newer, "commit")} since the list was made, at ${state.commit}. The list doesn't change by itself, so check whether they change any parts or quantities.</p>
-      <div class="scroll"><ul class="rows commits">${commits.map(commitRow)}</ul></div>${newer > commits.length && html`<p class="muted">The newest ${commits.length} of them.</p>`}`;
-  designBox.innerHTML = html`<form><h2 id="design-title">Design of ${state.name}</h2>
-    ${folder && html`<p class="muted">Folder: ${folder}${remote && html`<br />Remote: ${remote}`}</p>`}
-    ${says}${(stand === "connected" || stand === "local") && since}
-    ${stand === "connected" && behind > 0 && html`<p>Your folder${branch && ` is on the branch ${branch} and`} doesn't have ${plural(behind, "commit")} of the main branch yet. JobView never changes your files or branches, so pull when it suits you.</p>`}
-    ${looked?.error && html`<p class="note warn">The newest commits may be missing. ${looked.error}</p>`}
-    ${stand === "connected" && html`<p class="muted" role="status">${looking ? "Asking the server…" : looked && `${looked.error ? "Last tried" : "Last checked"} at ${new Date(looked.at).toTimeString().slice(0, 5)}. JobView checks every 15 minutes.`}</p>`}
-    <div class="actions">${stand === "connected" && html`<button type="button" data-design-do="look" ${looking && html`disabled`}>Check now</button>`}<button type="button" data-design-do="folder" class="${!folder && "primary"}">Choose ${folder ? "another" : "the"} folder…</button><button type="button" data-design-do="close" autofocus>Close</button></div></form>`.text;
-  const scroll = designBox.querySelector(".scroll");
-  if (scroll) scroll.scrollTop = at;
-}
-
-designBox.addEventListener("click", async (event) => {
-  const todo = (event.target as Element).closest<HTMLElement>("[data-design-do]")?.dataset.designDo;
-  if (todo === "close") designBox.close();
-  else if (todo === "look") await lookQuietly(true);
-  else if (todo === "folder") {
-    // Closed first: what is said about a wrong folder would be behind it.
-    designBox.close();
-    if (await chooseFolder()) await openDesign();
-  }
-});
 
 async function openClaude(): Promise<void> {
   const now = await api.claude();
@@ -853,14 +772,6 @@ function back(): void {
   if (to) go(to, false);
 }
 
-async function chooseFolder(): Promise<boolean> {
-  const path = await api.pickFolder(`Where is the design of ${state.name}?`);
-  if (!path || !(await apply({ do: "folder", path }))) return false;
-  looked = undefined;
-  void lookQuietly(false).then(() => lookQuietly(true));
-  return true;
-}
-
 async function addModel(item: string, path: string | null): Promise<void> {
   if (!path) return;
   if (!(await apply({ do: "add_model", item, path }, false))) return;
@@ -979,10 +890,6 @@ document.addEventListener("click", async (event) => {
     await openLog();
   } else if ("reload" in d) {
     await start();
-  } else if ("design" in d) {
-    await openDesign().catch((e) => say(String(e), true));
-  } else if ("folder" in d) {
-    await chooseFolder();
   } else if (d.model) {
     [removing] = [null, chosen.set(d.model, Number(d.n))];
     drawMain();
@@ -1154,8 +1061,7 @@ async function command(id: string): Promise<void> {
   else if (id === "find") {
     if (page === "next" || page === "commits") go({ page: "orders" });
     searchBox.select();
-  } else if (id === "design") await openDesign().catch((e) => say(String(e), true));
-  else if (id === "export") await exportList();
+  } else if (id === "export") await exportList();
   else if (id === "record") openRecord();
   else if (id === "add-part") edit.openPart(null);
   else if (id === "add-order") edit.openOrder(null);
@@ -1247,7 +1153,6 @@ async function refresh(): Promise<void> {
     unreadable = false;
     draw();
     await lookAtGit();
-    await lookQuietly(false);
   } catch (e) {
     // A file was changed by hand and isn't right yet. What was shown stays until it is.
     unreadable = true;
@@ -1329,11 +1234,8 @@ async function start(): Promise<void> {
   started = true;
   say(begin.news());
   void lookAtGit();
-  // First what is known already, then what the server says.
-  void lookQuietly(false).then(() => lookQuietly(true));
-  setInterval(() => void lookQuietly(true), LOOK_EVERY);
-  // The user may have pulled in the meantime, or the computer slept.
-  window.addEventListener("focus", () => void lookAtGit().then(() => lookQuietly(isDue())));
+  // The user may have committed or pulled in the meantime.
+  window.addEventListener("focus", () => void lookAtGit());
 }
 let started = false;
 

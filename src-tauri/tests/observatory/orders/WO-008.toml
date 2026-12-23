@@ -1,0 +1,17 @@
+# JobView writes this file, and you can edit it too. Lines like this one aren't kept.
+
+name = "Sensor board"
+stage = "Circuit boards"
+makes = "sensor-board"
+file = "boards/sensor.csv"
+
+[parts]
+pcb-sensor = 1
+TH-1 = 1
+CON-4 = 1
+
+[[steps]]
+text = "Solder it."
+
+[[steps]]
+text = "Test it."

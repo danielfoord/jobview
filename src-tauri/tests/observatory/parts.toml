@@ -1,0 +1,328 @@
+# JobView writes this file, and you can edit it too. Lines like this one aren't kept.
+
+[[parts]]
+key = "camera"
+name = "Camera: 60 mm lens, cooled"
+category = "Computer"
+
+[[parts.sources]]
+shop = "Star Shop"
+url = "https://example.com/camera"
+price = 420
+checked_on = "2026-12-01"
+
+[[parts]]
+key = "gpu"
+name = "Graphics card: 16 GB"
+category = "Computer"
+
+[[parts.sources]]
+shop = "PC Shop"
+url = "https://example.com/gpu"
+price = 899.5
+checked_on = "2026-12-01"
+
+[[parts]]
+key = "cpu"
+name = "Processor: 8 cores"
+category = "Computer"
+
+[[parts.sources]]
+shop = "PC Shop"
+url = "https://example.com/cpu"
+price = 310.25
+checked_on = "2026-12-01"
+
+[[parts]]
+key = "memory"
+name = "Memory: 32 GB"
+category = "Computer"
+
+[[parts.sources]]
+shop = "PC Shop"
+price = 95
+checked_on = "2026-12-01"
+
+[[parts]]
+key = "mouse"
+name = "Mouse"
+category = "Computer"
+comments = "Any that is quiet."
+
+[[parts]]
+key = "screen"
+name = "Screen: 27 in"
+category = "Computer"
+design_files = [{ file = "desk/screen.step" }]
+
+[[parts.sources]]
+shop = "PC Shop"
+url = "https://example.com/screen"
+price = 180
+checked_on = "2026-12-01"
+
+[[parts]]
+key = "LED-W"
+name = "LED: white"
+category = "Electronics"
+mpn = "LED-W"
+
+[[parts.sources]]
+shop = "Parts Shop"
+url = "https://example.com/led"
+price = 0.35
+checked_on = "2026-12-01"
+
+[[parts]]
+key = "SW-6"
+name = "Switch: 6 mm"
+category = "Electronics"
+mpn = "SW-6"
+pack = 5
+
+[[parts.sources]]
+shop = "Parts Shop"
+price = 0.12
+checked_on = "2026-12-01"
+
+[[parts]]
+key = "ENC-24"
+name = "Encoder: 24 clicks"
+category = "Electronics"
+mpn = "ENC-24"
+
+[[parts.sources]]
+shop = "Parts Shop"
+url = "https://example.com/encoder"
+price = 3.4
+checked_on = "2026-12-01"
+
+[[parts]]
+key = "TH-1"
+name = "Sensor: rain and warmth"
+category = "Electronics"
+mpn = "TH-1"
+comments = """
+Nobody sells it singly.
+Ask the maker."""
+
+[[parts]]
+key = "CON-4"
+name = "Connector: 4-way"
+category = "Electronics"
+mpn = "CON-4"
+
+[[parts.sources]]
+price = 0.6
+checked_on = "2026-12-01"
+
+[[parts]]
+key = "USB-C"
+name = "USB socket"
+category = "Electronics"
+mpn = "USB-C"
+
+[[parts.sources]]
+shop = "Parts Shop"
+url = "https://example.com/usb"
+price = 0.8
+checked_on = "2026-12-01"
+
+[[parts]]
+key = "Resistor 330 Ω, 0603"
+name = "Resistor: 330 Ω, 0603"
+category = "Electronics"
+pack = 100
+
+[[parts]]
+key = "pcb-main"
+name = "Circuit board: main"
+category = "Boards to order"
+pack = 5
+do_not_order_before = "WO-007"
+
+[[parts.sources]]
+shop = "Board Shop"
+url = "https://example.com/board"
+price = 24
+checked_on = "2026-12-01"
+
+[[parts]]
+key = "pcb-sensor"
+name = "Circuit board: sensor"
+category = "Boards to order"
+pack = 5
+
+[[parts.sources]]
+shop = "Board Shop"
+price = 8
+checked_on = "2026-12-01"
+
+[[parts]]
+key = "pcb-usb"
+name = "Circuit board: USB"
+category = "Boards to order"
+pack = 5
+
+[[parts.sources]]
+shop = "Board Shop"
+price = 6
+checked_on = "2026-12-01"
+
+[[parts]]
+key = "M3 × 10 mm cap screw"
+name = "M3 × 10 mm cap screw"
+category = "Screws"
+pack = 100
+
+[[parts.sources]]
+shop = "Screw Shop"
+url = "https://example.com/m3x10"
+price = 4.5
+checked_on = "2026-12-01"
+
+[[parts]]
+key = "M3 × 8 mm cap screw"
+name = "M3 × 8 mm cap screw"
+category = "Screws"
+pack = 100
+
+[[parts]]
+key = "M8 × 60 mm bolt"
+name = "M8 × 60 mm bolt"
+category = "Screws"
+pack = 50
+
+[[parts.sources]]
+shop = "Screw Shop"
+price = 11
+checked_on = "2026-12-01"
+
+[[parts]]
+key = "pla-black"
+name = "Matte PLA, black"
+category = "Material"
+unit = "g"
+pack = 1000
+
+[[parts.sources]]
+shop = "Print Shop"
+price = 18
+checked_on = "2026-12-01"
+
+[[parts]]
+key = "timber"
+name = "Timber 45 × 95 mm"
+category = "Material"
+unit = "m"
+pack = 3
+comments = "Cut to length for free."
+
+[[parts.sources]]
+shop = "Timber Yard"
+price = 7.5
+checked_on = "2026-12-01"
+
+[[parts]]
+key = "tape-05"
+name = "Tape, 0.5 mm"
+category = "Material"
+shared = true
+
+[[parts.sources]]
+shop = "Print Shop"
+price = 5
+checked_on = "2026-12-01"
+
+[[parts]]
+key = "hex-key"
+name = "Hex key set"
+category = "Tools"
+comments = "Borrow one."
+
+[[parts]]
+key = "button-trial"
+name = "A button to try"
+made = true
+category = "Trial pieces"
+trial = true
+
+[[parts]]
+key = "knob-trial"
+name = "A lit knob to try"
+made = true
+category = "Trial pieces"
+trial = true
+
+[[parts]]
+key = "sensor-board"
+name = "Sensor board"
+made = true
+category = "Circuit boards"
+design_files = [{ file = "boards/sensor.step" }]
+
+[[parts]]
+key = "usb-board"
+name = "USB board"
+made = true
+category = "Circuit boards"
+design_files = [{ file = "boards/usb.step" }]
+
+[[parts]]
+key = "main-board"
+name = "Main board"
+made = true
+category = "Circuit boards"
+design_files = [{ file = "boards/main.step" }]
+
+[[parts]]
+key = "face"
+name = "Face of a panel"
+made = true
+category = "Prints"
+design_files = [{ file = "panel/print-1-face.3mf" }, { file = "panel/panel.step", parts = ["face"] }]
+
+[[parts]]
+key = "knob"
+name = "Knob"
+made = true
+category = "Prints"
+design_files = [{ file = "panel/print-2-knobs.3mf" }]
+
+[[parts]]
+key = "panel"
+name = "Control panel"
+made = true
+category = "Panels"
+design_files = [{ file = "panel/panel.step" }]
+
+[[parts]]
+key = "shelf"
+name = "Shelf for the camera"
+made = true
+category = "Observatory"
+
+[[parts]]
+key = "cover"
+name = "Rain cover"
+made = true
+category = "Observatory"
+
+[[parts]]
+key = "pc"
+name = "Computer"
+made = true
+category = "Observatory"
+
+[[parts]]
+key = "frame"
+name = "Frame of the desk"
+made = true
+category = "Observatory"
+design_files = [{ file = "desk/frame.step" }]
+
+[[parts]]
+key = "observatory"
+name = "Garden observatory, complete"
+made = true
+category = "Observatory"

@@ -40,14 +40,15 @@ export function page(folder: string, card: (title: string, body: Value, more?: V
   if (!git.git) return html`<p class="pad">Git isn't installed on this computer, so JobView can't show what changed. The project is in ${folder}, as plain files.</p>`;
   if (!git.repository)
     return html`<div class="pad"><p>The project's folder isn't a git repository, so there is no history of it, and no way back to how it was.</p><p class="actions"><button class="primary" data-git="init" ${off}>Make it a repository</button></p></div>`;
-  const { changed, ignored, unpushed, remote, branch } = git;
+  const { changed, ignored, unpushed, others, remote, branch } = git;
   return html`<div class="cols"><div class="col">
       ${card("Not committed", html`${changed.length ? html`<ul class="rows">${changed.map((c) => html`<li><span class="grow">${c.file}</span><span class="muted">${c.how}</span></li>`)}</ul>` : html`<p class="pad muted">Nothing. Everything is as it was last committed.</p>`}
         ${ignored.length > 0 && html`<p class="note warn">The repository is told to ignore ${ignored.join(", ")}, so that is never committed.</p>`}
         ${changed.length > 0 && html`<form id="commit"><label class="wide">What changed? <textarea name="message" rows="2" required placeholder="Bought the screws, and started on the frame">${written.message}</textarea></label><p class="actions"><button class="primary" ${off}>Commit ${plural(changed.length, "file")}</button><span class="muted">Only JobView's own files.</span></p></form>`}`)}
       ${card("Push", html`<div class="pad"><p>${unpushed ? html`<b>${plural(unpushed, "commit")} not pushed.</b> ${unpushed === 1 ? "It is" : "They are"} only on this computer.` : commits.length || remote ? "Everything that is committed is pushed." : "Nothing is committed yet."}</p>
+        ${others > 0 && html`<p class="note warn others">Push sends the whole branch, with ${plural(others, "commit")} that ${others === 1 ? "isn't" : "aren't"} JobView's.</p>`}
         ${!branch && html`<p class="note warn">No branch is checked out here, so JobView can't push.</p>`}
-        ${remote ? html`<p class="muted">Remote: ${remote}${branch && `, branch ${branch}`}</p><p class="actions"><button data-git="push" ${(off || !unpushed || !branch) && html`disabled`}>Push</button></p>` : branch && html`<p class="muted">There is no remote yet. Make an empty repository wherever you keep yours, and give its address here.</p>`}</div>
+        ${remote ? html`<p class="muted">Remote: ${remote}${branch && `, branch ${branch}`}</p><p class="actions"><button data-git="push" ${(off || !unpushed || !branch) && html`disabled`}>Push${branch && ` ${branch}`}</button></p>` : branch && html`<p class="muted">There is no remote yet. Make an empty repository wherever you keep yours, and give its address here.</p>`}</div>
         ${!remote && branch && html`<form id="remote"><label class="wide">Address of the remote <input name="address" value="${written.address}" required placeholder="https://… or git@…" /></label><p class="actions"><button ${off}>Add it</button></p></form>`}`)}
       ${busy && html`<p class="pad muted" role="status">${busy}</p>`}
     </div><div class="col">

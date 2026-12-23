@@ -1,0 +1,11 @@
+# JobView writes this file, and you can edit it too. Lines like this one aren't kept.
+
+name = "Ask about the dome"
+stage = "Decide and measure"
+comments = "The maker answers by post only."
+
+[[steps]]
+text = "Ask how the motor is wired."
+
+[[steps]]
+text = "Write down what they say."

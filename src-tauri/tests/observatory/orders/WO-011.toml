@@ -1,0 +1,13 @@
+# JobView writes this file, and you can edit it too. Lines like this one aren't kept.
+
+name = "Faces, two"
+stage = "Prints"
+makes = "face"
+quantity = 2
+file = "panel/print-1-face.3mf"
+
+[parts]
+pla-black = 300
+
+[[steps]]
+text = "Print them."

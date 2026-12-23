@@ -31,10 +31,6 @@
       "version": [
         "node scripts/version.mjs \"$@\""
       ],
-      "snapshot": [
-        ". \"$DEVBOX_PROJECT_ROOT/scripts/xcode-env.sh\"",
-        "npm run snapshot -- \"$@\""
-      ],
       "browser": [
         ". \"$DEVBOX_PROJECT_ROOT/scripts/xcode-env.sh\"",
         "npm run browser"

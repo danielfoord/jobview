@@ -4,10 +4,12 @@
 //! Only JobView's own files are ever looked at or committed. Nothing is forced, reset, merged or cleaned up.
 
 use crate::project::is_own;
-use crate::repo::{Git, without_password};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::path::Path;
+
+mod run;
+use run::{Git, without_password};
 
 type Res<T> = Result<T, String>;
 
@@ -30,8 +32,10 @@ pub struct View {
     pub changed: Vec<Changed>,
     /// JobView's files that the repository is told to ignore, so they are never committed.
     pub ignored: Vec<String>,
-    /// Commits that weren't pushed. All of them if the branch never was.
+    /// Commits that weren't pushed.
     pub unpushed: usize,
+    /// Those of them that have nothing of JobView's. A push sends the whole branch, so these go along.
+    pub others: usize,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -82,9 +86,13 @@ fn place(git: &Git, branch: &str) -> Option<Place> {
     Some(Place { remote: remote.to_string(), to: format!("refs/heads/{branch}"), known: false })
 }
 
-fn unpushed_range(git: &Git) -> &'static str {
-    if git.ask(&["rev-parse", "--verify", "-q", "@{upstream}"]).is_some() { "@{upstream}..HEAD" } else { "HEAD" }
+/// The commits that no server is known to have. A new branch in a repository with others only has its own.
+fn unpushed(git: &Git) -> &'static [&'static str] {
+    if git.ask(&["rev-parse", "--verify", "-q", "@{upstream}"]).is_some() { &["@{upstream}..HEAD"] } else { &["HEAD", "--not", "--remotes"] }
 }
+
+/// JobView's own files, for git to look at only those.
+const OWN: [&str; 5] = ["jobview.toml", "parts.toml", "purchases.toml", "orders", "models"];
 
 pub fn view(project: &Path) -> View {
     let Some(git) = Git::of(project) else { return View::default() };
@@ -96,7 +104,9 @@ pub fn view(project: &Path) -> View {
     view.branch = branch(&git);
     let place = view.branch.as_ref().and_then(|b| place(&git, b));
     view.remote = place.and_then(|p| git.ask(&["remote", "get-url", &p.remote])).map(|url| without_password(&url));
-    view.unpushed = git.count(unpushed_range(&git)).unwrap_or(0);
+    let count = |paths: &[&str]| git.ask(&[&["rev-list", "--count"], unpushed(&git), &["--"], paths].concat()).and_then(|n| n.parse().ok()).unwrap_or(0);
+    view.unpushed = count(&[]);
+    view.others = view.unpushed.saturating_sub(count(&OWN));
     let (changed, ignored) = files(&git).unwrap_or_default();
     (view.changed, view.ignored) = (changed, ignored);
     view
@@ -159,24 +169,10 @@ pub fn log(project: &Path) -> Res<Vec<Commit>> {
     if git.ask(&["rev-parse", "--verify", "-q", "HEAD"]).is_none() {
         return Ok(vec![]);
     }
-    let new: HashSet<String> = git.ask(&["rev-list", "-n", "1000", unpushed_range(&git), "--"]).unwrap_or_default().lines().map(String::from).collect();
-    let all = git.run(
-        &[
-            "log",
-            "-n",
-            "200",
-            "--no-show-signature",
-            "--date=format:%Y-%m-%d %H:%M",
-            "--format=%H%x09%cd%x09%an%x09%s",
-            "--",
-            "jobview.toml",
-            "parts.toml",
-            "purchases.toml",
-            "orders",
-            "models",
-        ],
-        20,
-    )?;
+    let new: HashSet<String> = git.ask(&[&["rev-list", "-n", "1000"], unpushed(&git), &["--"]].concat()).unwrap_or_default().lines().map(String::from).collect();
+    let form = ["log", "-n", "200", "--no-show-signature", "--date=format:%Y-%m-%d %H:%M", "--format=%H%x09%cd%x09%an%x09%s", "--"];
+    let all = git.run(&[&form[..], &OWN].concat(), 20)?;
+
     let commit = |line: &str| {
         let mut parts = line.splitn(4, '\t').map(String::from);
         let id = parts.next()?;
@@ -207,8 +203,8 @@ pub fn add_remote(project: &Path, url: &str) -> Res<()> {
 
 #[cfg(test)]
 mod tests {
+    use super::run::tests::git as run;
     use super::*;
-    use crate::repo::tests::git as run;
     use crate::store::tests::{Kept, plan, store};
 
     /// A project in a repository whose own settings do for a commit.
@@ -316,5 +312,30 @@ mod tests {
         commit(s.path(), "First").unwrap();
         assert_eq!(run(&root, &["show", "--format=", "--name-only", "HEAD"]).lines().filter(|l| l.starts_with("project/")).count(), 4);
         assert!(run(&root, &["status", "--porcelain"]).contains("?? jobview.toml"));
+    }
+
+    #[test]
+    fn beside_a_design_it_says_what_else_a_push_sends() {
+        let s = store(&plan());
+        let root = s.path().parent().unwrap().to_path_buf();
+        run(&root, &["init", "-q", "--bare", "-b", "main", "server.git"]);
+        run(&root, &["init", "-q", "-b", "main"]);
+        for (key, value) in [("user.name", "Test"), ("user.email", "test@example.com"), ("commit.gpgsign", "false"), ("core.hooksPath", ".git/hooks")] {
+            run(&root, &["config", key, value]);
+        }
+        let other = |subject: &str| run(&root, &["commit", "-q", "--allow-empty", "-m", subject]);
+        other("A frame");
+        run(&root, &["remote", "add", "origin", root.join("server.git").to_str().unwrap()]);
+        run(&root, &["push", "-q", "-u", "origin", "main"]);
+        run(&root, &["switch", "-q", "-c", "workshop"]);
+        assert_eq!((view(s.path()).unpushed, view(s.path()).others), (0, 0), "a new branch has nothing of its own yet");
+        commit(s.path(), "The list").unwrap();
+        other("A longer frame");
+        let now = view(s.path());
+        assert_eq!((now.branch.as_deref(), now.unpushed, now.others), (Some("workshop"), 2, 1));
+        assert_eq!(log(s.path()).unwrap().iter().map(|c| (c.subject.as_str(), c.pushed)).collect::<Vec<_>>(), [("The list", false)], "only JobView's own");
+        push(s.path()).unwrap();
+        let now = view(s.path());
+        assert_eq!((now.unpushed, now.others, log(s.path()).unwrap()[0].pushed), (0, 0, true));
     }
 }

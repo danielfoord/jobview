@@ -1,10 +1,64 @@
 use super::*;
 use crate::project::Folder;
-use crate::store::tests::{folder, snapshot};
+use crate::store::tests::{folder, lay_out, observatory};
 use rusqlite::params;
 
 fn encode<T: Serialize>(v: &T) -> String {
     serde_json::to_string(v).unwrap()
+}
+
+/// The made-up project as an old JobView had it: every part and works order with an issue, and keys from the names.
+fn snapshot() -> Snapshot {
+    let s = observatory();
+    let (p, lines) = (Folder(s.path().into()).read().unwrap().0, s.state().unwrap().lines);
+    let key = |number: &String| p.orders.iter().find(|o| o.key == *number).unwrap().name.to_lowercase().replace(' ', "-");
+    let item = |(i, n): (&Part, u32)| {
+        let first = i.sources.first().cloned().unwrap_or_default();
+        Item {
+            key: i.key.clone(),
+            name: i.name.clone(),
+            made: i.made,
+            trial: i.trial,
+            shared: i.shared,
+            category: i.category.clone(),
+            mpn: i.mpn.clone(),
+            unit: i.unit.clone(),
+            pack: i.pack,
+            price: first.price,
+            price_date: first.checked_on,
+            supplier: first.shop,
+            url: first.url,
+            note: i.comments.clone(),
+            issue: Some(n),
+            gate: i.gate.as_ref().map(key),
+            models: i.design_files.iter().map(|m| Model { file: m.file.clone(), parts: m.parts.clone() }).collect(),
+            ..Default::default()
+        }
+    };
+    let order = |(o, n): (&Order, u32)| OldOrder {
+        key: key(&o.key),
+        item: o.item.clone(),
+        qty: o.qty,
+        name: o.name.clone(),
+        stage: o.stage.clone(),
+        issue: Some(n),
+        hold: o.hold.clone(),
+        note: o.comments.clone(),
+        source: o.source.clone(),
+        after: o.after.iter().map(key).collect(),
+        parts: o.parts.clone(),
+        needs: o.needs.clone(),
+        steps: o.steps.iter().map(|s| s.text.clone()).collect(),
+    };
+    Snapshot {
+        name: p.about.name.clone(),
+        root: p.about.root.clone(),
+        tracker: "https://example.com/issues/".into(),
+        stages: p.about.stages.clone(),
+        items: p.parts.iter().zip(1..).map(item).collect(),
+        lines: lines.iter().map(|l| Line { parent: l.parent.clone(), child: l.child.clone(), qty: l.qty }).collect(),
+        orders: p.orders.iter().zip(1..).map(order).collect(),
+    }
 }
 
 /// A database as a JobView of that version left it, after the user bought, did and changed things. Later changes to
@@ -38,10 +92,10 @@ fn old(file: &Path, plan: &Snapshot, version: usize) -> Connection {
         db.execute("INSERT INTO price VALUES (?1, ?2, ?3, ?4, ?5)", params![item, price, shop, url, on]).unwrap();
     }
     db.execute_batch(
-        "INSERT INTO order_state VALUES ('ask-cdu', 'done', '2026-12-01', '2026-12-02', 'They said *yes*' || char(10) || '- 3 weeks'), ('frame', 'open', NULL, NULL, 'A note'),
-            ('design-arms', 'started', '2026-12-04', NULL, ''), ('lost', 'open', NULL, NULL, 'Of an order that was taken off');
-         INSERT INTO step_done SELECT 'ask-cdu', j.value FROM works_order o, json_each(o.data, '$.steps') j WHERE o.key = 'ask-cdu';
-         INSERT INTO step_done VALUES ('design-arms', 'A step that is gone');
+        "INSERT INTO order_state VALUES ('ask-about-the-dome', 'done', '2026-12-01', '2026-12-02', 'They said *yes*' || char(10) || '- 3 weeks'), ('frame-of-the-desk', 'open', NULL, NULL, 'A note'),
+            ('design-the-shelf', 'started', '2026-12-04', NULL, ''), ('lost', 'open', NULL, NULL, 'Of an order that was taken off');
+         INSERT INTO step_done SELECT 'ask-about-the-dome', j.value FROM works_order o, json_each(o.data, '$.steps') j WHERE o.key = 'ask-about-the-dome';
+         INSERT INTO step_done VALUES ('design-the-shelf', 'A step that is gone');
          INSERT INTO order_number VALUES (90, 'lost');
          INSERT INTO purchase VALUES (3, 'gpu', 1, 899.99, 'Shop', '2026-12-03', NULL), (9, 'mouse', 3, NULL, '', '2026-12-02', '2026-12-03'), (10, 'mouse', 3, NULL, '', '2026-12-02', '2026-12-03');
          -- Bought, and then no longer in the plan. Begun, and then no longer in the plan.
@@ -79,6 +133,8 @@ fn a_database_of_each_version_comes_over_whole() {
         let file = dir.join("jobview.db");
         drop(old(&file, &plan, version));
         let before = std::fs::read(&file).unwrap();
+        std::fs::create_dir(dir.join(".git")).unwrap();
+        lay_out(&dir);
         let (store, report) = import(&file, &dir.join("project"), &dir.join("data")).unwrap();
         assert_eq!(std::fs::read(&file).unwrap(), before, "the old one is only read");
         assert_eq!((report.parts, report.orders, report.purchases, report.models), (plan.items.len() + 1, plan.orders.len() + 1, 4, if version > 1 { 2 } else { 0 }));
@@ -91,7 +147,7 @@ fn a_database_of_each_version_comes_over_whole() {
         assert!(part("own").item.retired && part("own").bought == 0.5, "only kept because it was bought");
         assert_eq!((order(80).status, order(80).order.comments.as_str()), (Status::Started, "Mind"));
         assert_eq!((part("mouse").bought, now.money.spent), (6.0, 901.49));
-        let ask = plan.orders.iter().position(|o| o.key == "ask-cdu").unwrap() as i64 + 1;
+        let ask = plan.orders.iter().position(|o| o.key == "ask-about-the-dome").unwrap() as i64 + 1;
         let ask = order(ask);
         assert!(ask.status == Status::Done && ask.order.steps.iter().all(|s| s.done) && ask.order.done_on.as_deref() == Some("2026-12-02"));
         assert!(ask.order.comments.contains("They said \\*yes\\*\n\\- 3 weeks\n\n[#"), "{}", ask.order.comments);

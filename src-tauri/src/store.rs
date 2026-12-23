@@ -4,7 +4,6 @@
 //! window, `jobview mcp` and an editor can all be at work on the same project.
 
 use crate::project::{self, Folder, ModelFile, Order, Part, Progress, Project, Purchase, Search, Step, digest, ids, is_date, order_key};
-use crate::settings::Settings;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -38,10 +37,8 @@ pub struct State {
     pub root: String,
     /// The project's folder.
     pub project: String,
-    /// The commit of the design that the list was made from.
-    pub commit: String,
-    /// Where the design's files are on this computer, once the user has said so.
-    pub folder: Option<String>,
+    /// Where the design's files are: the repository that the project is in.
+    pub design: String,
     pub stages: Vec<String>,
     pub items: Vec<ItemView>,
     pub lines: Vec<Line>,
@@ -259,10 +256,6 @@ pub enum Change {
     Unbuy {
         id: i64,
     },
-    /// Where the design's files are on this computer.
-    Folder {
-        path: String,
-    },
     /// Copies a model file into the project.
     AddModel {
         item: String,
@@ -336,17 +329,8 @@ impl Store {
         Ok(self.view(&self.folder.read()?.0))
     }
 
-    /// The design's folder on this computer, and the commit that the list was made from. For `repo::view`.
-    pub fn connection(&self) -> Res<(Option<String>, String)> {
-        Ok((self.design(), self.folder.read()?.0.about.design_commit))
-    }
-
-    fn design(&self) -> Option<String> {
-        Settings::read(&self.data).design(self.path())
-    }
-
     fn view(&self, project: &Project) -> State {
-        state(project, self.path(), self.design())
+        state(project, self.path())
     }
 
     /// The file of an item's model, by its place in the list.
@@ -366,10 +350,6 @@ impl Store {
         let _lock = if preview { None } else { Some(project::lock(&self.data, self.path())?) };
         let (was, texts) = self.folder.read()?;
         let before = self.view(&was);
-        if let Change::Folder { path } = &change {
-            self.set_design(&before, path, preview)?;
-            return Ok(Done { state: self.view(&was), says: vec![], doubts: vec![] });
-        }
         let mut to = was.clone();
         let edited = matches!(change, Change::Edit { .. });
         let says = match change {
@@ -391,16 +371,6 @@ impl Store {
             after = self.state()?;
         }
         Ok(Done { state: after, says, doubts })
-    }
-
-    /// Kept with the settings of this computer: elsewhere the design is somewhere else.
-    fn set_design(&self, now: &State, path: &str, preview: bool) -> Res<()> {
-        let folder = Path::new(path);
-        let mut files = now.items.iter().flat_map(|i| &i.models).filter(|m| m.id.is_none());
-        if !folder.is_absolute() || !files.any(|m| folder.join(&m.name).is_file()) {
-            return Err(format!("None of the model files of {} are in that folder.", now.name));
-        }
-        if preview { Ok(()) } else { Settings::change(&self.data, |s| s.set_design(self.path(), path)) }
     }
 }
 
@@ -442,7 +412,9 @@ fn in_order_of_work(p: &Project) -> Vec<&Order> {
     all
 }
 
-fn state(p: &Project, folder: &Path, design: Option<String>) -> State {
+fn state(p: &Project, folder: &Path) -> State {
+    let design = project::design(folder);
+    let inside = std::fs::canonicalize(design).ok();
     let mut problems = Vec::new();
     let all_lines = lines_of(p);
     let mut purchases: Vec<Purchase> = p.purchases.iter().zip(ids("purchase", &p.purchases)).map(|(p, id)| Purchase { id, ..p.clone() }).collect();
@@ -499,7 +471,9 @@ fn state(p: &Project, folder: &Path, design: Option<String>) -> State {
         });
         let of_design = std::mem::take(&mut item.design_files).into_iter().map(|m| {
             let view = ModelView { name: m.file.clone(), parts: m.parts, ..Default::default() };
-            seen(view, design.as_ref().map(|f| Path::new(f).join(&m.file)))
+            // A link in the repository could lead out of it.
+            let file = std::fs::canonicalize(design.join(&m.file)).ok().filter(|f| inside.as_ref().is_some_and(|i| f.starts_with(i)));
+            seen(view, file.map(|_| design.join(&m.file)))
         });
         let models = own.chain(of_design).collect();
         let k = item.key.as_str();
@@ -574,14 +548,13 @@ fn state(p: &Project, folder: &Path, design: Option<String>) -> State {
     );
     problems.extend(circles.iter().map(|circle| list.part_of_itself(circle)));
     problems.extend(list.stuck());
-    problems.extend(missing_models(&items, design.as_deref()));
+    problems.extend(missing_models(&items, design));
     let no_source = items.iter().filter(|i| i.no_source).count();
     State {
         name: p.about.name.clone(),
         root: p.about.root.clone(),
         project: folder.to_string_lossy().into_owned(),
-        commit: p.about.design_commit.clone(),
-        folder: design,
+        design: design.to_string_lossy().into_owned(),
         stages: p.about.stages.clone(),
         items,
         lines,
@@ -798,20 +771,21 @@ impl List<'_> {
     }
 }
 
-fn missing_models(items: &[ItemView], folder: Option<&str>) -> Vec<Problem> {
-    let mut all = Vec::new();
-    let there = folder.is_some_and(|f| Path::new(f).is_dir());
-    if let Some(folder) = folder.filter(|_| !there) {
-        let todo = "Click Design in the status bar and choose the folder again.".into();
-        all.push(Problem { todo, ..Problem::new(format!("The folder with the design isn't there: {folder}.")) });
+/// A few are named one by one. If it is more, the project is probably not where its design is.
+fn missing_models(items: &[ItemView], design: &Path) -> Vec<Problem> {
+    let todo = format!("Files of the design are looked for in {}. Bring them there, or take them off their parts.", design.display());
+    let gone: Vec<_> = items.iter().flat_map(|i| i.models.iter().filter(|m| m.path.is_none()).map(move |m| (i, m))).collect();
+    if let [(_, first), .., (_, last)] = &gone[..]
+        && gone.len() > 5
+    {
+        return vec![Problem { todo, ..Problem::new(format!("{} model files aren't there, from {} to {}.", gone.len(), first.name, last.name)) }];
     }
-    for i in items {
-        for m in i.models.iter().filter(|m| m.path.is_none() && there) {
-            let todo = "Bring your copy of the design's repository up to date.";
-            all.push(Problem { todo: todo.into(), item: Some(i.item.key.clone()), ..Problem::new(format!("The model file {} of {} isn't there.", m.name, i.item.name)) });
-        }
-    }
-    all
+    let one = |(i, m): &(&ItemView, &ModelView)| Problem {
+        todo: todo.clone(),
+        item: Some(i.item.key.clone()),
+        ..Problem::new(format!("The model file {} of {} isn't there.", m.name, i.item.name))
+    };
+    gone.iter().map(one).collect()
 }
 
 /// Fills in where a model's file is, if it is there.
@@ -952,7 +926,7 @@ fn apply(p: &mut Project, now: &State, change: Change) -> Res<()> {
             let of = |i: &&ItemView| i.models.iter().any(|m| m.id == Some(id));
             edit::drop_model(p, now.items.iter().find(of).ok_or("There is no such model file.")?, Some(edit::ModelRef::Id(id)))?;
         }
-        Change::Folder { .. } | Change::Edit { .. } => unreachable!("see make"),
+        Change::Edit { .. } => unreachable!("see make"),
     }
     Ok(())
 }

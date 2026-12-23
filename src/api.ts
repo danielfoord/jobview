@@ -4,7 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { type Model, readModel } from "./model.ts";
-import type { Change, Claude, Commit, Edit, Git, ModelFile, Moved, Preview, Repo, Start, State } from "./types.ts";
+import type { Change, Claude, Commit, Edit, Git, ModelFile, Moved, Preview, Start, State } from "./types.ts";
 
 /** In a browser, `npm run browser` answers in place of the app. */
 async function answer(body: object): Promise<Response> {
@@ -75,11 +75,6 @@ export async function preview(edits: Edit[]): Promise<Preview> {
 
 export async function claude(): Promise<Claude> {
   return isTauri() ? invoke("claude_state") : JSON.parse(await ask({ command: "claude_state" }));
-}
-
-/** `look`: asks the server first, which can take a while. */
-export async function repo(look: boolean): Promise<Repo> {
-  return isTauri() ? invoke("repo_state", { look }) : JSON.parse(await ask({ command: "repo_state", look }));
 }
 
 export async function setClaude(on: boolean): Promise<void> {

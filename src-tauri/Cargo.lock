@@ -2028,7 +2028,6 @@ dependencies = [
  "indexmap 2.15.0",
  "objc2",
  "objc2-foundation",
- "quick-xml 0.43.0",
  "rusqlite",
  "serde",
  "serde_json",
@@ -2039,7 +2038,6 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-updater",
  "toml",
- "zip",
 ]
 
 [[package]]
@@ -2829,7 +2827,7 @@ checksum = "24b7d8d5181a0c291c2d97c98490da4bc3bd8968c4826523d80f6f5b04e60a0e"
 dependencies = [
  "base64 0.23.1",
  "indexmap 2.15.0",
- "quick-xml 0.42.0",
+ "quick-xml",
  "serde",
  "time",
 ]
@@ -2948,15 +2946,6 @@ name = "quick-xml"
 version = "0.42.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
-dependencies = [
- "memchr",
-]
-
-[[package]]
-name = "quick-xml"
-version = "0.43.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d2163a4eb88ec81db00536d33b0a98bc395555c95c6df9da1e5e12b9733b40d7"
 dependencies = [
  "memchr",
 ]
@@ -3725,7 +3714,7 @@ name = "stepview-loader"
 version = "0.1.0"
 source = "git+https://github.com/danielfoord/stepview.git?rev=f5540a938fa8163fea9b4d8ee97ee61f2ada0907#f5540a938fa8163fea9b4d8ee97ee61f2ada0907"
 dependencies = [
- "quick-xml 0.42.0",
+ "quick-xml",
  "rayon",
  "ruststep",
  "serde",

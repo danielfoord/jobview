@@ -5,10 +5,8 @@ pub mod log;
 mod mcp;
 #[cfg(target_os = "macos")]
 mod menu;
-pub mod plan;
 mod process;
 pub mod project;
-pub mod repo;
 pub mod settings;
 pub mod stepview;
 pub mod store;
@@ -81,14 +79,14 @@ fn load(shared: tauri::State<Shared>) -> Result<State, String> {
     Ok(state)
 }
 
-/// Opens the project in this folder, or in one above it.
+/// Opens the project in this folder, or in one above it, or the one beside a design.
 #[tauri::command]
 fn open_project(shared: tauri::State<Shared>, folder: PathBuf) -> Result<(), String> {
     shared.open(open(&folder, &shared.data)?)
 }
 
 pub fn open(folder: &Path, data: &Path) -> Result<Store, String> {
-    Store::open(&project::around(folder).unwrap_or(folder.into()), data)
+    Store::open(&project::near(folder).unwrap_or(folder.into()), data)
 }
 
 #[tauri::command]
@@ -172,13 +170,6 @@ async fn set_claude(on: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || claude::Claude::find()?.set(on)).await.map_err(|e| e.to_string())?
 }
 
-/// The design's folder and its repository. `look`: asks the server first, which can take a while.
-#[tauri::command]
-async fn repo_state(shared: tauri::State<'_, Shared>, look: bool) -> Result<repo::View, String> {
-    let (folder, plan) = shared.with(|s| s.connection())?;
-    tauri::async_runtime::spawn_blocking(move || repo::view(folder.as_deref(), &plan, look)).await.map_err(|e| e.to_string())
-}
-
 /// The shapes in one of an item's model files, for `src/viewer.ts`.
 #[tauri::command]
 async fn mesh(shared: tauri::State<'_, Shared>, item: String, n: usize) -> Result<tauri::ipc::Response, String> {
@@ -236,7 +227,7 @@ fn watch(app: tauri::AppHandle) {
 pub fn serve_mcp() {
     let run = || {
         let data = data()?;
-        let here = || std::env::current_dir().ok().and_then(|d| project::around(&d));
+        let here = || std::env::current_dir().ok().and_then(|d| project::near(&d));
         let folder = std::env::var_os("JOBVIEW_PROJECT").map(PathBuf::from).or_else(here).or_else(|| last_project(&data));
         mcp::serve(folder.as_deref(), &data)
     };
@@ -279,7 +270,6 @@ pub fn run() {
             preview,
             claude_state,
             set_claude,
-            repo_state,
             mesh,
             show,
             export,

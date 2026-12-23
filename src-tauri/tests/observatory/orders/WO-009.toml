@@ -1,0 +1,14 @@
+# JobView writes this file, and you can edit it too. Lines like this one aren't kept.
+
+name = "USB boards, five"
+stage = "Circuit boards"
+makes = "usb-board"
+quantity = 5
+
+[parts]
+pcb-usb = 5
+USB-C = 5
+"Resistor 330 Ω, 0603" = 10
+
+[[steps]]
+text = "Solder them."

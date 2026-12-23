@@ -5,7 +5,7 @@
 use jobview_lib::claude::Claude;
 use jobview_lib::log::Log;
 use jobview_lib::store::{Store, export};
-use jobview_lib::{began, git, import, open, repo, stepview};
+use jobview_lib::{began, git, import, open, stepview};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -110,11 +110,6 @@ fn call(body: &[u8], served: &Served) -> Result<Vec<u8>, String> {
         "git_do" => {
             drop(store);
             jobview_lib::git_act(&project, &given("what"), &given("text")).map(|()| vec![])
-        }
-        "repo_state" => {
-            let (folder, plan) = s.connection()?;
-            drop(store);
-            text(json!(repo::view(folder.as_deref(), &plan, args["look"] == true)))
         }
         "mesh" | "show" => {
             let model = s.model(&given("item"), args["n"].as_u64().unwrap_or_default() as usize)?;

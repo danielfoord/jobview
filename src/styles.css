@@ -375,6 +375,7 @@ dialog .q { width: 130px; } dialog .p { width: 120px; }
 
 /* The Changes page, and the start screen */
 main.commits { display: flex; flex-direction: column; overflow: hidden; }
+main.commits .others { margin: 10px 0; }
 .card > form { padding: 6px 12px; }
 .card > .note { margin: 6px 12px; }
 .card > .md { padding: 4px 12px 8px; }
@@ -408,14 +409,6 @@ body.closed :is(#nav, #back, #search, #status, #detail) { display: none; }
 #edit .rows { min-height: 0; margin-top: 10px; overflow: auto; }
 .edits { margin-top: 10px; }
 button.link.waiting { color: var(--busy); }
-
-/* The design's repository */
-#design { width: min(560px, calc(100vw - 40px)); }
-#design p { margin: 8px 0 0; overflow-wrap: anywhere; }
-#design .scroll { max-height: calc(100vh - 400px); min-height: 90px; margin-top: 10px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); }
-#design .actions { display: flex; gap: 8px; }
-.commits > li > .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.commits > li > .muted { flex: none; }
 
 /* Claude Code */
 #claude { width: min(520px, calc(100vw - 40px)); }

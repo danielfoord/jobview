@@ -1,0 +1,12 @@
+# JobView writes this file, and you can edit it too. Lines like this one aren't kept.
+
+name = "Knobs, 1 of 2"
+stage = "Prints"
+makes = "knob"
+quantity = 4
+
+[parts]
+pla-black = 40
+
+[[steps]]
+text = "Print them."
