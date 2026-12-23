@@ -1183,6 +1183,26 @@ mod tests {
     }
 
     #[test]
+    fn a_window_that_is_open_sees_what_another_program_changed_on_every_screen() {
+        let dir = folder("two");
+        let file = dir.join("test.db");
+        let mut window = Store::open(&file).unwrap();
+        window.load(&plan()).unwrap();
+        let mut other = Store::open(&file).unwrap();
+        // The app looks at this every second, and loads the list again once it is another.
+        let version = window.version().unwrap();
+        other.make(edits(json!([{ "do": "retire_part", "part": "Lid" }])), true).unwrap();
+        assert_eq!(window.version().unwrap(), version, "a preview is no change");
+        let new = json!([{ "do": "add_part", "name": "Clip", "category": "Things" }, { "do": "retire_part", "part": "Lid", "replaced_by": "Clip" }]);
+        done(&mut other, new);
+        assert_ne!(window.version().unwrap(), version);
+        let now = window.state().unwrap();
+        assert!(export(&now, "bom").unwrap().contains("Clip") && !export(&now, "bom").unwrap().contains("Lid"));
+        assert!(export(&now, "buying").unwrap().contains("Clip") && export(&now, "orders").unwrap().contains("Clip"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn the_changes_outlive_a_newer_built_in_plan() {
         let mut s = store(&plan());
         done(

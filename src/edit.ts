@@ -184,7 +184,7 @@ export async function openWaiting(): Promise<void> {
   box.innerHTML = html`<form><h2 id="edit-title">Changes not made yet</h2><p class="muted">They are made together, or none of them if one can't be. They are gone if you quit.</p>
     <ul class="rows">${waiting.map((w, n) => html`<li><span class="grow">${w.says.map((s) => html`<div>${s}.</div>`)}</span><button type="button" class="small" data-edit="drop" data-n="${n}">Take out</button></li>`)}</ul>
     <div id="edit-says" role="status"></div>
-    <div class="actions"><button type="button" data-edit="close">Close</button><button type="button" data-edit="discard">Discard them</button><button class="primary" data-submit disabled>Make ${plural(waits(), "change")}</button></div></form>`.text;
+    <div class="actions"><button type="button" data-edit="close" autofocus>Close</button><button type="button" data-edit="discard">Discard them</button><button class="primary" data-submit disabled>Make ${plural(waits(), "change")}</button></div></form>`.text;
   if (!box.open) box.showModal();
   try {
     const found = await api.preview(aside());
@@ -237,7 +237,7 @@ export function openParts(key: string): void {
   if (!o) return;
   const others = o.item ? list().orders.filter((x) => x.item === o.item && x.key !== key) : [];
   show(`Parts of ${orderName(o)}`, html`
-    <p class="muted wide">${o.item ? `For all ${o.qty} together. ` : ""}Empty a line to take the part out. Untick “Used up” for a tool, or a roll that does for every order.${others.length > 0 && ` ${others.map(orderName).join(", ")} ${others.length === 1 ? "makes" : "make"} the same thing and ${others.length === 1 ? "keeps its" : "keep their"} own parts.`}</p>
+    <p class="muted wide">${o.item && o.qty !== 1 ? `For all ${o.qty} together. ` : ""}Empty a line to take the part out. Untick “Used up” for a tool, or a roll that does for every order.${others.length > 0 && ` ${others.map(orderName).join(", ")} ${others.length === 1 ? "makes" : "make"} the same thing and ${others.length === 1 ? "keeps its" : "keep their"} own parts.`}</p>
     ${partRows(o)}${partOptions()}`,
   () => orderParts(o, partCalled, readParts()));
 }

@@ -359,11 +359,13 @@ dialog .q { width: 130px; } dialog .p { width: 120px; }
 
 /* Changing the list */
 #edit { width: min(600px, calc(100vw - 40px)); }
+/* Only the fields scroll: what the change does, and the buttons, stay in sight. */
+#edit > form { display: flex; flex-direction: column; max-height: calc(100vh - 100px); }
 #edit > form > p { margin-top: 6px; }
-.edit-body { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 12px; align-items: end; margin-top: 12px; }
+.edit-body { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 12px; align-items: end; min-height: 0; margin: 10px -4px 0; padding: 2px 4px; overflow: auto; }
 .edit-body .wide { grid-column: 1 / -1; }
 .edit-body label:not(.check) :is(input, select, textarea) { margin-top: 2px; }
-.edit-body .check { align-items: start; padding-bottom: 0; color: var(--text); }
+.edit-body .check { align-self: center; align-items: center; padding-bottom: 0; color: var(--text); }
 .edit-body fieldset { display: grid; gap: 5px; min-width: 0; margin: 4px 0 0; padding: 0; border: 0; }
 .edit-body legend { padding: 0 0 2px; color: var(--muted); }
 .edit-row { display: grid; grid-template-columns: minmax(0, 1fr) 90px 84px; align-items: center; gap: 8px; }
@@ -372,7 +374,7 @@ dialog .q { width: 130px; } dialog .p { width: 120px; }
 #edit-says { margin-top: 14px; }
 #edit-says > * + * { margin-top: 6px; }
 #edit .rows > li { padding-inline: 0; align-items: start; }
-#edit .rows { margin-top: 10px; }
+#edit .rows { min-height: 0; margin-top: 10px; overflow: auto; }
 .edits { margin-top: 10px; }
 button.link.waiting { color: var(--busy); }
 

@@ -345,11 +345,11 @@ function itemDetail(i: Item): Html {
   return html`
     <header><div><p class="muted">${i.category}</p><h2>${i.name}</h2></div>${!docked() && html`<button class="icon" data-close aria-label="Close">✕</button>`}</header>
     ${modelCard(i)}
-    ${i.retired && html`<p class="note">${i.replaced_by && items.has(i.replaced_by) ? html`Replaced by ${itemLink(items.get(i.replaced_by)!)}.` : "Not needed any more."} What you bought of it stays recorded.</p>`}
+    ${i.retired && html`<p class="note">${i.replaced_by && items.has(i.replaced_by) ? html`Replaced by ${itemLink(items.get(i.replaced_by)!)}.` : "Not needed any more."}${i.bought > 0 && " What you bought of it stays recorded."}</p>`}
     <div class="actions edits"><button class="small" data-edit-part="${i.key}">Change…</button>${i.key !== state.root && html`<button class="small" data-retire="${i.key}">${i.retired ? "Bring back…" : "Retire…"}</button>`}</div>
     <dl class="facts">
       ${i.mpn && html`<div><dt>Part number</dt><dd>${i.mpn}</dd></div>`}
-      ${!i.dropped && html`<div><dt>Needed</dt><dd>${amount(i.needed || 1, i.unit)}</dd></div>`}
+      ${!i.dropped && !i.retired && html`<div><dt>Needed</dt><dd>${amount(i.needed || (i.trial || i.key === state.root ? 1 : 0), i.unit)}</dd></div>`}
       <div><dt>${i.made ? "Made and free" : "Here and free"}</dt><dd>${amount(i.free, i.unit)}</dd></div>
       ${coming(i) > 0 && html`<div><dt>On its way</dt><dd>${amount(coming(i), i.unit)}</dd></div>`}
       ${i.made && html`<div><dt>Cost of one</dt><dd>${costText(i)}</dd></div>`}
@@ -660,7 +660,7 @@ function drawClaude({ state, command, by_hand }: Claude, note: Html | string = "
     other: html`<p class="note warn">Claude Code uses another JobView: <code>${command}</code></p>`,
   }[state];
   claudeBox.innerHTML = html`<form><h2 id="claude-title">Claude Code</h2>
-    <p class="muted">Claude Code can read what JobView shows, and record purchases and finished work when you ask it to. Your data stays in JobView, but what Claude Code reads goes to Anthropic, like the rest of your conversation with it.</p>
+    <p class="muted">Claude Code can read what JobView shows, and record purchases and finished work or change the list when you ask it to. Your data stays in JobView, but what Claude Code reads goes to Anthropic, like the rest of your conversation with it.</p>
     ${says}${note && html`<p class="note ${bad && "warn"}" role="status">${note}</p>`}
     <div class="actions">${(state === "on" || state === "other") && html`<button type="button" data-claude-do="remove">Remove from Claude Code</button>`}<button type="button" data-claude-do="close">Close</button>${(state === "off" || state === "other") && html`<button type="button" class="primary" data-claude-do="add">${state === "off" ? "Add to Claude Code" : "Use this JobView"}</button>`}</div></form>`.text;
 }
