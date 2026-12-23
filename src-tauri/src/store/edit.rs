@@ -384,10 +384,10 @@ pub(super) fn apply(tx: &Transaction, now: &State, edit: Edit, files: &mut Files
         Edit::ChangeOrder(change) => change_order(tx, now, change),
         Edit::RemoveOrder { order } => {
             let o = open_order(now, &order)?;
-            if let Some(made) = o.order.item.as_ref().and_then(|k| now.items.iter().find(|i| i.item.key == *k)).filter(|i| !i.item.retired) {
-                if !now.orders.iter().any(|x| x.order.key != o.order.key && x.order.item == o.order.item) {
-                    return Err(format!("{} is the only one that makes {}. Retire that part instead: the order goes with it.", number(o), made.item.name));
-                }
+            if let Some(made) = o.order.item.as_ref().and_then(|k| now.items.iter().find(|i| i.item.key == *k)).filter(|i| !i.item.retired)
+                && !now.orders.iter().any(|x| x.order.key != o.order.key && x.order.item == o.order.item)
+            {
+                return Err(format!("{} is the only one that makes {}. Retire that part instead: the order goes with it.", number(o), made.item.name));
             }
             remove_order(tx, now, o)?;
             Ok(format!("{} is off the list", o.title()))
