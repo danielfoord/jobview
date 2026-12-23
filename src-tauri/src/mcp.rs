@@ -520,4 +520,23 @@ mod tests {
         let e = ask(&mut s, "set_price", json!({ "part": "cap screw", "price": 1.0 })).unwrap_err();
         assert!(e.starts_with("Which one: ") && e.contains("M3"), "{e}");
     }
+
+    #[test]
+    fn it_reads_the_same_list_as_the_pages_and_names_its_faults() {
+        let mut s = store();
+        s.db().execute("UPDATE item SET data = json_set(data, '$.name', 'My own mouse') WHERE key = 'mouse'", []).unwrap();
+        s.db().execute("DELETE FROM item WHERE key = 'gpu'", []).unwrap();
+        s.load(&crate::project().unwrap()).unwrap();
+        let state = s.state().unwrap();
+        let parts = ask(&mut s, "list_parts", json!({ "show": "all" })).unwrap();
+        let keys: Vec<_> = parts.as_array().unwrap().iter().map(|p| p["key"].as_str().unwrap()).collect();
+        assert_eq!(keys, state.items.iter().filter(|i| !i.item.made).map(|i| i.item.key.as_str()).collect::<Vec<_>>());
+        assert!(parts.as_array().unwrap().iter().any(|p| p["part"] == "My own mouse") && !keys.contains(&"gpu"));
+        let user = state.orders.iter().find(|o| o.order.parts.contains_key("gpu")).unwrap();
+        let whole = ask(&mut s, "get_order", json!({ "order": user.order.key })).unwrap();
+        assert!(whole["waits_for"].as_array().unwrap().contains(&json!("gpu, which isn't in the list")), "{whole}");
+        let overview = ask(&mut s, "overview", json!({})).unwrap();
+        assert!(overview["problems"].as_array().unwrap().iter().all(|p| p.as_str().unwrap().contains("`gpu`")));
+        assert_eq!((overview["problems"].as_array().unwrap().len(), &overview["money"]["to_spend_complete"]), (state.problems.len(), &json!(false)));
+    }
 }
