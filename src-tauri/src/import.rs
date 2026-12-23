@@ -4,15 +4,16 @@
 //! The old file is only read, into a copy in memory. What was written is read back and compared with it, and if
 //! anything differs the new folder is emptied again.
 
-use crate::plan::{Item, Line, Order as OldOrder, Snapshot};
 use crate::project::{About, DesignFile, ModelFile, Order, POUNDS, Part, Progress, Project, Purchase, Search, Source, Step, is_key, order_key, version};
 use crate::store::{State, Status, Store};
+use indexmap::IndexMap;
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 type Res<T> = Result<T, String>;
+type Quantities = IndexMap<String, f64>;
 
 /// Each entry takes the database from one version to the next. Never change one that has been used.
 const MIGRATIONS: &[&str] = &[
@@ -85,6 +86,91 @@ pub struct Report {
     pub left_out: Vec<String>,
 }
 
+// The list as the old database has it: each part and works order is a JSON text there.
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Snapshot {
+    name: String,
+    root: String,
+    /// Where an issue's page is, but for its number.
+    tracker: String,
+    stages: Vec<String>,
+    items: Vec<Item>,
+    lines: Vec<Line>,
+    orders: Vec<OldOrder>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct Item {
+    key: String,
+    name: String,
+    made: bool,
+    /// A trial piece: made and tested, but not part of the finished thing.
+    trial: bool,
+    /// One is enough for every order, like a roll of tape.
+    shared: bool,
+    category: String,
+    mpn: String,
+    unit: String,
+    /// How many come together. The price is for one pack.
+    pack: f64,
+    price: Option<f64>,
+    price_date: String,
+    supplier: String,
+    url: String,
+    note: String,
+    issue: Option<u32>,
+    /// The order that must be finished before this is bought.
+    gate: Option<String>,
+    /// What it looks like. The best one is first.
+    models: Vec<Model>,
+    /// The user no longer needs it, or has another in its place. A plan never says so.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    retired: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    replaced_by: Option<String>,
+}
+
+/// A STEP, STL, OBJ or 3MF file of the project.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Model {
+    file: String,
+    /// Which parts of the file it is: those with this name, or whose name starts with it. Empty for all.
+    #[serde(default)]
+    parts: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Line {
+    parent: String,
+    child: String,
+    qty: f64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct OldOrder {
+    key: String,
+    /// What it makes. A check or a decision makes nothing.
+    item: Option<String>,
+    qty: f64,
+    name: String,
+    stage: String,
+    issue: Option<u32>,
+    hold: String,
+    note: String,
+    source: String,
+    after: Vec<String>,
+    /// Used up by the order.
+    parts: Quantities,
+    /// Must be there, but isn't used up.
+    needs: Quantities,
+    steps: Vec<String>,
+}
+
 /// A works order as the user left it.
 #[derive(Default)]
 struct Stand {
@@ -152,14 +238,13 @@ impl Old {
             name: String,
             root: String,
             tracker: String,
-            commit: String,
             stages: Vec<String>,
         }
         let db = copy_of(file)?;
         let mut old = Self::default();
         let facts: Option<String> = db.query_row("SELECT data FROM project", [], |r| r.get(0)).optional().map_err(sql)?;
         let facts: Facts = json("the project", &facts.ok_or("There is no parts list in the old database.")?)?;
-        old.plan = Snapshot { name: facts.name, root: facts.root, tracker: facts.tracker, commit: facts.commit, stages: facts.stages, ..Default::default() };
+        old.plan = Snapshot { name: facts.name, root: facts.root, tracker: facts.tracker, stages: facts.stages, ..Default::default() };
         for (key, data, seq) in rows(&db, "SELECT key, data, seq FROM item ORDER BY seq < 0, seq", |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?)))? {
             let item: Item = json(&format!("the part `{key}`"), &data)?;
             if seq < 0 {
@@ -270,7 +355,6 @@ impl Old {
                 name: self.plan.name.clone(),
                 root: keys.get(&self.plan.root).cloned().unwrap_or(self.plan.root.clone()),
                 stages: self.plan.stages.clone(),
-                design_commit: self.plan.commit.clone(),
                 last_order: self.last_order,
                 ..Default::default()
             },
@@ -298,7 +382,7 @@ impl Old {
         }
         for o in &self.plan.orders {
             let s = &self.stands[&o.key];
-            let quantities = |of: &indexmap::IndexMap<String, f64>| of.iter().map(|(k, q)| (key(k), *q)).collect();
+            let quantities = |of: &Quantities| of.iter().map(|(k, q)| (key(k), *q)).collect();
             p.orders.push(Order {
                 key: order_key(s.number),
                 name: o.name.clone(),
@@ -471,7 +555,7 @@ fn compare(old: &Old, now: &State) -> Vec<String> {
     fn known<'a>(keys: &'a HashMap<String, String>, k: &'a String) -> &'a String {
         keys.get(k).unwrap_or(k)
     }
-    check((&now.name, known(&keys, &plan.root), &now.stages, &now.commit) == (&plan.name, &now.root, &plan.stages, &plan.commit), "the project's name, root, stages or commit");
+    check((&now.name, known(&keys, &plan.root), &now.stages) == (&plan.name, &now.root, &plan.stages), "the project's name, root or stages");
     check(now.items.iter().map(|i| &i.item.key).eq(plan.items.iter().map(|i| known(&keys, &i.key))), "which parts there are, or their order");
     let has = |comments: &str, note: &str| words(&shown(comments)).contains(&words(note));
     let issue = |comments: &str, issue: Option<u32>| {
@@ -516,9 +600,7 @@ fn compare(old: &Old, now: &State) -> Vec<String> {
         );
         check(near(n.qty, o.qty) || o.qty == 0.0, &what("the quantity"));
         check(n.after.iter().eq(o.after.iter().map(|a| order_key(old.stands[a].number)).collect::<Vec<_>>().iter()), &what("what it waits for"));
-        let same = |a: &indexmap::IndexMap<String, f64>, b: &indexmap::IndexMap<String, f64>| {
-            a.len() == b.len() && b.iter().all(|(k, q)| a.get(known(&keys, k)).is_some_and(|x| near(*x, *q)))
-        };
+        let same = |a: &Quantities, b: &Quantities| a.len() == b.len() && b.iter().all(|(k, q)| a.get(known(&keys, k)).is_some_and(|x| near(*x, *q)));
         check(same(&n.parts, &o.parts) && same(&n.needs, &o.needs), &what("the parts"));
         check(n.steps.iter().map(|x| (&x.text, x.done)).eq(o.steps.iter().map(|x| (x, s.ticks.contains(x)))), &what("the steps or ticks"));
         let status = match v.status {
@@ -549,11 +631,5 @@ fn compare(old: &Old, now: &State) -> Vec<String> {
     wrong
 }
 
-/// A plan file's list as a project: works orders get their numbers in its order.
-pub fn of_plan(plan: &Snapshot) -> Res<Project> {
-    let stands = plan.orders.iter().zip(1..).map(|(o, number)| (o.key.clone(), Stand { number, ..Default::default() })).collect();
-    Old { plan: plan.clone(), stands, last_order: plan.orders.len() as i64, ..Default::default() }.project()
-}
-
 #[cfg(test)]
-pub(crate) mod tests;
+mod tests;

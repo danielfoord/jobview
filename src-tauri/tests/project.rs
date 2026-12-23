@@ -1,15 +1,15 @@
-//! The CJ4 plan, through the project's files and to the end of the build.
+//! A made-up project, through the project's files and to the end of the build.
 
 mod common;
 
 use common::{Kept, item, project, store, wo};
-use jobview_lib::plan::Snapshot;
+use jobview_lib::project::Project;
 use jobview_lib::store::{Bought, Change, State, Status, Store, Wait, export};
 
 const DAY: &str = "2027-01-05";
 
 /// Without the orders that wait for a design: nothing in the app can finish that.
-fn designed() -> Snapshot {
+fn designed() -> Project {
     let mut p = project();
     p.orders.iter_mut().for_each(|o| o.hold.clear());
     p
@@ -33,55 +33,41 @@ fn finish(s: &mut Kept, key: &str) -> State {
 }
 
 #[test]
-fn nothing_is_wrong_with_the_plan() {
+fn nothing_is_wrong_with_the_project() {
     let s = store(&project()).state().unwrap();
-    assert_eq!(s.problems, []);
+    // Its design isn't there.
+    assert!(s.problems.len() == 1 && s.problems[0].text.contains("model files"), "{:?}", s.problems);
 }
 
 #[test]
-fn quantities_match_the_design() {
+fn quantities_are_those_of_every_order_together() {
     let s = store(&project()).state().unwrap();
-    // On the boards, then on the trial pieces.
-    for (key, boards, trials) in [
-        ("SKPMAME010", 100.0, 14.0),
-        ("CPG135301D02", 14.0, 1.0),
-        ("LTW-C230DS", 171.0, 19.0),
-        ("PEC11R-4220F-S0024", 6.0, 0.0),
-        ("PEC11D-4120F-S0015", 3.0, 0.0),
-        ("RP2040", 4.0, 0.0),
-        ("PEC09-2315F-N0015", 1.0, 1.0),
-        ("USB4105-GF-A", 5.0, 0.0),
-        ("display-kit", 2.0, 0.0),
-        ("outside-screen", 3.0, 0.0),
-    ] {
-        assert_eq!(item(&s, key).needed, boards + trials, "{key}");
+    // On what is kept, then on the trial piece.
+    for (key, kept, trial) in
+        [("LED-W", 12.0, 2.0), ("SW-6", 8.0, 1.0), ("Resistor 330 Ω, 0603", 30.0, 2.0), ("ENC-24", 2.0, 0.0), ("CON-4", 4.0, 0.0), ("pla-black", 400.0, 0.0), ("screen", 3.0, 0.0)]
+    {
+        assert_eq!(item(&s, key).needed, kept + trial, "{key}");
     }
-    assert_eq!(item(&s, "pcb-usb").packs_to_buy, 1.0);
-    // One roll does for every panel.
+    // Five in a pack, and thirds of a length.
+    assert_eq!((item(&s, "pcb-usb").packs_to_buy, item(&s, "SW-6").packs_to_buy, item(&s, "timber").packs_to_buy), (1.0, 2.0, 3.0));
+    // One roll does for every order.
     assert_eq!(item(&s, "tape-05").needed, 1.0);
-    assert_eq!(item(&s, "T-nut, guided, I-type slot 8, M8 (S8ISMONM8)").needed, 380.0);
 }
 
 #[test]
-fn the_chosen_parts_cost_what_the_specification_says() {
+fn what_is_still_to_buy_costs_whole_packs_and_counts_what_has_no_price() {
     let s = store(&project()).state().unwrap();
-    let chosen = ["gpu", "cpu", "cooler", "motherboard", "memory", "ssd", "psu", "case", "windows", "outside-screen", "screen-arm", "yoke", "throttles", "pedals", "seat"];
-    let sum: f64 = chosen.iter().map(|k| item(&s, k)).map(|i| i.price.unwrap() * i.packs_to_buy).sum();
-    assert!((sum - 4167.01).abs() < 0.005, "{sum}");
-    let metal: f64 = s.items.iter().filter(|i| i.item.category == "Aluminium").map(|i| i.price.unwrap() * i.packs_to_buy).sum();
-    assert!((metal - 726.0).abs() < 2.0, "{metal}");
-    assert!(s.money.unpriced > 0, "parts without a price must be counted, not left out");
-    assert_eq!(
-        item(&s, "station").cost.unpriced,
-        s.items
-            .iter()
-            .filter(|i| !i.item.made && i.price.is_none() && !["330 Ω resistor, coupons", "M3 × 20 mm screw and nut", "M3 × 16 mm screw and nut"].contains(&i.item.key.as_str()))
-            .count()
-    );
+    // Computer, sensor board, USB boards, main board, frame and prints, in packs.
+    let all =
+        420.0 + 899.5 + 310.25 + 2.0 * 95.0 + 3.0 * 180.0 + 14.0 * 0.35 + 2.0 * 0.12 + 2.0 * 3.4 + 4.0 * 0.6 + 5.0 * 0.8 + 24.0 + 8.0 + 6.0 + 4.5 + 11.0 + 18.0 + 3.0 * 7.5 + 5.0;
+    assert!((s.money.to_spend - all).abs() < 1e-9, "{} {all}", s.money.to_spend);
+    let bare = ["mouse", "TH-1", "Resistor 330 Ω, 0603", "M3 × 8 mm cap screw", "hex-key"];
+    assert_eq!(s.money.unpriced, bare.len(), "parts without a price must be counted, not left out");
+    assert_eq!(item(&s, "observatory").cost.unpriced, bare.len() - 1, "a tool isn't part of it");
 }
 
 #[test]
-fn buying_everything_and_doing_every_order_finishes_the_station() {
+fn buying_everything_and_doing_every_order_finishes_the_observatory() {
     let mut s = store(&designed());
     let mut now = s.state().unwrap();
     let mut rounds = 0;
@@ -98,9 +84,9 @@ fn buying_everything_and_doing_every_order_finishes_the_station() {
             now = finish(&mut s, &key);
         }
     }
-    assert_eq!(item(&now, "station").free, 1.0);
+    assert_eq!(item(&now, "observatory").free, 1.0);
     assert_eq!((now.money.to_spend, now.money.unpriced), (0.0, 0));
-    for i in now.items.iter().filter(|i| i.item.made && !i.item.trial && i.item.key != "station") {
+    for i in now.items.iter().filter(|i| i.item.made && !i.item.trial && i.item.key != "observatory") {
         assert_eq!(i.free, 0.0, "{} is left over", i.item.key);
     }
     assert!(now.items.iter().all(|i| i.free > -1e-6));
@@ -109,50 +95,50 @@ fn buying_everything_and_doing_every_order_finishes_the_station() {
 #[test]
 fn an_order_takes_its_parts_and_gives_them_back() {
     let mut s = store(&project());
-    let parts: Vec<_> = project().orders.iter().find(|o| o.key == "board-joystick").unwrap().parts.clone().into_iter().collect();
-    assert!(s.change(Change::Start { order: wo("board-joystick") }).is_err());
+    let parts: Vec<_> = project().orders.iter().find(|o| o.name == "Sensor board").unwrap().parts.clone().into_iter().collect();
+    assert!(s.change(Change::Start { order: wo("Sensor board") }).is_err());
     for (key, _) in &parts {
         let now = s.change(buy(key, 1.0, Some(1.0), false)).unwrap();
-        assert_ne!(status(&now, "board-joystick"), Status::Ready, "ordered isn't arrived");
+        assert_ne!(status(&now, "Sensor board"), Status::Ready, "ordered isn't arrived");
     }
     let ids: Vec<_> = s.state().unwrap().purchases.iter().map(|p| p.id).collect();
     for id in &ids {
         s.change(Change::Arrive { ids: vec![*id], date: DAY.into() }).unwrap();
     }
     assert!(s.change(Change::Arrive { ids: vec![ids[0]], date: DAY.into() }).is_err());
-    let now = s.change(Change::Start { order: wo("board-joystick") }).unwrap();
-    assert_eq!(item(&now, "RKJXM1015004").free, 0.0);
+    let now = s.change(Change::Start { order: wo("Sensor board") }).unwrap();
+    assert_eq!(item(&now, "TH-1").free, 0.0);
     let ids: Vec<_> = now.purchases.iter().map(|p| p.id).collect();
     assert!(s.change(Change::Unbuy { id: ids[0] }).unwrap_err().contains("already used"));
     assert_eq!(s.state().unwrap().purchases.len(), ids.len(), "a refused change leaves nothing behind");
-    assert_eq!(s.change(Change::Finish { order: wo("board-joystick") }).unwrap_err(), "Tick every step first.");
-    let now = s.change(Change::Reopen { order: wo("board-joystick") }).unwrap();
-    assert_eq!(item(&now, "RKJXM1015004").free, 1.0);
+    assert_eq!(s.change(Change::Finish { order: wo("Sensor board") }).unwrap_err(), "Tick every step first.");
+    let now = s.change(Change::Reopen { order: wo("Sensor board") }).unwrap();
+    assert_eq!(item(&now, "TH-1").free, 1.0);
     s.change(Change::Unbuy { id: ids[0] }).unwrap();
 }
 
 #[test]
 fn a_later_order_keeps_an_earlier_one_from_being_undone() {
     let mut s = store(&project());
-    for key in ["design-arms", "ask-screens"] {
+    for key in ["Design the shelf", "Measure the site"] {
         finish(&mut s, &wo(key));
     }
-    s.change(Change::Start { order: wo("design-covers") }).unwrap();
-    assert!(s.change(Change::Reopen { order: wo("design-arms") }).unwrap_err().contains("WO-006"));
-    s.change(Change::Reopen { order: wo("ask-screens") }).unwrap();
+    s.change(Change::Start { order: wo("Design the cover") }).unwrap();
+    assert!(s.change(Change::Reopen { order: wo("Design the shelf") }).unwrap_err().contains("WO-004"));
+    s.change(Change::Reopen { order: wo("Measure the site") }).unwrap();
 }
 
 #[test]
 fn bad_input_is_refused() {
     let mut s = store(&project());
-    for bad in [buy("gpu", 0.0, None, true), buy("gpu", f64::NAN, None, true), buy("gpu", 1.0, Some(-1.0), true), buy("fgp", 1.0, None, true), buy("nothing", 1.0, None, true)] {
+    for bad in [buy("gpu", 0.0, None, true), buy("gpu", f64::NAN, None, true), buy("gpu", 1.0, Some(-1.0), true), buy("panel", 1.0, None, true), buy("nothing", 1.0, None, true)] {
         assert!(s.change(bad).is_err());
     }
     let dated = |date: &str| Change::Buy { lines: vec![Bought { item: "gpu".into(), packs: 1.0, paid: None, supplier: String::new() }], date: date.into(), arrived: true };
     assert!(s.change(dated("2027-02-30")).is_err());
     assert!(s.change(dated("now")).is_err());
     assert!(s.change(Change::Price { item: "gpu".into(), price: None, supplier: String::new(), url: "javascript:alert(1)".into() }).is_err());
-    assert!(s.change(Change::Step { order: wo("ask-cdu"), step: "Ask".into(), done: true }).is_err());
+    assert!(s.change(Change::Step { order: wo("Ask about the dome"), step: "Ask".into(), done: true }).is_err());
     assert!(s.state().unwrap().purchases.is_empty());
 }
 
@@ -160,10 +146,10 @@ fn bad_input_is_refused() {
 fn it_says_what_an_order_waits_for() {
     let s = store(&project()).state().unwrap();
     let waits = |k: &str| &s.orders.iter().find(|o| o.order.key == wo(k)).unwrap().waits;
-    assert!(waits("lit-button").iter().any(|w| matches!(w, Wait::Hold { .. })));
-    assert!(waits("release-dcp").contains(&Wait::Order { order: wo("button-coupon") }));
-    assert!(waits("board-usb").contains(&Wait::Part { item: "pcb-usb".into(), short: 5.0, coming: 0.0 }));
-    assert_eq!(status(&s, "ask-screens"), Status::Ready);
+    assert!(waits("Try a lit knob").iter().any(|w| matches!(w, Wait::Hold { .. })));
+    assert!(waits("Release the main board").contains(&Wait::Order { order: wo("Try a button") }));
+    assert!(waits("USB boards, five").contains(&Wait::Part { item: "pcb-usb".into(), short: 5.0, coming: 0.0 }));
+    assert_eq!(status(&s, "Measure the site"), Status::Ready);
 }
 
 #[test]
@@ -181,9 +167,9 @@ fn spreadsheets_have_every_row() {
     assert_eq!(read("buying").len(), s.items.iter().filter(|i| !i.item.made).count());
     assert_eq!(read("orders").len(), s.orders.len());
     let bom = read("bom");
-    assert_eq!(&bom[0][1], "CJ4 station, complete");
-    let leds: f64 = bom.iter().filter(|r| &r[2] == "LTW-C230DS").map(|r| r[4].parse::<f64>().unwrap()).sum();
-    assert_eq!(leds, 190.0);
+    assert_eq!(&bom[0][1], "Garden observatory, complete");
+    let leds: f64 = bom.iter().filter(|r| &r[2] == "LED-W").map(|r| r[4].parse::<f64>().unwrap()).sum();
+    assert_eq!(leds, 14.0);
     assert!(export(&s, "secrets").is_err());
 }
 
@@ -192,7 +178,7 @@ fn several_purchases_are_recorded_together_or_not_at_all() {
     let mut s = store(&project());
     let line = |item: &str, packs: f64| Bought { item: item.into(), packs, paid: Some(10.0), supplier: "Shop".into() };
     let buy = |lines| Change::Buy { lines, date: DAY.into(), arrived: false };
-    assert!(s.change(buy(vec![line("gpu", 1.0), line("cpu", 0.0)])).unwrap_err().contains("Ryzen"));
+    assert!(s.change(buy(vec![line("gpu", 1.0), line("cpu", 0.0)])).unwrap_err().contains("Processor"));
     assert!(s.change(buy(vec![])).is_err());
     assert!(s.state().unwrap().purchases.is_empty());
     let now = s.change(buy(vec![line("gpu", 1.0), line("cpu", 1.0)])).unwrap();
@@ -208,10 +194,10 @@ fn several_purchases_are_recorded_together_or_not_at_all() {
 fn what_is_not_designed_has_no_known_cost() {
     let s = store(&project()).state().unwrap();
     let cost = |k: &str| item(&s, k).cost;
-    assert_eq!((cost("side-arms").known, cost("side-arms").undesigned), (0.0, 1));
-    assert_eq!(cost("station").undesigned, 2, "the side arms and the covers");
-    assert_eq!(cost("fgp").undesigned, 0);
-    assert_eq!(s.money.undesigned, 3, "and the trial of a lit button");
+    assert_eq!((cost("shelf").known, cost("shelf").undesigned), (0.0, 1));
+    assert_eq!(cost("observatory").undesigned, 2, "the shelf and the cover");
+    assert_eq!(cost("panel").undesigned, 0);
+    assert_eq!(s.money.undesigned, 3, "and the trial of a lit knob");
 }
 
 /// A folder of its own, gone again at the end.
@@ -264,25 +250,17 @@ fn a_model_of_ones_own_is_a_copy() {
 }
 
 #[test]
-fn the_plans_models_are_read_from_the_folder_of_the_design() {
-    let dir = Folder::new("folder");
-    let mut s = store(&project());
-    let before = s.state().unwrap();
-    assert!(item(&before, "print-fgp-face").models.iter().all(|m| m.path.is_none()));
-    let folder = || Change::Folder { path: dir.0.to_string_lossy().into_owned() };
-    assert!(s.change(folder()).unwrap_err().contains("CJ4"));
-    dir.file("fgp/panel/print-1-face.3mf", "");
-    let now = s.change(folder()).unwrap();
-    let models = &item(&now, "print-fgp-face").models;
+fn the_designs_models_are_read_beside_the_project() {
+    let s = store(&project());
+    assert!(item(&s.state().unwrap(), "face").models.iter().all(|m| m.path.is_none()));
+    for (file, text) in [(".git", "gitdir: elsewhere"), ("panel/print-1-face.3mf", "")] {
+        let file = s.1.join(file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, text).unwrap();
+    }
+    let now = s.state().unwrap();
+    let models = &item(&now, "face").models;
     assert!(models[0].path.as_ref().unwrap().ends_with("print-1-face.3mf"));
     assert_eq!(models[1].parts, ["face"]);
     assert_eq!(models[1].path, None, "that file isn't there");
-}
-
-#[test]
-fn everything_printed_or_soldered_can_be_seen() {
-    let s = store(&project()).state().unwrap();
-    for i in s.items.iter().filter(|i| i.item.made && ["Prints", "Circuit boards", "Panels"].contains(&i.item.category.as_str())) {
-        assert!(!i.models.is_empty(), "{}", i.item.key);
-    }
 }

@@ -1,0 +1,11 @@
+# JobView writes this file, and you can edit it too. Lines like this one aren't kept.
+
+name = "Design the cover"
+stage = "Decide and measure"
+after = ["WO-003"]
+
+[[steps]]
+text = "Draw it."
+
+[[steps]]
+text = "Check that it drains."

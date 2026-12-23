@@ -1,0 +1,20 @@
+# JobView writes this file, and you can edit it too. Lines like this one aren't kept.
+
+name = "Main board"
+stage = "Circuit boards"
+makes = "main-board"
+after = ["WO-007"]
+
+[parts]
+pcb-main = 1
+LED-W = 12
+SW-6 = 8
+ENC-24 = 2
+CON-4 = 3
+"Resistor 330 Ω, 0603" = 20
+
+[[steps]]
+text = "Solder it."
+
+[[steps]]
+text = "Test it."

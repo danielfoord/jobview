@@ -1,0 +1,21 @@
+# JobView writes this file, and you can edit it too. Lines like this one aren't kept.
+
+name = "Frame of the desk"
+stage = "Observatory"
+makes = "frame"
+file = "desk/cut-list.csv"
+comments = "Tighten the bolts again after a week."
+
+[parts]
+timber = 8.5
+"M8 × 60 mm bolt" = 24
+
+[needs]
+tape-05 = 1
+hex-key = 1
+
+[[steps]]
+text = "Cut the timber."
+
+[[steps]]
+text = "Bolt it together."

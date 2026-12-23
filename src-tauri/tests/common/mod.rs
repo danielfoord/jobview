@@ -1,10 +1,9 @@
-//! The CJ4 list as a project in a folder of its own, which is gone at the end of a test.
+//! A made-up list as a project in a folder of its own, which is gone at the end of a test.
 #![allow(dead_code)]
 
-use jobview_lib::import::of_plan;
-use jobview_lib::plan::Snapshot;
+use jobview_lib::project::{Folder, Project};
 use jobview_lib::store::{ItemView, State, Store};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub struct Kept(pub Store, pub PathBuf);
@@ -28,21 +27,20 @@ impl Drop for Kept {
     }
 }
 
-pub fn project() -> Snapshot {
-    serde_json::from_str(include_str!("../../../projects/cj4/snapshot.json")).unwrap()
+pub fn project() -> Project {
+    Folder(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/observatory")).read().unwrap().0
 }
 
-pub fn store(plan: &Snapshot) -> Kept {
+pub fn store(project: &Project) -> Kept {
     static N: AtomicUsize = AtomicUsize::new(0);
     let dir = std::env::temp_dir().join(format!("jobview-test-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
     let _ = std::fs::remove_dir_all(&dir);
-    Kept(Store::create(&dir.join("project"), &dir.join("data"), &of_plan(plan).unwrap()).unwrap(), dir)
+    Kept(Store::create(&dir.join("project"), &dir.join("data"), project).unwrap(), dir)
 }
 
-/// The number of a works order of the plan.
-pub fn wo(key: &str) -> String {
-    let n = project().orders.iter().position(|o| o.key == key).unwrap_or_else(|| panic!("no {key}"));
-    format!("WO-{:03}", n + 1)
+/// The number of a works order, by its name.
+pub fn wo(name: &str) -> String {
+    project().orders.iter().find(|o| o.name == name).unwrap_or_else(|| panic!("no {name}")).key.clone()
 }
 
 pub fn item<'a>(s: &'a State, key: &str) -> &'a ItemView {

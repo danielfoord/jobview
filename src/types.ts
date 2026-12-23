@@ -108,10 +108,8 @@ export interface State {
   root: string;
   /** Its folder. */
   project: string;
-  /** Of the design, that the list was made from. */
-  commit: string;
-  /** Where the design is on this computer. */
-  folder: string | null;
+  /** Where the design's files are: the repository that the project is in. */
+  design: string;
   stages: string[];
   items: Item[];
   lines: { parent: string; child: string; qty: number }[];
@@ -158,6 +156,8 @@ export interface Git {
   changed: { file: string; how: string }[];
   ignored: string[];
   unpushed: number;
+  /** Those of them that have nothing of JobView's. A push sends them too. */
+  others: number;
 }
 
 export interface Commit {
@@ -222,21 +222,6 @@ export interface Preview {
   state: State;
   says: string[];
   doubts: string[];
-}
-
-/** The design's folder and its repository: src-tauri/src/repo.rs */
-export interface Repo {
-  state: "no_folder" | "no_git" | "not_git" | "local" | "connected";
-  folder: string | null;
-  /** The address of `origin`. */
-  remote: string | null;
-  branch: string | null;
-  behind: number;
-  /** How many commits there are since the plan, or null if the plan's isn't in the repository. */
-  newer: number | null;
-  /** The newest of those. */
-  commits: { id: string; on: string; subject: string }[];
-  error: string | null;
 }
 
 /** How Claude Code stands: src-tauri/src/claude.rs */

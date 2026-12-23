@@ -31,7 +31,7 @@ The [README](README.md#working-on-it) has the way to run it in a browser and a m
 - Run `devbox run test` before you push. GitHub only runs the tests, on Linux: macOS and Windows have their turn
   every Monday and at a release. After a change to how releases are made, start the Release workflow by hand on your branch.
 - Add tests for logic. Tests sit next to the code: `*.test.ts` for the page, `mod tests` in Rust.
-  `src-tauri/tests/project.rs` checks the rules on the whole project.
+  `src-tauri/tests/project.rs` builds a made-up project, `src-tauri/tests/observatory`, to the end.
 - For changes to the interface, add screenshots in the light and the dark theme.
 - Colours are variables at the top of `src/styles.css`, the same as StepView's.
 - All rules live in `src-tauri/src/store.rs`. The pages only show what it sends.
@@ -40,7 +40,7 @@ The [README](README.md#working-on-it) has the way to run it in a browser and a m
 - Titles follow [Conventional Commits](https://www.conventionalcommits.org), such as
   `feat: export the parts list` or `fix: keep the zoom when a file reloads`. Pull requests are
   squashed, so the title becomes the commit.
-- No model files or board designs in the repository: a plan only names them.
+- No model files, board designs or real projects in the repository. The made-up project only names its models.
 
 ## Releasing
 

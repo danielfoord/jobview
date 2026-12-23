@@ -1,0 +1,16 @@
+# JobView writes this file, and you can edit it too. Lines like this one aren't kept.
+
+name = "Computer"
+stage = "Observatory"
+makes = "pc"
+
+[parts]
+gpu = 1
+cpu = 1
+memory = 2
+
+[[steps]]
+text = "Put it together."
+
+[[steps]]
+text = "Install the system."

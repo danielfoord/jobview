@@ -1,0 +1,23 @@
+# JobView writes this file, and you can edit it too. Lines like this one aren't kept.
+
+name = "Control panels, two"
+stage = "Panels"
+makes = "panel"
+quantity = 2
+
+[parts]
+face = 2
+knob = 10
+usb-board = 2
+"M3 × 10 mm cap screw" = 16
+"M3 × 8 mm cap screw" = 8
+
+[needs]
+tape-05 = 1
+hex-key = 1
+
+[[steps]]
+text = "Tape the face down."
+
+[[steps]]
+text = "Screw it together."

@@ -1,0 +1,10 @@
+# JobView writes this file, and you can edit it too. Lines like this one aren't kept.
+
+name = "First light"
+stage = "First light"
+
+[needs]
+observatory = 1
+
+[[steps]]
+text = "Point it at the moon."

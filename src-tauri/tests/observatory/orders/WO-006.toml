@@ -1,0 +1,9 @@
+# JobView writes this file, and you can edit it too. Lines like this one aren't kept.
+
+name = "Try a lit knob"
+stage = "Trial pieces"
+makes = "knob-trial"
+hold = "Nobody has designed it yet."
+
+[[steps]]
+text = "Print it."

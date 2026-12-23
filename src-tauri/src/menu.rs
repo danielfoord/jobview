@@ -39,7 +39,6 @@ pub fn create(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                     &line()?,
                     &item("add-model", "Add Model File…", None)?,
                     &item("stepview", "Open in StepView", Some("Shift+CmdOrCtrl+O"))?,
-                    &item("design", "Design…", None)?,
                     &line()?,
                     &item("record", "Record Purchases…", Some("CmdOrCtrl+B"))?,
                     &item("export", "Save as Spreadsheet…", Some("Shift+CmdOrCtrl+E"))?,

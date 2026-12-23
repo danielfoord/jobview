@@ -20,7 +20,7 @@ function restart(text = ""): void {
 }
 
 export const screen = (s: Start, note = ""): Html => html`<div class="start"><h1>JobView</h1>
-  <p class="muted">A project is a folder of plain text files: the parts, the purchases and the works orders. Keep it in git, like code.</p>
+  <p class="muted">A project is a folder of plain text files: the parts, the purchases and the works orders. Keep it in git, like code. It can be a folder of its own, or one inside another repository, such as <code>workshop</code> beside the design that it is for.</p>
   ${s.error && html`<p class="note warn">${s.error}</p>`}${note && html`<p class="note warn" role="alert">${note}</p>`}
   <p class="actions"><button class="${!s.old && "primary"}" data-start="open">Open Folder…</button><button data-start="new">New Project…</button></p>
   ${s.old && html`<h2>Coming from JobView 0.3 or older?</h2>
@@ -35,7 +35,7 @@ export async function open(): Promise<void> {
 }
 
 export async function move(working: () => void): Promise<void> {
-  const folder = await api.pickFolder("Choose a new or empty folder for the project");
+  const folder = await api.pickFolder("Choose a new or empty folder for the project, such as workshop in the design's repository");
   if (!folder) return;
   working();
   const r = await api.moveData(folder);
@@ -60,7 +60,7 @@ box.addEventListener("submit", async (event) => {
   event.stopPropagation();
   const form = new FormData(event.target as HTMLFormElement);
   try {
-    const folder = await api.pickFolder("Choose a new or empty folder for the project");
+    const folder = await api.pickFolder("Choose a new or empty folder for the project, such as workshop in the design's repository");
     if (!folder) return;
     await api.newProject(folder, String(form.get("name")), String(form.get("stages")).split("\n"));
     restart();

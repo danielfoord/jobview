@@ -1,0 +1,12 @@
+# JobView writes this file, and you can edit it too. Lines like this one aren't kept.
+
+name = "Release the main board"
+stage = "Circuit boards"
+file = "boards/README.md"
+after = ["WO-005"]
+
+[[steps]]
+text = "Run the checks."
+
+[[steps]]
+text = "Order it."
