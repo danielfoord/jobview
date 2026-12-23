@@ -559,6 +559,11 @@ mod tests {
         store: Mutex<Store>,
     }
 
+    /// Not on Windows, which keeps the files of a database that is still open.
+    fn clear(root: &Path) {
+        let _ = fs::remove_dir_all(root);
+    }
+
     fn cloud(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("jobview-backup-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
@@ -629,7 +634,7 @@ mod tests {
         // The first computer sees that the other went on.
         old.price(1.0);
         assert_eq!(old.backup.run().state, Stand::Found);
-        fs::remove_dir_all(root).unwrap();
+        clear(&root);
     }
 
     #[test]
@@ -645,7 +650,7 @@ mod tests {
         one.price(2.0);
         assert_eq!(one.backup.run().state, Stand::Saved);
         assert_ne!(id(), first);
-        fs::remove_dir_all(root).unwrap();
+        clear(&root);
     }
 
     #[test]
@@ -663,7 +668,7 @@ mod tests {
             set(&one.backup.open().unwrap(), "backup_digest", None).unwrap();
             assert_eq!(one.backup.run().state, Stand::Saved);
         }
-        fs::remove_dir_all(root).unwrap();
+        clear(&root);
     }
 
     #[test]
@@ -688,7 +693,7 @@ mod tests {
         let kept: Vec<_> = (1..=3).map(|n| fs::read_to_string(root.join(format!("cloud/JobView/jobview.models/{n}.stl"))).unwrap()).collect();
         assert_eq!(kept, ["solid one", "solid two", "solid three"]);
         assert!(one.act(Action::Restore { version: Some("../jobview.db".into()) }).is_err());
-        fs::remove_dir_all(root).unwrap();
+        clear(&root);
     }
 
     #[test]
@@ -706,7 +711,7 @@ mod tests {
         let replaced = versions(&root.join("cloud/JobView")).into_iter().find(|v| v.ends_with("-replaced.db")).unwrap();
         two.act(Action::Restore { version: Some(replaced) }).unwrap();
         assert_eq!((two.priced(), two.models()), (Some(1.0), vec!["solid one".to_string()]));
-        fs::remove_dir_all(root).unwrap();
+        clear(&root);
     }
 
     #[test]
@@ -722,7 +727,7 @@ mod tests {
         assert_eq!((view.state, view.fresh, view.damaged.is_some()), (Stand::Found, true, true));
         one.act(Action::Restore { version: None }).unwrap();
         assert_eq!(one.priced(), Some(1.0));
-        fs::remove_dir_all(root).unwrap();
+        clear(&root);
     }
 
     #[test]
@@ -740,7 +745,7 @@ mod tests {
         one.act(Action::Off).unwrap();
         assert_eq!(one.backup.last().state, Stand::Off);
         assert!(one.act(Action::Folder { path: one.dir.to_string_lossy().into() }).is_err());
-        fs::remove_dir_all(root).unwrap();
+        clear(&root);
     }
 
     #[test]
