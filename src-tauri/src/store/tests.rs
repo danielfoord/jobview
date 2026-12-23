@@ -1,0 +1,828 @@
+use super::*;
+use crate::plan::{Item, Line as OldLine, Order as OldOrder, Snapshot};
+use crate::project::{DesignFile, is_key};
+use serde_json::{Value, json};
+
+/// A project in a folder of its own, gone again at the end. `.0` is as the MCP server has it.
+pub(crate) struct Kept(pub Res<Store>, PathBuf);
+
+impl std::ops::Deref for Kept {
+    type Target = Store;
+    fn deref(&self) -> &Store {
+        self.0.as_ref().unwrap()
+    }
+}
+
+impl std::ops::DerefMut for Kept {
+    fn deref_mut(&mut self) -> &mut Store {
+        self.0.as_mut().unwrap()
+    }
+}
+
+impl Drop for Kept {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.1);
+    }
+}
+
+pub(crate) fn folder(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("jobview-store-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn keep(project: &Project) -> Kept {
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let dir = folder(&format!("kept-{}", N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    Kept(Store::create(&dir.join("project"), &dir.join("data"), project), dir)
+}
+
+pub(crate) fn snapshot() -> Snapshot {
+    serde_json::from_str(include_str!("../../../projects/cj4/snapshot.json")).unwrap()
+}
+
+pub(crate) fn cj4() -> Kept {
+    store(&snapshot())
+}
+
+pub(crate) fn store(plan: &Snapshot) -> Kept {
+    keep(&crate::import::of_plan(plan).unwrap())
+}
+
+fn new_part(key: &str, name: &str) -> Item {
+    Item { key: key.into(), name: name.into(), pack: 1.0, category: "Things".into(), price: Some(0.1), ..Default::default() }
+}
+
+/// Two boxes with a lid and four screws each go into a crate.
+pub(crate) fn plan() -> Snapshot {
+    let made = |key: &str, name: &str| Item { made: true, price: None, ..new_part(key, name) };
+    let line = |parent: &str, child: &str, qty: f64| OldLine { parent: parent.into(), child: child.into(), qty };
+    let order = |key: &str, qty: f64, parts: &[(&str, f64)]| OldOrder {
+        key: key.into(),
+        item: Some(key.into()),
+        qty,
+        name: format!("Make {key}"),
+        stage: "Work".into(),
+        parts: parts.iter().map(|(k, q)| (k.to_string(), *q)).collect(),
+        steps: vec!["Do it".into()],
+        ..Default::default()
+    };
+    Snapshot {
+        name: "Crate".into(),
+        root: "crate".into(),
+        commit: "one".into(),
+        stages: vec!["Work".into()],
+        items: vec![new_part("screw", "Screw"), new_part("lid", "Lid"), new_part("glue", "Glue"), made("box", "Box"), made("crate", "Crate")],
+        lines: vec![line("box", "screw", 4.1), line("box", "lid", 1.0), line("box", "glue", 0.1), line("crate", "box", 2.0)],
+        orders: vec![order("box", 2.0, &[("screw", 8.2), ("lid", 2.0), ("glue", 0.2)]), order("crate", 1.0, &[("box", 2.0)])],
+        ..Default::default()
+    }
+}
+
+/// As the page and the MCP server send them.
+fn edits(what: Value) -> Change {
+    serde_json::from_value(json!({ "do": "edit", "edits": what })).unwrap()
+}
+
+fn done(s: &mut Kept, what: Value) -> Done {
+    s.make(edits(what), false).unwrap()
+}
+
+fn refused(s: &mut Kept, what: Value) -> String {
+    s.make(edits(what), false).unwrap_err()
+}
+
+fn part<'a>(s: &'a State, name: &str) -> &'a ItemView {
+    edit::any_part(s, name).unwrap()
+}
+
+fn order<'a>(s: &'a State, name: &str) -> &'a OrderView {
+    find_order(s, name).unwrap()
+}
+
+fn line(s: &State, parent: &str, child: &str) -> Option<f64> {
+    let key = |n: &str| &part(s, n).item.key;
+    s.lines.iter().find(|l| l.parent == *key(parent) && l.child == *key(child)).map(|l| l.qty)
+}
+
+fn buy(s: &mut Kept, item: &str, packs: f64) {
+    let lines = vec![Bought { item: item.into(), packs, paid: Some(2.0), supplier: String::new() }];
+    s.change(Change::Buy { lines, date: "2027-01-05".into(), arrived: true }).unwrap();
+}
+
+#[test]
+fn a_part_is_added_to_an_order_and_changed() {
+    let mut s = store(&plan());
+    let new = json!([{ "do": "add_part", "name": "Hinge", "category": "things", "pack": 2, "price": 3.0, "shop": "Shop", "orders": [{ "order": "WO-001", "quantity": 4 }] }]);
+    let d = done(&mut s, new.clone());
+    assert_eq!(d.says, ["New part Hinge: WO-001 takes 4"]);
+    let i = part(&d.state, "Hinge");
+    assert_eq!((i.item.key.as_str(), i.item.category.as_str(), i.needed, i.packs_to_buy, i.price), ("hinge", "Things", 4.0, 2.0, Some(3.0)));
+    assert_eq!(line(&d.state, "Box", "Hinge"), Some(2.0), "what goes into one box agrees with the order for two");
+    assert!(refused(&mut s, new).contains("already a part called Hinge"));
+
+    let d = done(&mut s, json!([{ "do": "change_part", "part": "hinge", "name": "Hinge, 20 mm", "mpn": "H20", "pack": 10 }]));
+    let i = part(&d.state, "hinge");
+    assert_eq!((i.item.name.as_str(), i.item.mpn.as_str(), i.packs_to_buy), ("Hinge, 20 mm", "H20", 1.0));
+    assert_eq!((i.price, i.supplier.as_str()), (None, "Shop"), "the price was for another pack");
+    let d = done(
+        &mut s,
+        json!([{ "do": "add_order", "name": "Ask", "stage": "Work", "steps": ["Ask."] }, { "do": "change_part", "part": "hinge", "do_not_order_before": "WO-003 Ask" }]),
+    );
+    assert_eq!(d.state.problems.len(), 0);
+    assert!(!part(&d.state, "hinge").released);
+}
+
+#[test]
+fn a_part_that_only_its_own_order_would_release_is_refused() {
+    let mut s = store(&plan());
+    // The box needs the lid, and the lid would wait for the crate, which needs the box.
+    let e = refused(&mut s, json!([{ "do": "change_part", "part": "Lid", "do_not_order_before": "WO-002" }]));
+    assert!(e.contains("wait for each other") && e.contains("WO-001") && e.contains("WO-002"), "{e}");
+}
+
+#[test]
+fn a_retired_part_leaves_the_list_but_its_purchases_stay() {
+    let mut s = store(&plan());
+    buy(&mut s, "lid", 1.0);
+    let before = s.state().unwrap();
+    assert!(before.money.to_spend > 0.9 && part(&before, "Lid").packs_to_buy == 1.0);
+    let d = done(&mut s, json!([{ "do": "retire_part", "part": "Lid" }]));
+    let i = part(&d.state, "Lid");
+    assert!(i.item.retired && i.packs_to_buy == 0.0 && i.needed == 0.0 && i.bought == 1.0);
+    assert!((before.money.to_spend - d.state.money.to_spend - 0.1).abs() < 1e-9);
+    assert_eq!((d.state.money.spent, d.state.purchases.len()), (2.0, 1));
+    assert_eq!(line(&d.state, "Box", "Lid"), None);
+    assert!(d.says[0].contains("not needed any more in WO-001") && d.says[0].contains("stays recorded: 1"), "{:?}", d.says);
+    assert!(d.doubts.is_empty(), "{:?}", d.doubts);
+    assert!(refused(&mut s, json!([{ "do": "set_order_parts", "order": "WO-001", "parts": [{ "part": "Lid", "quantity": 1 }] }])).contains("retired"));
+    let d = done(&mut s, json!([{ "do": "bring_back_part", "part": "Lid" }]));
+    assert!(!part(&d.state, "Lid").item.retired);
+    assert_eq!(d.doubts, ["No works order takes Lid, so it isn't on the buying list."]);
+}
+
+#[test]
+fn a_part_takes_the_place_of_another() {
+    let mut s = store(&plan());
+    let d = done(&mut s, json!([{ "do": "add_part", "name": "Clip", "category": "Things" }, { "do": "retire_part", "part": "Lid", "replaced_by": "Clip", "each": 3 }]));
+    let o = &order(&d.state, "WO-001").order;
+    assert_eq!((o.parts.get("clip"), o.parts.get("lid")), (Some(&6.0), None));
+    assert_eq!((line(&d.state, "Box", "Clip"), part(&d.state, "Lid").item.replaced_by.as_deref()), (Some(3.0), Some("clip")));
+    // Together with what the order takes of it already.
+    let d = done(&mut s, json!([{ "do": "retire_part", "part": "Clip", "replaced_by": "Screw" }]));
+    assert!((order(&d.state, "WO-001").order.parts["screw"] - 14.2).abs() < 1e-9);
+    for (what, why) in [
+        (json!({ "do": "retire_part", "part": "Glue", "replaced_by": "Glue" }), "replace itself"),
+        (json!({ "do": "retire_part", "part": "Glue", "replaced_by": "Lid" }), "retired"),
+        (json!({ "do": "retire_part", "part": "Clip" }), "already"),
+        (json!({ "do": "retire_part", "part": "Crate" }), "whole list"),
+    ] {
+        let e = refused(&mut s, json!([what]));
+        assert!(e.contains(why), "{e}");
+    }
+}
+
+#[test]
+fn an_order_that_has_begun_keeps_its_parts() {
+    let mut s = store(&plan());
+    for (item, packs) in [("screw", 9.0), ("lid", 2.0), ("glue", 1.0)] {
+        buy(&mut s, item, packs);
+    }
+    s.change(Change::Start { order: "WO-001".into() }).unwrap();
+    let e = refused(&mut s, json!([{ "do": "set_order_parts", "order": "WO-001", "parts": [{ "part": "Lid", "quantity": 1 }] }]));
+    assert!(e.contains("has been started"), "{e}");
+    for change in [json!({ "after": [] }), json!({ "hold": "Wait" }), json!({ "quantity": 3 })] {
+        let mut what = json!({ "do": "change_order", "order": "WO-001" });
+        what.as_object_mut().unwrap().extend(change.as_object().unwrap().clone());
+        assert!(refused(&mut s, json!([what])).contains("has been started"));
+    }
+    assert!(refused(&mut s, json!([{ "do": "remove_order", "order": "WO-001" }])).contains("has been started"));
+    let d = done(&mut s, json!([{ "do": "retire_part", "part": "Lid" }]));
+    assert_eq!((order(&d.state, "WO-001").order.parts.get("lid"), line(&d.state, "Box", "Lid")), (Some(&2.0), Some(1.0)));
+    assert!(d.says[0].contains("WO-001 took it already"));
+    assert_eq!(part(&d.state, "Lid").packs_to_buy, 0.0);
+    // Then it says so, as the order would take it again.
+    let now = s.change(Change::Reopen { order: "WO-001".into() }).unwrap();
+    assert!(now.problems.iter().any(|p| p.text == "WO-001 Make box takes Lid, which is retired."), "{:?}", now.problems);
+}
+
+#[test]
+fn what_an_order_takes_is_changed() {
+    let mut s = store(&plan());
+    let d = done(
+        &mut s,
+        json!([{ "do": "set_order_parts", "order": "WO-001", "parts": [{ "part": "Screw", "quantity": 10 }, { "part": "Lid", "quantity": 0 }, { "part": "Glue", "quantity": 1, "used_up": false }] }]),
+    );
+    let o = &order(&d.state, "WO-001").order;
+    assert_eq!((o.parts.get("screw"), o.parts.get("lid"), o.parts.get("glue"), o.needs.get("glue")), (Some(&10.0), None, None, Some(&1.0)));
+    assert_eq!((line(&d.state, "Box", "Screw"), line(&d.state, "Box", "Lid"), line(&d.state, "Box", "Glue")), (Some(5.0), None, None));
+    assert_eq!(d.says, ["WO-001 Make box: 10 × Screw, was 8.2; no Lid; 1 × Glue, was 0.2"]);
+    assert_eq!(d.doubts, ["No works order takes Lid, so it isn't on the buying list."]);
+    for (parts, why) in [
+        (json!([{ "part": "Lid", "quantity": 0 }]), "doesn't use Lid"),
+        (json!([{ "part": "Screw", "quantity": -1 }]), "isn't a quantity"),
+        (json!([{ "part": "Box", "quantity": 1 }]), "part of itself"),
+        (json!([{ "part": "Crate", "quantity": 1 }]), "wait for each other"),
+        (json!([{ "part": "Scre", "quantity": 1 }]), "Which one: Screw?"),
+        (json!([]), "Which parts?"),
+    ] {
+        let e = refused(&mut s, json!([{ "do": "set_order_parts", "order": "WO-001", "parts": parts }]));
+        assert!(e.contains(why), "{e}");
+    }
+}
+
+#[test]
+fn an_order_is_added_changed_and_removed() {
+    let mut s = store(&plan());
+    let d = done(
+        &mut s,
+        json!([{ "do": "add_order", "name": "Paint it", "stage": "work", "after": ["WO-002"], "steps": ["Sand it.", "Paint it."], "parts": [{ "part": "Glue", "quantity": 1 }] }]),
+    );
+    let o = order(&d.state, "WO-003");
+    assert_eq!((o.order.stage.as_str(), &o.order.after[..], o.order.parts["glue"], o.status), ("Work", &["WO-002".to_string()][..], 1.0, Status::Waiting));
+    let d = done(
+        &mut s,
+        json!([{ "do": "change_order", "order": "Paint it", "name": "Paint the crate", "hold": "No colour yet", "file": "paint.md", "after": [], "steps": ["Sand it.", "Paint it twice."] }]),
+    );
+    let o = &order(&d.state, "WO-003").order;
+    assert_eq!((o.name.as_str(), o.hold.as_str(), o.source.as_str(), o.after.len(), o.steps.len()), ("Paint the crate", "No colour yet", "paint.md", 0, 2));
+    for (what, why) in [
+        (json!({ "do": "change_order", "order": "WO-003", "after": ["WO-003"] }), "WO-003 Paint the crate ▸ WO-003 Paint the crate"),
+        (json!({ "do": "change_order", "order": "WO-001", "after": ["WO-002"] }), "wait for each other"),
+        (json!({ "do": "change_order", "order": "WO-003", "stage": "Wrok" }), "There are: Work."),
+        (json!({ "do": "change_order", "order": "WO-003", "steps": ["A", "A"] }), "twice"),
+        (json!({ "do": "change_order", "order": "WO-003", "steps": [] }), "at least one step"),
+        (json!({ "do": "change_order", "order": "WO-003", "quantity": 2 }), "makes nothing"),
+        (json!({ "do": "change_order", "order": "WO-003" }), "Nothing would change"),
+        (json!({ "do": "change_order", "order": "WO-030", "hold": "" }), "no works order WO-030"),
+        (json!({ "do": "remove_order", "order": "WO-001" }), "Retire that part instead"),
+    ] {
+        let e = refused(&mut s, json!([what]));
+        assert!(e.contains(why), "{e}");
+    }
+    done(&mut s, json!([{ "do": "change_order", "order": "WO-002", "after": ["WO-003"] }]));
+    assert!(refused(&mut s, json!([{ "do": "remove_order", "order": "WO-003" }])).contains("WO-002 Make crate waits for WO-003"));
+    let d = done(&mut s, json!([{ "do": "change_order", "order": "WO-002", "after": [] }, { "do": "remove_order", "order": "WO-003" }]));
+    assert_eq!(d.state.orders.len(), 2);
+    let d = done(&mut s, json!([{ "do": "add_order", "name": "Paint it", "stage": "Work", "steps": ["Paint it."] }]));
+    assert_eq!(d.state.orders.last().unwrap().number, 4, "a number is never used again");
+}
+
+#[test]
+fn a_step_that_stays_keeps_its_tick() {
+    let mut s = store(&plan());
+    done(&mut s, json!([{ "do": "add_order", "name": "Look", "stage": "Work", "steps": ["One", "Two"] }]));
+    s.change(Change::Start { order: "WO-003".into() }).unwrap();
+    for step in ["One", "Two"] {
+        s.change(Change::Step { order: "WO-003".into(), step: step.into(), done: true }).unwrap();
+    }
+    let d = done(&mut s, json!([{ "do": "change_order", "order": "Look", "steps": ["Zero", "Two", "One, well"] }]));
+    assert_eq!(order(&d.state, "Look").order.steps.iter().map(|s| s.done).collect::<Vec<_>>(), [false, true, false]);
+    assert!(d.says[0].contains("that tick is gone"), "{:?}", d.says);
+}
+
+#[test]
+fn an_order_makes_something_new_and_its_quantity_moves_its_parts() {
+    let mut s = store(&plan());
+    let d = done(
+        &mut s,
+        json!([
+            { "do": "add_part", "name": "Handle", "made": true, "category": "Work" },
+            { "do": "add_order", "name": "Print handles", "stage": "Work", "makes": "Handle", "quantity": 2, "steps": ["Print them."], "parts": [{ "part": "Glue", "quantity": 1 }] },
+            { "do": "set_order_parts", "order": "WO-002", "parts": [{ "part": "Handle", "quantity": 4 }] },
+        ]),
+    );
+    assert_eq!(d.doubts, ["WO-002 Make crate can never start: it needs 4 of Handle, but the works orders leave 2."]);
+    let d = done(&mut s, json!([{ "do": "change_order", "order": "Print handles", "quantity": 4 }]));
+    assert_eq!((order(&d.state, "Print handles").order.parts["glue"], line(&d.state, "Handle", "Glue"), d.state.problems.len()), (2.0, Some(0.5), 0));
+    // What makes it goes with it.
+    let d = done(&mut s, json!([{ "do": "retire_part", "part": "Handle" }]));
+    assert!(!d.state.orders.iter().any(|o| o.order.name == "Print handles") && line(&d.state, "Crate", "Handle").is_none() && line(&d.state, "Handle", "Glue").is_none());
+    assert!((part(&d.state, "Glue").needed - 0.2).abs() < 1e-9 && d.state.problems.is_empty() && d.doubts.is_empty());
+}
+
+#[test]
+fn comments_are_set_added_to_and_removed() {
+    let mut s = store(&plan());
+    for (what, title) in [(json!({ "order": "WO-001" }), "WO-001 Make box"), (json!({ "part": "Lid" }), "Lid")] {
+        let set = |more: Value| {
+            let mut one = what.clone();
+            one["do"] = json!("set_comments");
+            one.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            json!([one])
+        };
+        let now = |s: &Kept| {
+            let s = s.state().unwrap();
+            if title == "Lid" { part(&s, "Lid").item.comments.clone() } else { order(&s, "WO-001").order.comments.clone() }
+        };
+        assert_eq!(done(&mut s, set(json!({ "text": "Don't buy\r\nthe lids \n" }))).says, [format!("Comments on {title} changed")]);
+        assert_eq!(now(&s), "Don't buy\nthe lids");
+        done(&mut s, set(json!({ "text": "- 4 mm", "add": true })));
+        assert_eq!(now(&s), "Don't buy\nthe lids\n\n- 4 mm");
+        assert!(refused(&mut s, set(json!({ "text": "Mine", "was": "Don't buy\nthe lids" }))).contains("changed meanwhile"), "somebody added to it");
+        let text = now(&s);
+        assert!(refused(&mut s, set(json!({ "text": text }))).contains("say that already"));
+        assert_eq!(done(&mut s, set(json!({ "text": "", "was": text }))).says, [format!("Comments on {title} removed")]);
+        assert_eq!(now(&s), "");
+    }
+    assert!(refused(&mut s, json!([{ "do": "set_comments", "text": "Of what?" }])).contains("name one of them"));
+}
+
+#[test]
+fn a_preview_changes_nothing_and_one_bad_change_stops_all() {
+    let mut s = store(&plan());
+    let before = files(&s);
+    let good = json!({ "do": "retire_part", "part": "Lid" });
+    let d = s.make(edits(json!([good, { "do": "add_part", "name": "Clip", "category": "Things" }])), true).unwrap();
+    assert_eq!((d.says.len(), part(&d.state, "Lid").item.retired), (2, true));
+    assert_eq!(files(&s), before);
+    let e = refused(&mut s, json!([good, { "do": "retire_part", "part": "Lidd" }]));
+    assert_eq!(e, "Change 2 of 2: There is no part Lidd.");
+    assert!(refused(&mut s, json!([])).contains("What is to change?"));
+    assert_eq!(files(&s), before);
+}
+
+#[test]
+fn misspelt_fields_are_refused() {
+    for bad in [
+        json!({ "do": "retire_part", "part": "Lid", "replacedby": "Glue" }),
+        json!({ "do": "change_part", "part": "Lid", "quantitty": 2 }),
+        json!({ "do": "start", "order": "WO-001" }),
+    ] {
+        assert!(serde_json::from_value::<Edit>(bad).unwrap_err().to_string().contains("unknown"));
+    }
+}
+
+#[test]
+fn model_files_are_added_replaced_and_removed() {
+    let dir = folder("edit-models");
+    let file = |name: &str| {
+        std::fs::write(dir.join(name), name).unwrap();
+        dir.join(name).to_string_lossy().into_owned()
+    };
+
+    let mut p = plan();
+    p.items[0].models = vec![crate::plan::Model { file: "screw.step".into(), parts: vec![] }];
+    let mut s = store(&p);
+    let copies = s.path().join("models");
+    let kept = || std::fs::read_dir(copies.join("lid")).map_or(0, |d| d.count());
+    let (a, b) = (file("a.stl"), file("b.stl"));
+    s.make(edits(json!([{ "do": "add_model", "part": "Lid", "path": a }])), true).unwrap();
+    assert_eq!(kept(), 0, "a preview keeps no file");
+    refused(&mut s, json!([{ "do": "add_model", "part": "Lid", "path": a }, { "do": "add_model", "part": "Lid", "path": dir.join("c.stl") }]));
+    refused(&mut s, json!([{ "do": "add_model", "part": "Lid", "path": "a.stl" }]));
+    assert_eq!(kept(), 0, "nor does what is refused");
+    let d = done(&mut s, json!([{ "do": "add_model", "part": "Lid", "path": a }]));
+    let first = part(&d.state, "Lid").models[0].clone();
+    assert_eq!(std::fs::read_to_string(first.path.as_ref().unwrap()).unwrap(), "a.stl");
+    let d = done(&mut s, json!([{ "do": "replace_model", "part": "Lid", "model": first.id, "path": b }]));
+    let models = &part(&d.state, "Lid").models;
+    assert_eq!((models.len(), models[0].name.as_str(), kept()), (1, "b.stl", 1));
+    let d = done(&mut s, json!([{ "do": "remove_model", "part": "Lid" }]));
+    assert_eq!((part(&d.state, "Lid").models.len(), copies.join("lid").exists()), (0, false));
+    // The same name again: only in place of the other.
+    done(&mut s, json!([{ "do": "add_model", "part": "Lid", "path": a }]));
+    assert!(refused(&mut s, json!([{ "do": "add_model", "part": "Lid", "path": a }])).contains("already"));
+    file("a.stl");
+    std::fs::write(&a, "newer").unwrap();
+    done(&mut s, json!([{ "do": "replace_model", "part": "Lid", "path": a }]));
+    assert_eq!((std::fs::read_to_string(copies.join("lid/a.stl")).unwrap().as_str(), kept()), ("newer", 1));
+    // One of the design's is only taken off the list.
+    let d = done(&mut s, json!([{ "do": "replace_model", "part": "Screw", "model": "screw.step", "path": a }]));
+    assert_eq!(part(&d.state, "Screw").models.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["a.stl"]);
+    assert!(refused(&mut s, json!([{ "do": "remove_model", "part": "Screw", "model": "screw.step" }])).contains("no model file"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_window_that_is_open_sees_what_another_program_changed_on_every_screen() {
+    let window = store(&plan());
+    let mut other = Kept(Store::open(window.path(), &window.data), PathBuf::new());
+    // The app looks at this every second, and loads the list again once it is another.
+    let version = window.version();
+    other.make(edits(json!([{ "do": "retire_part", "part": "Lid" }])), true).unwrap();
+    assert_eq!(window.version(), version, "a preview is no change");
+    let new = json!([{ "do": "add_part", "name": "Clip", "category": "Things" }, { "do": "retire_part", "part": "Lid", "replaced_by": "Clip" }]);
+    done(&mut other, new);
+    assert_ne!(window.version(), version);
+    let now = window.state().unwrap();
+    assert!(export(&now, "bom").unwrap().contains("Clip") && !export(&now, "bom").unwrap().contains("Lid"));
+    assert!(export(&now, "buying").unwrap().contains("Clip") && export(&now, "orders").unwrap().contains("Clip"));
+}
+
+/// The project as somebody left it who doesn't know the rules.
+fn problems(change: impl Fn(&mut Project)) -> (State, Vec<String>) {
+    let mut p = crate::import::of_plan(&plan()).unwrap();
+    change(&mut p);
+    let state = keep(&p).state().unwrap();
+    for what in ["buying", "bom", "orders"] {
+        export(&state, what).unwrap();
+    }
+    let texts = state.problems.iter().map(|p| p.text.clone()).collect();
+    (state, texts)
+}
+
+#[test]
+fn a_line_to_a_missing_part_is_named_and_the_rest_works() {
+    assert!(store(&plan()).state().unwrap().problems.is_empty());
+    let (state, texts) = problems(|p| p.parts.retain(|i| i.key != "lid"));
+    assert_eq!(texts, ["Box contains `lid`, which isn't in the parts list.", "WO-001 Make box needs `lid`, which isn't in the parts list."]);
+    assert_eq!((state.items.len(), state.lines.len(), state.orders.len()), (4, 4, 2));
+    assert_eq!(state.items.iter().find(|i| i.item.key == "crate").unwrap().cost.unpriced, 1, "its cost isn't complete");
+    assert!(state.orders[0].waits.contains(&Wait::Missing { key: "lid".into() }));
+    assert!(export(&state, "bom").unwrap().contains("lid (not in the parts list)"));
+    let (_, texts) = problems(|p| p.parts.retain(|i| i.key != "crate"));
+    assert!(texts.iter().any(|t| t.starts_with("The whole build")) && texts.iter().any(|t| t == "WO-002 Make crate makes `crate`, which isn't in the parts list."), "{texts:?}");
+    let (_, texts) = problems(|p| p.orders[0].stage = "Play".into());
+    assert_eq!(texts, ["WO-001 Make box is in the stage “Play”, which isn't one of the project's."]);
+}
+
+#[test]
+fn a_circle_is_named_and_has_an_end() {
+    let (state, texts) = problems(|p| _ = p.orders[0].parts.insert("crate".into(), 2.0));
+    assert!(texts.iter().any(|t| t.contains("is part of itself: Box ▸ Crate ▸ Box")), "{texts:?}");
+    assert_eq!(state.lines.len(), 4);
+    let (_, texts) = problems(|p| p.orders[0].after = vec!["WO-002".into()]);
+    assert_eq!(texts, ["These works orders wait for each other, so none can start: WO-002 Make crate ▸ WO-001 Make box ▸ WO-002 Make crate."]);
+    let (_, texts) = problems(|p| p.orders[0].after = vec!["WO-009".into()]);
+    assert_eq!(texts, ["WO-001 Make box waits for the works order `WO-009`, which isn't there."]);
+    let (_, texts) = problems(|p| p.orders[0].qty = 1.0);
+    assert_eq!(texts, ["WO-002 Make crate can never start: it needs 2 of Box, but the works orders leave 1."]);
+}
+
+#[test]
+fn a_missing_model_file_is_named() {
+    let design = folder("design");
+    let mut p = crate::import::of_plan(&plan()).unwrap();
+    p.parts[1].design_files = ["lid.stl", "gone.stl"].map(|f| DesignFile { file: f.into(), parts: vec![] }).into();
+    let mut s = keep(&p);
+    assert!(s.state().unwrap().problems.is_empty(), "nobody said where the design is");
+    std::fs::write(design.join("lid.stl"), "").unwrap();
+    let now = s.change(Change::Folder { path: design.to_string_lossy().into_owned() }).unwrap();
+    assert_eq!(now.problems.iter().map(|p| p.text.as_str()).collect::<Vec<_>>(), ["The model file gone.stl of Lid isn't there."]);
+    assert_eq!(now.problems[0].item.as_deref(), Some("lid"));
+    std::fs::remove_dir_all(&design).unwrap();
+    assert!(s.state().unwrap().problems[0].text.starts_with("The folder with the design isn't there"));
+    std::fs::create_dir_all(s.path().join("models/cap")).unwrap();
+    std::fs::write(s.path().join("models/cap/cap.stl"), "").unwrap();
+    assert!(s.state().unwrap().problems.iter().any(|p| p.text.contains("models/cap is for a part")));
+}
+
+#[test]
+fn a_total_says_whether_it_is_complete() {
+    let mut s = store(&plan());
+    let money = s.state().unwrap().money;
+    assert!(money.to_spend_complete && money.spent_complete);
+    let now = s.change(Change::Price { item: "lid".into(), price: None, supplier: String::new(), url: String::new() }).unwrap();
+    assert!(!now.money.to_spend_complete && now.money.unpriced == 1);
+    let lines = vec![Bought { item: "lid".into(), packs: 2.0, paid: None, supplier: String::new() }];
+    let now = s.change(Change::Buy { lines, date: "2026-12-23".into(), arrived: false }).unwrap();
+    assert!(now.money.to_spend_complete && !now.money.spent_complete);
+}
+
+// ------------------------------------------------------------------ the files
+
+/// Every file of the project, and its text.
+fn files(s: &Store) -> std::collections::BTreeMap<String, Vec<u8>> {
+    fn look(dir: &Path, at: &str, all: &mut std::collections::BTreeMap<String, Vec<u8>>) {
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            let name = format!("{at}{}", e.file_name().to_string_lossy());
+            if e.path().is_dir() { look(&e.path(), &format!("{name}/"), all) } else { _ = all.insert(name, std::fs::read(e.path()).unwrap()) }
+        }
+    }
+    let mut all = Default::default();
+    look(s.path(), "", &mut all);
+    all
+}
+
+fn write(s: &Store, name: &str, text: &str) {
+    std::fs::write(s.path().join(name), text).unwrap();
+}
+
+fn text(s: &Store, name: &str) -> String {
+    std::fs::read_to_string(s.path().join(name)).unwrap()
+}
+
+/// A project with something in every field there is.
+fn full() -> Kept {
+    let mut p = crate::import::of_plan(&plan()).unwrap();
+    p.about.design_commit = "2da8d1303, with changes".into();
+    p.parts[0] = Part {
+        mpn: "ISO 4762 \"M3\"".into(),
+        unit: "m".into(),
+        pack: 0.5,
+        gate: Some("WO-001".into()),
+        shared: true,
+        comments: "Two lines,\nwith a \\ and \"\"\"quotes\"\"\" and '''more'''\n\n```\ncode\n```\n\ttab × £ 🙂".into(),
+        sources: vec![
+            Source { shop: "Shop".into(), url: "https://example.com/a?b=c&d=%20#e".into(), price: Some(0.1 + 0.2), currency: "USD".into(), checked_on: "2026-12-01".into(), id: 0 },
+            Source { price: Some(1e-7), currency: POUNDS.into(), ..Default::default() },
+        ],
+        design_files: vec![DesignFile { file: "panel/face 1.step".into(), parts: vec!["face".into(), "=x".into()] }],
+        ..p.parts[0].clone()
+    };
+    p.parts[1].searched = Some(Search { on: "2026-12-02".into(), note: String::new() });
+    p.parts[2].retired = true;
+    p.parts[2].replaced_by = Some("lid".into());
+    p.parts[3].trial = true;
+    let o = &mut p.orders[0];
+    (o.status, o.started_on, o.done_on) = (Some(Progress::Done), Some("2026-12-03".into()), Some("2028-02-29".into()));
+    (o.source, o.hold, o.comments) = ("a.md".into(), "Not \nyet".into(), "\n\nleading".into());
+    o.steps = vec![Step { text: "One\nand a half".into(), done: true }, Step { text: "[[steps]]".into(), done: false }];
+    // Keys that mean something in TOML, or are the names of fields.
+    for (key, qty) in [("quantity", 1.0), ("pack", 1.0), ("a.b = \"c\"".trim_matches('"'), 1.0 / 3.0), ("M3 × 20 mm, [x] #1", 2.0)] {
+        let key = key.replace('"', "'");
+        o.needs.insert(key.clone(), qty);
+        p.parts.push(Part { key: key.clone(), name: key, category: "Things".into(), pack: 1.0, ..Default::default() });
+    }
+    p.purchases = vec![
+        Purchase { id: 0, item: "lid".into(), qty: 1.0, paid: Some(0.0), supplier: String::new(), ordered_on: "2026-12-01".into(), arrived_on: None },
+        Purchase { id: 0, item: "gone".into(), qty: 2.5, paid: None, supplier: "Shop".into(), ordered_on: "2026-12-01".into(), arrived_on: Some("2026-12-02".into()) },
+    ];
+    keep(&p)
+}
+
+#[test]
+fn what_is_read_and_written_again_is_the_same_text() {
+    for s in [full(), cj4()] {
+        let (project, _) = s.folder.read().unwrap();
+        let again = keep(&project);
+        assert_eq!(files(&again), files(&s));
+        assert_eq!(again.folder.read().unwrap().0, project);
+    }
+    let s = full();
+    let order = text(&s, "orders/WO-001.toml");
+    assert!(order.contains("comments = \"\"\"\n") && !order.contains("key =") && !order.contains("= \"\"\n"), "{order}");
+    let parts = text(&s, "parts.toml");
+    assert!(parts.contains("Two lines,\nwith a") && !parts.contains("made = false") && !parts.contains("GBP") && !parts.contains("id ="), "{parts}");
+}
+
+#[test]
+fn a_small_change_touches_only_its_own_file() {
+    let mut s = cj4();
+    // Somebody laid this one out by hand.
+    let by_hand = format!("# mine\n{}", text(&s, "orders/WO-007.toml").replace(" = ", "   =   "));
+    write(&s, "orders/WO-007.toml", &by_hand);
+    let differ = |before: &std::collections::BTreeMap<String, Vec<u8>>, s: &Store| {
+        let now = files(s);
+        now.iter().filter(|(k, v)| before.get(*k) != Some(v)).map(|(k, _)| k.clone()).chain(before.keys().filter(|k| !now.contains_key(*k)).cloned()).collect::<Vec<_>>()
+    };
+    let before = files(&s);
+    s.change(Change::Start { order: "WO-001".into() }).unwrap();
+    assert_eq!(differ(&before, &s), ["orders/WO-001.toml"]);
+    let lines = |t: &[u8]| String::from_utf8_lossy(t).lines().map(String::from).collect::<HashSet<_>>();
+    let after = files(&s);
+    assert_eq!(lines(&after["orders/WO-001.toml"]).difference(&lines(&before["orders/WO-001.toml"])).count(), 2, "status and started_on");
+    let before = files(&s);
+    buy(&mut s, "gpu", 1.0);
+    assert_eq!(differ(&before, &s), ["purchases.toml"]);
+    let before = files(&s);
+    done(&mut s, json!([{ "do": "add_order", "name": "Look", "stage": "Panels", "steps": ["Look."] }]));
+    assert_eq!(differ(&before, &s), ["jobview.toml", &format!("orders/WO-{:03}.toml", snapshot().orders.len() + 1)]);
+    assert_eq!(text(&s, "orders/WO-007.toml"), by_hand);
+}
+
+#[test]
+fn a_broken_file_is_named_with_its_line_and_never_written_over() {
+    let mut s = full();
+    let whole = files(&s);
+    for (name, from, to, line, why) in [
+        ("orders/WO-001.toml", "stage = \"Work\"", "stage = Work", 4, ""),
+        ("orders/WO-001.toml", "stage = \"Work\"", "stage = \"Work\"\ncolour = \"red\"", 5, "unknown field `colour`"),
+        ("orders/WO-001.toml", "stage = \"Work\"", "key = \"WO-002\"\nstage = \"Work\"", 4, "unknown field `key`"),
+        ("orders/WO-001.toml", "done_on = \"2028-02-29\"", "done_on = \"2027-02-29\"", 0, "isn't a date"),
+        ("orders/WO-001.toml", "quantity = 2", "quantity = -2", 0, "more than 0"),
+        ("orders/WO-001.toml", "stage = \"Work\"", "stage = \"Work\"\nafter = [\"the frame\"]", 5, "`the frame`: that isn't a works order"),
+        ("orders/WO-001.toml", "stage = \"Work\"", "<<<<<<< HEAD\nstage = \"Work\"\n=======\nstage = \"Play\"\n>>>>>>> other", 4, "couldn't merge"),
+        ("parts.toml", "https://example.com", "javascript:alert(1)//", 0, "https://"),
+        ("parts.toml", "currency = \"USD\"", "currency = \"$\"", 0, "three capital letters"),
+        ("parts.toml", "pack = 0.5", "pack = 0.5\nissue = 7", 0, "unknown field `issue`"),
+        ("parts.toml", "key = \"glue\"", "key = \"Lid\"", 0, "another part with the key"),
+        ("purchases.toml", "part = \"lid\"", "part = \"lid\"\npart = \"lid\"", 0, "duplicate key"),
+        ("jobview.toml", "format = 1", "format = 2", 0, "newer version"),
+    ] {
+        let good = text(&s, name);
+        assert!(good.contains(from), "{from} in {good}");
+        let bad = good.replacen(from, to, 1);
+        write(&s, name, &bad);
+        let e = s.state().unwrap_err();
+        assert!(e.contains(why), "{why}: {e}");
+        if why != "newer version" {
+            // On the line of the change, or the one after it that it breaks.
+            let first = bad.lines().zip(good.lines()).position(|(a, b)| a != b).unwrap() + 1;
+            let near = if line > 0 { line..=line } else { first..=first + 1 };
+            assert!(near.clone().any(|n| e.starts_with(&format!("{name}, line {n}: "))), "{near:?} {e}");
+        }
+        assert_eq!(s.change(Change::Reopen { order: "WO-001".into() }).unwrap_err(), e);
+        assert_eq!(text(&s, name), bad, "it stays as somebody wrote it");
+        write(&s, name, &good);
+    }
+    assert_eq!(files(&s), whole);
+    assert!(s.state().is_ok(), "right again");
+    // Several at once are all named.
+    write(&s, "purchases.toml", "x");
+    write(&s, "orders/WO-002.toml", "name = 1");
+    std::fs::write(s.path().join("orders/WO-9.toml"), [0xff]).unwrap();
+    let e = s.state().unwrap_err();
+    assert_eq!(e.lines().count(), 3, "{e}");
+    assert!(e.contains("named after its number"));
+}
+
+#[test]
+fn two_programs_write_at_once_and_nothing_is_lost() {
+    let s = store(&plan());
+    let (path, data) = (s.path().to_path_buf(), s.data.clone());
+    std::thread::scope(|threads| {
+        for who in ["window", "mcp"] {
+            let mut one = Store::open(&path, &data).unwrap();
+            threads.spawn(move || {
+                for n in 0..15 {
+                    let lines = vec![Bought { item: "screw".into(), packs: 1.0, paid: Some(n.into()), supplier: who.into() }];
+                    one.change(Change::Buy { lines, date: "2027-01-05".into(), arrived: true }).unwrap();
+                    one.make(
+                        serde_json::from_value(json!({ "do": "edit", "edits": [{ "do": "set_comments", "part": "Lid", "text": format!("{who} {n}"), "add": true }] })).unwrap(),
+                        false,
+                    )
+                    .unwrap();
+                }
+            });
+        }
+        // Whoever only reads never sees half of it.
+        for _ in 0..50 {
+            s.state().unwrap();
+        }
+    });
+    let now = s.state().unwrap();
+    assert_eq!((now.purchases.len(), part(&now, "Lid").item.comments.split("\n\n").count()), (30, 30));
+}
+
+#[test]
+fn an_editor_that_saves_in_between_is_not_written_over() {
+    let s = store(&plan());
+    let (was, texts) = s.folder.read().unwrap();
+    let mut to = was.clone();
+    to.orders[0].hold = "Mine".into();
+    let theirs = format!("{}\n# just now", text(&s, "orders/WO-001.toml"));
+    write(&s, "orders/WO-001.toml", &theirs);
+    assert!(s.folder.write(&was, &to, &texts).unwrap_err().contains("changed by another program"));
+    assert_eq!(text(&s, "orders/WO-001.toml"), theirs);
+}
+
+#[test]
+fn stopping_between_two_files_leaves_something_that_can_be_read() {
+    let changes = json!([
+        { "do": "add_part", "name": "Clip", "category": "Things" },
+        { "do": "retire_part", "part": "Lid", "replaced_by": "Clip" },
+        { "do": "add_order", "name": "Paint it", "stage": "Work", "steps": ["Paint."], "parts": [{ "part": "Clip", "quantity": 1 }] },
+    ]);
+    for most in 0.. {
+        let s = store(&plan());
+        let (was, texts) = s.folder.read().unwrap();
+        let mut to = was.clone();
+        let Change::Edit { edits } = edits(changes.clone()) else { panic!() };
+        edit::apply_all(&mut to, &s.view(&was), edits, |p| s.view(p)).unwrap();
+        let whole = s.folder.write_some(&was, &to, &texts, most).unwrap();
+        let now = s.state().unwrap();
+        assert!(now.problems.iter().all(|p| p.text.contains("retired")), "{most}: {:?}", now.problems);
+        // Not finished, but left behind.
+        write(&s, "orders/.WO-001.toml.jobview-new", "half of i");
+        s.state().unwrap();
+        if whole {
+            assert!(most >= 4 && s.folder.read().unwrap().0 == to);
+            break;
+        }
+    }
+}
+
+#[test]
+fn nothing_leads_out_of_the_folder() {
+    for bad in ["", ".", "..", "../x", "a/b", "a\\b", "C:", "nul", "Com1.x", ".git", "x ", "x.", "a\nb", &"x".repeat(101)] {
+        assert!(!is_key(bad), "{bad:?}");
+        let mut p = crate::import::of_plan(&plan()).unwrap();
+        p.parts[0].key = bad.into();
+        let dir = folder("escape");
+        assert!(Store::create(&dir.join("p"), &dir.join("d"), &p).is_err(), "{bad:?}");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    for good in ["lid", "M3 × 20 mm cap screw", "330 Ω, 0603", "console", "a..b", "com10"] {
+        assert!(is_key(good), "{good:?}");
+    }
+    let s = full();
+    for file in ["../x.step", "/etc/x.step", "a/../../x.step", "C:/x.step", "a\\\\b.step"] {
+        let good = text(&s, "parts.toml");
+        write(&s, "parts.toml", &good.replace("panel/face 1.step", file));
+        assert!(s.state().unwrap_err().contains("design's folder"), "{file}");
+        write(&s, "parts.toml", &good);
+    }
+    s.state().unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn links_are_not_followed() {
+    use std::os::unix::fs::symlink;
+    let mut s = store(&plan());
+    let out = s.path().parent().unwrap().join("outside");
+    std::fs::create_dir_all(&out).unwrap();
+    let file = out.join("secret.stl");
+    std::fs::write(&file, "theirs").unwrap();
+    std::fs::create_dir_all(s.path().join("models/lid")).unwrap();
+    symlink(&file, s.path().join("models/lid/lid.stl")).unwrap();
+    symlink(&out, s.path().join("models/box")).unwrap();
+    assert!(s.state().unwrap().items.iter().all(|i| i.models.is_empty()));
+    // Adding one doesn't write through a link either.
+    let own = out.join("own.stl");
+    std::fs::write(&own, "mine").unwrap();
+    assert!(s.make(edits(json!([{ "do": "add_model", "part": "Box", "path": own }])), false).unwrap_err().contains("is a link"));
+    assert_eq!(std::fs::read_dir(&out).unwrap().count(), 2);
+    std::fs::rename(s.path().join("orders"), out.join("orders")).unwrap();
+    symlink(out.join("orders"), s.path().join("orders")).unwrap();
+    assert!(s.state().unwrap_err().contains("orders is a link"));
+    std::fs::remove_file(s.path().join("purchases.toml")).ok();
+    symlink(&file, s.path().join("purchases.toml")).unwrap();
+    assert!(s.state().unwrap_err().contains("purchases.toml is a link"));
+}
+
+#[test]
+fn a_file_with_windows_line_ends_reads_the_same_and_keeps_them() {
+    let mut s = full();
+    let before = s.folder.read().unwrap().0;
+    for (name, bytes) in files(&s) {
+        write(&s, &name, &format!("\u{feff}{}", String::from_utf8(bytes).unwrap().replace('\n', "\r\n")));
+    }
+    assert_eq!(s.folder.read().unwrap().0, before);
+    let old = text(&s, "orders/WO-002.toml");
+    done(&mut s, json!([{ "do": "set_comments", "order": "WO-002", "text": "One\nTwo" }]));
+    let new = text(&s, "orders/WO-002.toml");
+    assert!(new.lines().count() > old.lines().count() && new.matches('\n').count() == new.matches("\r\n").count(), "{new:?}");
+    assert_eq!(order(&s.state().unwrap(), "WO-002").order.comments, "One\nTwo");
+}
+
+#[test]
+fn a_page_that_is_behind_means_nothing_else() {
+    let mut s = store(&plan());
+    let bought =
+        |paid: f64| Change::Buy { lines: vec![Bought { item: "lid".into(), packs: 1.0, paid: Some(paid), supplier: String::new() }], date: "2027-01-05".into(), arrived: false };
+    s.change(bought(1.0)).unwrap();
+    s.change(bought(1.0)).unwrap();
+    let old = s.change(bought(2.0)).unwrap().purchases;
+    assert_eq!(old.iter().map(|p| p.id).collect::<HashSet<_>>().len(), 3, "also of two that are the same");
+    assert!(old.iter().all(|p| p.id > 0 && p.id < 1 << 53));
+    s.change(Change::Unbuy { id: old[2].id }).unwrap();
+    assert!(s.change(Change::Unbuy { id: old[2].id }).is_err());
+    s.change(Change::Arrive { ids: vec![old[1].id], date: "2027-01-06".into() }).unwrap();
+    assert!(s.change(Change::Arrive { ids: vec![old[1].id], date: "2027-01-06".into() }).is_err());
+    assert_eq!(s.state().unwrap().purchases.iter().filter(|p| p.arrived_on.is_none()).count(), 1);
+}
+
+#[test]
+fn a_new_project_has_what_is_to_be_made() {
+    let dir = folder("start");
+    let start = |name: &str, stages: &[&str]| Store::start(&dir.join("p"), &dir.join("data"), name, &stages.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+    assert!(start(" ", &["Make"]).is_err() && start("Shed", &[" "]).is_err() && start("Shed", &["Make", "make"]).is_err());
+    assert!(!dir.join("p").exists());
+    std::fs::create_dir_all(dir.join("p/.git")).unwrap();
+    let mut s = Kept(start("Garden shed", &["Plan", "Build", ""]), dir.clone());
+    let now = s.state().unwrap();
+    assert_eq!((now.root.as_str(), &now.stages[..], now.problems.len()), ("garden-shed", &["Plan".to_string(), "Build".into()][..], 0));
+    done(&mut s, json!([{ "do": "add_order", "name": "Build it", "stage": "Build", "makes": "Garden shed", "steps": ["Build it."] }]));
+    assert!(start("Again", &["Make"]).err().unwrap().contains("isn't empty"));
+    assert_eq!(project::around(&s.path().join("orders")), Some(s.path().into()));
+    assert!(Store::open(&dir, &dir).err().unwrap().contains("isn't a JobView project"));
+}
+
+#[test]
+fn a_change_by_hand_is_noticed() {
+    let s = store(&plan());
+    let mut seen = s.version();
+    assert_eq!(s.version(), seen);
+    let mut other = |what: &str| {
+        let now = s.version();
+        assert_ne!(now, seen, "{what}");
+        seen = now;
+    };
+    let good = text(&s, "orders/WO-001.toml");
+    write(&s, "orders/WO-001.toml", "broken");
+    other("a broken file");
+    write(&s, "orders/WO-001.toml", &good);
+    other("and its repair");
+    write(&s, "orders/WO-003.toml", &good);
+    other("a new one");
+    std::fs::create_dir_all(s.path().join("models/lid")).unwrap();
+    write(&s, "models/lid/lid.stl", "x");
+    other("a model");
+    std::fs::remove_file(s.path().join("orders/WO-003.toml")).unwrap();
+    other("one that is gone");
+}
+
+#[test]
+fn the_example_in_the_readme_is_read() {
+    let readme = include_str!("../../../README.md").replace("\r\n", "\n");
+    let example = readme.split("```toml\n").nth(1).unwrap().split("```").next().unwrap();
+    let s = store(&plan());
+    write(&s, "orders/WO-002.toml", example);
+    let now = s.state().unwrap();
+    let o = &order(&now, "WO-002").order;
+    assert_eq!((o.steps[0].done, o.parts["screws"], o.comments.lines().count()), (true, 48.0, 2));
+}

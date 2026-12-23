@@ -1,4 +1,4 @@
-//! What went wrong, in `jobview.log` next to the database. The app can open it: Help ▸ Open Error Log.
+//! What went wrong, in `jobview.log`, in the folder with the app's data. The app can open it: Help ▸ Open Error Log.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -9,19 +9,19 @@ const FULL: u64 = 1 << 20;
 pub struct Log(PathBuf);
 
 impl Log {
-    pub fn new(db: &Path) -> Self {
-        Self(db.with_extension("log"))
+    pub fn new(data: &Path) -> Self {
+        Self(data.join("jobview.log"))
     }
 
     /// Never fails: there is nowhere left to say so.
     pub fn write(&self, text: &str) {
         eprintln!("[jobview] {text}");
-        let now = rusqlite::Connection::open_in_memory().and_then(|db| db.query_row("SELECT datetime('now', 'localtime')", [], |r| r.get::<_, String>(0)));
+        let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S");
         if std::fs::metadata(&self.0).is_ok_and(|m| m.len() > FULL) {
             let _ = std::fs::rename(&self.0, self.0.with_extension("old.log"));
         }
         let file = std::fs::OpenOptions::new().create(true).append(true).open(&self.0);
-        let _ = file.and_then(|mut f| writeln!(f, "{} JobView {}: {text}", now.unwrap_or_default(), env!("CARGO_PKG_VERSION")));
+        let _ = file.and_then(|mut f| writeln!(f, "{now} JobView {}: {text}", env!("CARGO_PKG_VERSION")));
     }
 
     /// Opens it in the system's own app for that.
@@ -42,7 +42,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("jobview-log-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let log = Log::new(&dir.join("jobview.db"));
+        let log = Log::new(&dir);
         assert!(log.show().is_err());
         log.write("The first");
         log.write("The second");

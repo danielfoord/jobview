@@ -340,13 +340,6 @@ dialog .q { width: 130px; } dialog .p { width: 120px; }
   .side { flex-basis: 270px; }
 }
 
-/* The backup dialog */
-#backup p { margin: 8px 0 0; }
-#backup .fields { align-items: center; gap: 8px; margin-top: 16px; }
-#backup label { display: flex; align-items: center; gap: 8px; }
-#backup select { width: auto; height: 26px; padding: 0 6px; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
-#backup .actions { display: flex; gap: 8px; margin-top: 20px; }
-
 /* A screen that can't be drawn, and what is wrong with the list */
 .failed { display: grid; justify-items: start; gap: 8px; margin: 12px; padding: 14px 16px; border-radius: var(--radius); background: var(--error); border: 1px solid var(--error-line); overflow-wrap: anywhere; }
 .failed p { user-select: text; -webkit-user-select: text; }
@@ -356,15 +349,44 @@ dialog .q { width: 130px; } dialog .p { width: 120px; }
 .totals small { font-size: 12px; font-weight: 400; color: var(--busy); }
 .totals p.part-of { color: var(--busy); }
 
-/* The history, a newer plan, and what is wrong */
-:is(#history, #problems, #plan) p { margin: 8px 0 0; }
-:is(#history, #problems, #plan) .scroll { max-height: calc(100vh - 340px); margin-top: 12px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+/* What is wrong with the list */
+#problems p { margin: 8px 0 0; }
+#problems .scroll { max-height: calc(100vh - 340px); margin-top: 12px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); }
 .history li { display: flex; align-items: start; gap: 12px; padding: 7px 10px 8px; }
 .history li + li { border-top: 1px solid var(--line); }
-:is(#history, #problems) .history p { margin: 0; overflow-wrap: anywhere; }
-.history details > summary { padding: 2px 0; }
-.differs td { padding: 4px 10px; vertical-align: top; border-top: 1px solid var(--hover-soft); }
-.differs .how { width: 76px; color: var(--muted); }
+#problems .history p { margin: 0; overflow-wrap: anywhere; }
+
+.status > * { flex: none; }
+.status > .grow { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Comments, in Markdown */
+.md { overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.md > * + * { margin-top: 8px; }
+.md :is(h1, h2, h3, h4, h5, h6) { font-size: 14px; font-weight: 600; }
+.md :is(ul, ol) { padding-left: 20px; }
+.md ul { list-style: disc; }
+.md ol { list-style: decimal; }
+.md a { color: var(--accent); }
+.md blockquote { padding-left: 10px; color: var(--muted); border-left: 3px solid var(--line); }
+.md pre { padding: 8px 10px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); }
+.md pre code { padding: 0; background: none; }
+.md hr { border: 0; border-top: 1px solid var(--line); }
+.md :is(th, td) { padding: 3px 10px 3px 0; }
+
+/* The Changes page, and the start screen */
+main.commits { display: flex; flex-direction: column; overflow: hidden; }
+.card > form { padding: 6px 12px; }
+.card > .note { margin: 6px 12px; }
+.card > .md { padding: 4px 12px 8px; }
+.pad > * + .actions { margin-top: 8px; }
+.log > li { align-items: start; }
+#message, .failed p { white-space: pre-line; }
+body.closed :is(#nav, #back, #search, #status, #detail) { display: none; }
+.start { display: grid; gap: 12px; width: min(560px, calc(100% - 40px)); margin: 12vh auto 0; }
+.start h2 { margin-top: 18px; }
+#new { width: min(460px, calc(100vw - 40px)); }
+#new :is(label, p) { margin-top: 12px; }
+#new label { display: block; }
 
 /* Changing the list */
 #edit { width: min(600px, calc(100vw - 40px)); }
@@ -387,13 +409,12 @@ dialog .q { width: 130px; } dialog .p { width: 120px; }
 .edits { margin-top: 10px; }
 button.link.waiting { color: var(--busy); }
 
-/* The project's repository */
-#project { width: min(560px, calc(100vw - 40px)); }
-#project p { margin: 8px 0 0; overflow-wrap: anywhere; }
-#project .scroll { max-height: calc(100vh - 400px); min-height: 90px; margin-top: 10px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); }
-#project .actions { display: flex; gap: 8px; }
+/* The design's repository */
+#design { width: min(560px, calc(100vw - 40px)); }
+#design p { margin: 8px 0 0; overflow-wrap: anywhere; }
+#design .scroll { max-height: calc(100vh - 400px); min-height: 90px; margin-top: 10px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+#design .actions { display: flex; gap: 8px; }
 .commits > li > .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.commits .link { max-width: 100%; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 .commits > li > .muted { flex: none; }
 
 /* Claude Code */

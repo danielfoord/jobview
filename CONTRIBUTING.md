@@ -35,7 +35,8 @@ The [README](README.md#working-on-it) has the way to run it in a browser and a m
 - For changes to the interface, add screenshots in the light and the dark theme.
 - Colours are variables at the top of `src/styles.css`, the same as StepView's.
 - All rules live in `src-tauri/src/store.rs`. The pages only show what it sends.
-- Never change a database migration that has been released. Add another.
+- The files of a project have to stay readable. If their format changes, raise `FORMAT` in `src-tauri/src/project.rs`,
+  still read the older one, and say it in the README. Never change the migrations in `src-tauri/src/import.rs`.
 - Titles follow [Conventional Commits](https://www.conventionalcommits.org), such as
   `feat: export the parts list` or `fix: keep the zoom when a file reloads`. Pull requests are
   squashed, so the title becomes the commit.

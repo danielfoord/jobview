@@ -1,48 +1,40 @@
 //! The back end over HTTP, for working on the pages in a browser with `npm run dev`.
-//! Listens on this machine only. Uses JOBVIEW_DB, or a database that is gone when it stops.
-//! JOBVIEW_PLAN: another snapshot.json in place of the built-in plan, to try what a newer one does.
+//! Listens on this machine only. JOBVIEW_DATA: the folder for the app's data, instead of one that is gone when it
+//! stops. JOBVIEW_PROJECT: the project to begin with.
 
-use jobview_lib::backup::Backup;
 use jobview_lib::claude::Claude;
 use jobview_lib::log::Log;
-use jobview_lib::plan::Snapshot;
-use jobview_lib::stepview;
 use jobview_lib::store::{Store, export};
+use jobview_lib::{began, git, import, open, repo, stepview};
+use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::PathBuf;
 use std::sync::Mutex;
 
-fn plan() -> Result<Snapshot, String> {
-    let Some(file) = std::env::var_os("JOBVIEW_PLAN") else { return jobview_lib::project() };
-    let text = std::fs::read_to_string(file).map_err(|e| format!("JOBVIEW_PLAN: {e}"))?;
-    serde_json::from_str(&text).map_err(|e| format!("JOBVIEW_PLAN: {e}"))
+struct Served {
+    store: Mutex<Option<Store>>,
+    data: PathBuf,
 }
 
 fn main() -> Result<(), String> {
-    let mut store = match std::env::var_os("JOBVIEW_DB") {
-        Some(file) => Store::open(file.as_ref())?,
-        None => Store::in_memory()?,
-    };
-    store.load(&plan()?)?;
-    // JOBVIEW_BACKUP: a folder for backups. Without it there are none.
-    let backup = std::env::var_os("JOBVIEW_DB").map(|db| Backup::new(db.into(), std::env::var_os("JOBVIEW_BACKUP").map(Into::into), None));
+    let data = std::env::var_os("JOBVIEW_DATA").map_or_else(|| std::env::temp_dir().join(format!("jobview-serve-{}", std::process::id())), PathBuf::from);
+    std::fs::create_dir_all(&data).map_err(|e| e.to_string())?;
+    let store = std::env::var_os("JOBVIEW_PROJECT").map(|p| open(p.as_ref(), &data)).transpose()?;
     let port: u16 = std::env::var("PORT").ok().map_or(Ok(1430), |p| p.parse()).map_err(|e| format!("PORT: {e}"))?;
     let page = format!("http://127.0.0.1:{port}");
     let listener = TcpListener::bind(("127.0.0.1", port + 1)).map_err(|e| e.to_string())?;
     println!("Serving {page}, which needs `npm run dev`");
-    let store = Mutex::new(store);
+    let served = Served { store: Mutex::new(store), data };
     std::thread::scope(|threads| {
-        if let Some(backup) = &backup {
-            threads.spawn(|| backup.watch(|| ()));
-        }
         for stream in listener.incoming().flatten() {
-            threads.spawn(|| answer(stream, &store, backup.as_ref(), &page).unwrap_or_else(|e| eprintln!("{e}")));
+            threads.spawn(|| answer(stream, &served, &page).unwrap_or_else(|e| eprintln!("{e}")));
         }
     });
     Ok(())
 }
 
-fn answer(mut stream: TcpStream, store: &Mutex<Store>, backup: Option<&Backup>, page: &str) -> std::io::Result<()> {
+fn answer(mut stream: TcpStream, served: &Served, page: &str) -> std::io::Result<()> {
     let mut reader = BufReader::new(stream.try_clone()?);
     let (mut length, mut origin) = (0, String::new());
     let mut line = String::new();
@@ -59,7 +51,7 @@ fn answer(mut stream: TcpStream, store: &Mutex<Store>, backup: Option<&Backup>, 
     let mut body = vec![0; length.min(1 << 20)];
     reader.read_exact(&mut body)?;
     // Other pages open in the browser mustn't reach it.
-    let result = if origin == page { call(&body, store, backup) } else { Err("Not from here.".into()) };
+    let result = if origin == page { call(&body, served) } else { Err("Not from here.".into()) };
     let (code, text) = match result {
         Ok(bytes) => ("200 OK", bytes),
         Err(text) => ("400 Bad Request", text.into_bytes()),
@@ -68,50 +60,67 @@ fn answer(mut stream: TcpStream, store: &Mutex<Store>, backup: Option<&Backup>, 
     stream.write_all(&text)
 }
 
-fn call(body: &[u8], store: &Mutex<Store>, backup: Option<&Backup>) -> Result<Vec<u8>, String> {
-    let mut args: serde_json::Value = serde_json::from_slice(body).map_err(|e| e.to_string())?;
-    let text = |v: serde_json::Value| Ok(v.to_string().into_bytes());
-    match (args["command"].as_str(), backup) {
-        (Some("backup_state"), Some(b)) => return text(serde_json::json!(b.last())),
-        (Some("backup_state"), None) => return text(serde_json::json!(jobview_lib::backup::View { state: jobview_lib::backup::Stand::Off, ..Default::default() })),
-        (Some("back_up"), Some(b)) => return text(b.act(serde_json::from_value(args["action"].take()).map_err(|e| e.to_string())?, store, &plan()?)?.into()),
-        (Some("back_up"), None) => return Err("Set JOBVIEW_DB to try backups.".into()),
-        (Some("claude_state"), _) => return text(serde_json::json!(Claude::find()?.view()?)),
+fn call(body: &[u8], served: &Served) -> Result<Vec<u8>, String> {
+    let args: Value = serde_json::from_slice(body).map_err(|e| e.to_string())?;
+    let given = |name: &str| args[name].as_str().unwrap_or_default().to_string();
+    let text = |v: Value| Ok(v.to_string().into_bytes());
+    let mut store = served.store.lock().map_err(|e| e.to_string())?;
+    let command = given("command");
+    let folder = PathBuf::from(given("folder"));
+    match command.as_str() {
+        "start" => return text(json!(began(store.as_ref(), &served.data))),
+        "open_project" => *store = Some(open(&folder, &served.data)?),
+        "new_project" => {
+            let stages: Vec<String> = serde_json::from_value(args["stages"].clone()).map_err(|e| e.to_string())?;
+            *store = Some(Store::start(&folder, &served.data, args["name"].as_str().unwrap_or_default(), &stages)?);
+        }
+        "move_data" => {
+            let (new, report) = import::import(&import::database(&served.data).ok_or("There is no database of an older JobView.")?, &folder, &served.data)?;
+            *store = Some(new);
+            return text(json!(report));
+        }
+        "claude_state" => return text(json!(Claude::find()?.view()?)),
         // Not in the real settings: this program is only for trying things out.
-        (Some("set_claude"), _) if std::env::var_os("CLAUDE_CONFIG_DIR").is_none() => return Err("Set CLAUDE_CONFIG_DIR to another folder to try this.".into()),
-        (Some("set_claude"), _) => return text(serde_json::json!(Claude::find()?.set(args["on"] == true)?)),
-        (Some(command @ ("log_error" | "show_log")), _) => {
-            let log = Log::new(std::env::var_os("JOBVIEW_DB").ok_or("Set JOBVIEW_DB to have a log.")?.as_ref());
-            if command == "show_log" {
-                log.show()?;
-            } else {
-                log.write(args["text"].as_str().unwrap_or_default());
-            }
+        "set_claude" if std::env::var_os("CLAUDE_CONFIG_DIR").is_none() => return Err("Set CLAUDE_CONFIG_DIR to another folder to try this.".into()),
+        "set_claude" => return text(json!(Claude::find()?.set(args["on"] == true)?)),
+        "show_log" => return Log::new(&served.data).show().map(|()| vec![]),
+        "log_error" => {
+            Log::new(&served.data).write(&given("text"));
             return Ok(vec![]);
         }
         _ => {}
     }
-    let mut store = store.lock().map_err(|e| e.to_string())?;
-    let state = match args["command"].as_str() {
-        Some("load") => store.state()?,
-        Some("repo_state") => {
-            let (folder, plan) = store.connection()?;
-            drop(store); // asking the server can take seconds
-            return text(serde_json::json!(jobview_lib::repo::view(folder.as_deref(), &plan, args["look"] == true)));
+    let s = store.as_mut().ok_or("No project is open.")?;
+    let project = s.path().to_path_buf();
+    match command.as_str() {
+        "load" => text(json!(s.state()?)),
+        "change" => text(json!(s.change(serde_json::from_value(args["change"].clone()).map_err(|e| e.to_string())?)?)),
+        "preview" => text(json!(s.make(serde_json::from_value(args["change"].clone()).map_err(|e| e.to_string())?, true)?)),
+        "export" => export(&s.state()?, &given("what")).map(String::into_bytes),
+        "open_project" | "new_project" => Ok(vec![]),
+        // The rest can take seconds.
+        "git_state" => {
+            drop(store);
+            text(json!(git::view(&project)))
         }
-        Some("history") => return text(serde_json::json!(store.history()?)),
-        Some("change") => store.change(serde_json::from_value(args["change"].take()).map_err(|e| e.to_string())?)?,
-        Some("preview") => {
-            let done = store.make(serde_json::from_value(args["change"].take()).map_err(|e| e.to_string())?, true)?;
-            return serde_json::to_vec(&done).map_err(|e| e.to_string());
+        "git_log" => {
+            drop(store);
+            text(json!(git::log(&project)?))
         }
-        Some("export") => return export(&store.state()?, args["what"].as_str().unwrap_or_default()).map(String::into_bytes),
-        Some(what @ ("mesh" | "show")) => {
-            let model = store.model(args["item"].as_str().unwrap_or_default(), args["n"].as_u64().unwrap_or_default() as usize)?;
-            drop(store); // reading a file can take seconds
-            return if what == "mesh" { stepview::mesh(&model) } else { stepview::show(&model).map(|()| vec![]) };
+        "git_do" => {
+            drop(store);
+            jobview_lib::git_act(&project, &given("what"), &given("text")).map(|()| vec![])
         }
-        _ => return Err("No such command.".into()),
-    };
-    serde_json::to_vec(&state).map_err(|e| e.to_string())
+        "repo_state" => {
+            let (folder, plan) = s.connection()?;
+            drop(store);
+            text(json!(repo::view(folder.as_deref(), &plan, args["look"] == true)))
+        }
+        "mesh" | "show" => {
+            let model = s.model(&given("item"), args["n"].as_u64().unwrap_or_default() as usize)?;
+            drop(store);
+            if command == "mesh" { stepview::mesh(&model) } else { stepview::show(&model).map(|()| vec![]) }
+        }
+        _ => Err("No such command.".into()),
+    }
 }

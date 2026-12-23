@@ -21,7 +21,7 @@ test("a screen that fails says what, where and what to do, and logs it", () => {
   assert.match(text, /Bill of materials can't be shown/);
   assert.match(text, /The part “screw” isn&#39;t in the list/);
   assert.match(text, /It stopped at: Box &#60;1&#62;/);
-  assert.match(text, /data-history.*data-log.*data-reload/s);
+  assert.match(text, /data-log.*data-reload/s);
   assert.ok(!text.includes("Lid"), "nothing half drawn");
   assert.equal(logged.length, 1);
   assert.match(logged[0]!, /^Bill of materials can't be shown, at Box <1>\. .*screw/);

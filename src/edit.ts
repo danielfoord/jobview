@@ -203,19 +203,20 @@ export function openPart(key: string | null): void {
   if (key && !i) return;
   const { items } = list();
   const kinds = [...new Set(items.filter((x) => !x.made).map((x) => x.category))].sort();
-  const gate = orderCalled(i?.gate ?? null);
+  const gate = orderCalled(i?.do_not_order_before ?? null);
   const bought = html`${field("Part number", "mpn", i?.mpn)}${field("Unit", "unit", i?.unit, html`placeholder="pieces"`)}${field("Pack size", "pack", i?.pack ?? 1, html`inputmode="decimal"`)}`;
   show(i ? `Change ${i.name}` : "Add a part to buy", html`
     ${wide("Name", "name", i?.name, html`required`)}
     ${i?.made ? stagesAs(i.category) : html`${field("Kind", "category", i?.category, html`list="edit-kinds" required`)}${bought}`}
-    ${field("Issue", "issue", i?.issue ?? "", html`inputmode="numeric" placeholder="none"`)}
     ${!i?.made && field("Don't order before", "gate", gate, html`list="edit-orders" placeholder="any time"`)}
-    ${wide("Note", "note", i?.note)}
     ${!i && html`${field("Price of a pack, £", "price", "", html`inputmode="decimal" placeholder="unknown"`)}${field("Shop", "shop")}${wide("Link", "url", "", html`placeholder="https://"`)}
-      ${rows("use", "Works orders that take it", ["Works order", "Quantity"], [useRow()])}`}
+      ${rows("use", "Works orders that take it", ["Works order", "Quantity"], [useRow()])}${comments}`}
     ${options("edit-kinds", kinds)}${orderOptions(!i)}`,
   () => (i ? changedPart(i, gate, fields()) : newPart(fields(), readRows("use", (f) => ({ order: f("order").value, quantity: f("quantity").value })))));
 }
+
+/** Later they are changed where they are shown. */
+const comments = html`<label class="wide">Comments, in Markdown <textarea name="comments" rows="2"></textarea></label>`;
 
 /** What is made is sorted by its stage. */
 const stagesAs = (now: string) => html`<label>Stage <select name="category">${list().stages.map((s) => html`<option ${s === now && html`selected`}>${s}</option>`)}</select></label>`;
@@ -235,9 +236,9 @@ export function openRetire(key: string): void {
 export function openParts(key: string): void {
   const o = list().orders.find((x) => x.key === key);
   if (!o) return;
-  const others = o.item ? list().orders.filter((x) => x.item === o.item && x.key !== key) : [];
+  const others = o.makes ? list().orders.filter((x) => x.makes === o.makes && x.key !== key) : [];
   show(`Parts of ${orderName(o)}`, html`
-    <p class="muted wide">${o.item && o.qty !== 1 ? `For all ${o.qty} together. ` : ""}Empty a line to take the part out. Untick “Used up” for a tool, or a roll that does for every order.${others.length > 0 && ` ${others.map(orderName).join(", ")} ${others.length === 1 ? "makes" : "make"} the same thing and ${others.length === 1 ? "keeps its" : "keep their"} own parts.`}</p>
+    <p class="muted wide">${o.makes && o.quantity !== 1 ? `For all ${o.quantity} together. ` : ""}Empty a line to take the part out. Untick “Used up” for a tool, or a roll that does for every order.${others.length > 0 && ` ${others.map(orderName).join(", ")} ${others.length === 1 ? "makes" : "make"} the same thing and ${others.length === 1 ? "keeps its" : "keep their"} own parts.`}</p>
     ${partRows(o)}${partOptions()}`,
   () => orderParts(o, partCalled, readParts()));
 }
@@ -250,16 +251,15 @@ export function openOrder(key: string | null): void {
   const after = (o?.after ?? []).map(orderCalled);
   show(o ? `Change ${orderName(o)}` : "Add a works order", html`
     ${wide("Name", "name", o?.name, html`required`)}
-    ${stages(o?.stage ?? list().stages[0]!)}${field("Issue", "issue", o?.issue ?? "", html`inputmode="numeric" placeholder="none"`)}
+    ${stages(o?.stage ?? list().stages[0]!)}
     ${!o && html`${field("Makes", "makes", "", html`list="edit-made" placeholder="nothing"`)}${field("How many", "quantity", 1, html`inputmode="decimal"`)}
       <label class="check wide"><input type="checkbox" name="fresh" /> That is a new part, not on the list yet</label>${options("edit-made", list().items.filter((i) => i.made && !i.retired).map((i) => i.name))}`}
-    ${o?.item && free && field("How many it makes", "quantity", o.qty, html`inputmode="decimal"`)}
-    ${field("File", "file", o?.source)}
+    ${o?.makes && free && field("How many it makes", "quantity", o.quantity, html`inputmode="decimal"`)}
+    ${field("File", "file", o?.file)}
     ${free && wide("Held up by", "hold", o?.hold, html`placeholder="nothing"`)}
-    ${wide("Note at the top", "note", o?.note)}
-    ${o?.status !== "done" && html`<label class="wide">Steps, one a line <textarea name="steps" rows="6">${o?.steps.join("\n")}</textarea></label>`}
+    ${o?.status !== "done" && html`<label class="wide">Steps, one a line <textarea name="steps" rows="6">${o?.steps.map((s) => s.text).join("\n")}</textarea></label>`}
     ${free && rows("after", "Waits for", [""], [...after.map(afterRow), afterRow()])}
-    ${!o && partRows()}${orderOptions()}${partOptions()}`,
+    ${!o && html`${partRows()}${comments}`}${orderOptions()}${partOptions()}`,
   () => (o ? changedOrder(o, after, fields(), free ? readAfter() : after) : newOrder(fields(), readAfter(), readParts())));
 }
 

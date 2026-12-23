@@ -1,0 +1,14 @@
+[
+  ["Plain text, with 5.1 kΩ & more: a_b 2 < 3 > 1.", "Plain text, with 5.1 kΩ & more: a_b 2 < 3 > 1."],
+  ["One\nTwo\n\nThree", "One\nTwo\n\nThree"],
+  ["One\n\n\n\nTwo", "One\n\n&nbsp;\n\n&nbsp;\n\nTwo"],
+  ["# not a heading\n- not a list\n+ nor this\n> nor a quote\n1. nor numbered\n2) nor this", "\\# not a heading\n\\- not a list\n\\+ nor this\n\\> nor a quote\n1\\. nor numbered\n2\\) nor this"],
+  ["Text\n===\nMore\n---", "Text\n\\===\nMore\n\\---"],
+  ["*star* _under_ `code` ~~gone~~ [link](https://example.com) ![x](y)", "\\*star\\* \\_under\\_ \\`code\\` \\~\\~gone\\~\\~ \\[link](https://example.com) !\\[x](y)"],
+  ["<b>bold</b> <script>alert(1)</script> &amp; &#33; A&B", "\\<b>bold\\</b> \\<script>alert(1)\\</script> \\&amp; \\&#33; A&B"],
+  ["C:\\parts\\new", "C:\\\\parts\\\\new"],
+  ["a | b\n--|--\n1 | 2", "a | b\n\\--|--\n1 | 2"],
+  ["    four spaces\n\ta tab\nin  between", "&nbsp;&nbsp;&nbsp;&nbsp;four spaces\n&nbsp;&nbsp;&nbsp;&nbsp;a tab\nin&nbsp; between"],
+  ["12.5 mm\r\n100%\r\nEnd  ", "12.5 mm\n100%\nEnd"],
+  ["", ""]
+]
