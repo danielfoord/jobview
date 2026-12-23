@@ -1,7 +1,8 @@
 {
-  "name": "jobcard",
+  "name": "jobview",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,17 +11,20 @@
     "bundle": "tauri build",
     "browser": "cargo run -q --manifest-path src-tauri/Cargo.toml --example serve",
     "snapshot": "cargo run -q --manifest-path src-tauri/Cargo.toml --example snapshot --",
-    "test": "node --test \"src/**/*.test.ts\" && cargo test --manifest-path src-tauri/Cargo.toml",
+    "test:unit": "node --test \"src/**/*.test.ts\"",
+    "test": "npm run test:unit && cargo test --manifest-path src-tauri/Cargo.toml",
     "ci": "npm run build && npm test && cargo fmt --check --manifest-path src-tauri/Cargo.toml && cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings",
     "tauri": "tauri"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
-    "@tauri-apps/plugin-opener": "^2.7.3"
+    "@tauri-apps/plugin-opener": "^2.7.3",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1",
+    "@types/three": "^0.187.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.4"
   }

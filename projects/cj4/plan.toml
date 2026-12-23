@@ -5,6 +5,7 @@
 # This file holds the rest: how things nest, prices, what waits for what, and what isn't designed yet.
 #
 # [[buy]]  something bought.        [[make]]  something made: each gets a works order.
+# models  files to look at, and which parts of them it is. Print files and boards' own models are found by themselves.
 # [[job]]  work with no product: a check, a measurement or a decision.
 
 name = "CJ4 console"
@@ -264,6 +265,7 @@ issue = 115
 [[buy]]
 key = "display-kit"
 name = "PFD or MFD screen: 9.7 in LP097QX1 with HDMI board"
+models = [{ file = "pfd/panel/CJ4-PFD-Panel.step", parts = ["display"] }]
 category = "Screens"
 mpn = "LP097QX1"
 supplier = "eBay"
@@ -277,6 +279,7 @@ gate = "ask-screens"
 [[buy]]
 key = "cdu-screen"
 name = "CDU display: Winstar 5.7 in, 640 × 480"
+models = [{ file = "cdu/panel/CJ4-CDU-Panel.step", parts = ["display module"] }]
 category = "Screens"
 mpn = "WFN0570DA2#0SPW0"
 supplier = "First Components"
@@ -394,6 +397,7 @@ issue = 108
 [[buy]]
 key = "PEC09-2315F-N0015"
 name = "Encoder: Bourns PEC09, for the pitch wheel"
+models = [{ file = "fgp/panel/CJ4-FGP-Panel.step", parts = ["wheel encoder"] }]
 category = "Electronics"
 supplier = "DigiKey UK"
 price = 2.46
@@ -403,6 +407,7 @@ issue = 108
 [[buy]]
 key = "SPUJ190900"
 name = "Switch: ALPS SPUJ190900 push-lock, for the DISC bar"
+models = [{ file = "fgp/panel/CJ4-FGP-Panel.step", parts = ["disc switch"] }]
 category = "Electronics"
 supplier = "DigiKey UK"
 price = 2.388
@@ -696,6 +701,7 @@ steps_from = "cdu/board/README.md#Before ordering it"
 [[make]]
 key = "wheel-rig"
 name = "Pitch wheel bench rig"
+models = [{ file = "fgp/mechanisms/CJ4-FGP-wheel.step" }]
 stage = "Trial pieces"
 trial = true
 issue = 38
@@ -709,6 +715,7 @@ note = "The wheel's plastic is counted as PETG."
 [[make]]
 key = "disc-rig"
 name = "DISC bar bench rig"
+models = [{ file = "fgp/mechanisms/CJ4-FGP-disc.step" }]
 stage = "Trial pieces"
 trial = true
 issue = 38
@@ -732,6 +739,7 @@ steps = ["Design the test piece: face, cap, switch and LED as in the FGP.", "Pri
 [[make]]
 key = "button-coupon"
 name = "Small lit button coupon, six keys"
+models = [{ file = "standard/small-button/CJ4-Small-Button-Coupon.step" }]
 stage = "Trial pieces"
 trial = true
 issue = 61
@@ -742,6 +750,7 @@ note = "Filament isn't counted: the files are STL."
 [[make]]
 key = "edge-coupon"
 name = "Edge key and rocker coupon"
+models = [{ file = "standard/small-button/edge/CJ4-Edge-Button-Coupon.step" }]
 stage = "Trial pieces"
 trial = true
 issue = 61
@@ -829,6 +838,7 @@ note = "Its firmware isn't written yet, so the picture can't be tested."
 [[make]]
 key = "print-fgp-face"
 name = "FGP print 1: face"
+models = [{ file = "fgp/panel/CJ4-FGP-Panel.step", parts = ["face"] }]
 stage = "Prints"
 print = { file = "fgp/panel/print-1-face.3mf", grey = "pla-grey", black = "pla-black", white = "pla-white" }
 after = ["lit-button"]
@@ -838,6 +848,7 @@ issue = 4
 [[make]]
 key = "print-fgp-caps"
 name = "FGP print 2: caps, knobs, wheel, bar"
+models = [{ file = "fgp/panel/CJ4-FGP-Panel.step", parts = ["cap", "knob", "wheel black", "bar"] }]
 stage = "Prints"
 print = { file = "fgp/panel/print-2-caps-knobs-wheel-bar.3mf", black = "pla-black", white = "pla-white" }
 after = ["lit-button", "wheel-rig", "disc-rig"]
@@ -847,6 +858,7 @@ issue = 4
 [[make]]
 key = "print-fgp-carrier"
 name = "FGP print 3: carrier"
+models = [{ file = "fgp/panel/CJ4-FGP-Panel.step", parts = ["carrier"] }]
 stage = "Prints"
 print = { file = "fgp/panel/print-3-carrier.3mf", black = "petg-black" }
 after = ["wheel-rig", "disc-rig"]
@@ -856,6 +868,7 @@ issue = 4
 [[make]]
 key = "print-fgp-frame"
 name = "FGP print 4: frame"
+models = [{ file = "fgp/panel/CJ4-FGP-Panel.step", parts = ["frame"] }]
 stage = "Prints"
 print = { file = "fgp/panel/print-4-frame.3mf", black = "petg-black" }
 after = ["wheel-rig", "disc-rig"]
@@ -865,6 +878,7 @@ issue = 4
 [[make]]
 key = "print-fgp-cover"
 name = "FGP print 5: rear cover"
+models = [{ file = "fgp/panel/CJ4-FGP-Panel.step", parts = ["cover"] }]
 stage = "Prints"
 print = { file = "fgp/panel/print-5-cover.3mf", black = "petg-black" }
 after = ["wheel-rig", "disc-rig"]
@@ -874,6 +888,7 @@ issue = 4
 [[make]]
 key = "print-fgp-clamps"
 name = "FGP print 6: clamps and bracket"
+models = [{ file = "fgp/panel/CJ4-FGP-Panel.step", parts = ["wheel clamp", "disc bracket", "clip"] }]
 stage = "Prints"
 print = { file = "fgp/panel/print-6-clamps-and-bracket.3mf", black = "petg-black" }
 after = ["wheel-rig", "disc-rig"]
@@ -883,6 +898,7 @@ issue = 4
 [[make]]
 key = "print-dcp-face"
 name = "DCP print 1: face"
+models = [{ file = "dcp/panel/CJ4-DCP-Panel.step", parts = ["face"] }]
 stage = "Prints"
 print = { file = "dcp/panel/print-1-face.3mf", grey = "pla-grey", black = "pla-black", white = "pla-white" }
 after = ["button-coupon"]
@@ -892,6 +908,7 @@ issue = 17
 [[make]]
 key = "print-dcp-caps"
 name = "DCP print 2: caps and knobs"
+models = [{ file = "dcp/panel/CJ4-DCP-Panel.step", parts = ["cap", "knob"] }]
 stage = "Prints"
 print = { file = "dcp/panel/print-2-caps-and-knobs.3mf", black = "pla-black", white = "pla-white" }
 after = ["button-coupon"]
@@ -901,6 +918,7 @@ issue = 17
 [[make]]
 key = "print-dcp-body"
 name = "DCP print 3: carrier, frame, cover"
+models = [{ file = "dcp/panel/CJ4-DCP-Panel.step", parts = ["carrier", "frame", "cover", "clip"] }]
 stage = "Prints"
 print = { file = "dcp/panel/print-3-carrier-frame-cover.3mf", black = "petg-black" }
 after = ["button-coupon"]
@@ -910,6 +928,7 @@ issue = 17
 [[make]]
 key = "print-ccp-face"
 name = "CCP print 1: face"
+models = [{ file = "ccp/panel/CJ4-CCP-Panel.step", parts = ["face", "fastener"] }]
 stage = "Prints"
 print = { file = "ccp/panel/print-1-face.3mf", grey = "pla-grey", black = "pla-black", white = "pla-white" }
 after = ["button-coupon", "edge-coupon"]
@@ -919,6 +938,7 @@ issue = 25
 [[make]]
 key = "print-ccp-caps"
 name = "CCP print 2: caps and knobs"
+models = [{ file = "ccp/panel/CJ4-CCP-Panel.step", parts = ["cap", "knob", "joystick cap"] }]
 stage = "Prints"
 print = { file = "ccp/panel/print-2-caps-and-knobs.3mf", black = "pla-black", white = "pla-white" }
 after = ["button-coupon", "edge-coupon"]
@@ -928,6 +948,7 @@ issue = 25
 [[make]]
 key = "print-ccp-body"
 name = "CCP print 3: carrier, frame, cover"
+models = [{ file = "ccp/panel/CJ4-CCP-Panel.step", parts = ["carrier", "frame", "cover", "joystick spacer", "clip"] }]
 stage = "Prints"
 print = { file = "ccp/panel/print-3-carrier-frame-cover.3mf", black = "petg-black" }
 after = ["button-coupon", "edge-coupon"]
@@ -937,6 +958,7 @@ issue = 25
 [[make]]
 key = "print-cdu-face"
 name = "CDU print 1: face"
+models = [{ file = "cdu/panel/CJ4-CDU-Panel.step", parts = ["face", "fastener"] }]
 stage = "Prints"
 print = { file = "cdu/panel/print-1-face.3mf", grey = "pla-grey", black = "pla-black", white = "pla-white" }
 after = ["button-coupon", "edge-coupon"]
@@ -946,6 +968,7 @@ issue = 9
 [[make]]
 key = "print-cdu-caps"
 name = "CDU print 2: caps"
+models = [{ file = "cdu/panel/CJ4-CDU-Panel.step", parts = ["cap"] }]
 stage = "Prints"
 print = { file = "cdu/panel/print-2-caps.3mf", black = "pla-black", white = "pla-white" }
 after = ["button-coupon", "edge-coupon"]
@@ -955,6 +978,7 @@ issue = 9
 [[make]]
 key = "print-cdu-carrier"
 name = "CDU print 3: carrier and display plate"
+models = [{ file = "cdu/panel/CJ4-CDU-Panel.step", parts = ["carrier", "display plate"] }]
 stage = "Prints"
 print = { file = "cdu/panel/print-3-carrier.3mf", black = "petg-black" }
 after = ["button-coupon", "edge-coupon"]
@@ -965,6 +989,7 @@ issue = 9
 [[make]]
 key = "print-cdu-body"
 name = "CDU print 4: frame and cover"
+models = [{ file = "cdu/panel/CJ4-CDU-Panel.step", parts = ["frame", "cover", "clip"] }]
 stage = "Prints"
 print = { file = "cdu/panel/print-4-frame-cover.3mf", black = "petg-black" }
 after = ["button-coupon", "edge-coupon"]
@@ -974,6 +999,7 @@ issue = 9
 [[make]]
 key = "print-display-frame"
 name = "PFD/MFD print 1: frame"
+models = [{ file = "pfd/panel/CJ4-PFD-Panel.step", parts = ["frame"] }]
 stage = "Prints"
 lots = [1, 1]
 lot_after = "display-panel"
@@ -985,6 +1011,7 @@ issue = 13
 [[make]]
 key = "print-display-plate"
 name = "PFD/MFD print 2: clamp plate and tray"
+models = [{ file = "pfd/panel/CJ4-PFD-Panel.step", parts = ["clamp plate", "tray"] }]
 stage = "Prints"
 lots = [1, 1]
 lot_after = "display-panel"
@@ -996,6 +1023,7 @@ issue = 13
 [[make]]
 key = "print-display-cover"
 name = "PFD/MFD print 3: rear cover"
+models = [{ file = "pfd/panel/CJ4-PFD-Panel.step", parts = ["cover"] }]
 stage = "Prints"
 lots = [1, 1]
 lot_after = "display-panel"
@@ -1008,6 +1036,7 @@ issue = 13
 [[make]]
 key = "fgp"
 name = "Flight guidance panel (FGP)"
+models = [{ file = "fgp/panel/CJ4-FGP-Panel.step" }]
 stage = "Panels"
 issue = 5
 table = "fgp/panel/README.md#How it goes together"
@@ -1018,6 +1047,7 @@ after_steps = ["Run `cj4-panel watch`: every button, knob, the wheel and the DIS
 [[make]]
 key = "dcp"
 name = "Display control panel (DCP)"
+models = [{ file = "dcp/panel/CJ4-DCP-Panel.step" }]
 stage = "Panels"
 issue = 18
 table = "dcp/panel/README.md#How it goes together"
@@ -1028,6 +1058,7 @@ after_steps = ["Run `cj4-panel watch`: every button and knob reports once per pr
 [[make]]
 key = "ccp"
 name = "Cursor control panel (CCP)"
+models = [{ file = "ccp/panel/CJ4-CCP-Panel.step" }]
 stage = "Panels"
 issue = 26
 table = "ccp/panel/README.md#How it goes together"
@@ -1038,6 +1069,7 @@ after_steps = ["Run `cj4-panel watch`: every button, ZOOM, the knob and the joys
 [[make]]
 key = "cdu"
 name = "Control display unit (CDU)"
+models = [{ file = "cdu/panel/CJ4-CDU-Panel.step" }]
 stage = "Panels"
 issue = 10
 table = "cdu/panel/README.md#How it goes together"
@@ -1049,6 +1081,7 @@ note = "The display's firmware isn't written yet."
 [[make]]
 key = "display-panel"
 name = "PFD/MFD display panel"
+models = [{ file = "pfd/panel/CJ4-PFD-Panel.step" }]
 stage = "Panels"
 issue = 13
 lots = [1, 1]

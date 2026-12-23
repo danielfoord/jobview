@@ -42,7 +42,7 @@ export class Html {
   }
 }
 
-type Value = Html | string | number | false | null | undefined | Value[];
+export type Value = Html | string | number | false | null | undefined | Value[];
 
 function show(v: Value): string {
   if (Array.isArray(v)) return v.map(show).join("");

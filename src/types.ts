@@ -30,8 +30,19 @@ export interface Item {
   free: number;
   packs_to_buy: number;
   released: boolean;
-  cost: { known: number; unpriced: number };
+  cost: { known: number; unpriced: number; undesigned: number };
   dropped: boolean;
+  models: ModelFile[];
+}
+
+export interface ModelFile {
+  /** Of a file the user added. */
+  id: number | null;
+  name: string;
+  parts: string[];
+  /** Null if the file isn't there. */
+  path: string | null;
+  version: string;
 }
 
 export interface Order {
@@ -73,12 +84,20 @@ export interface State {
   root: string;
   tracker: string;
   commit: string;
+  folder: string | null;
   stages: string[];
   items: Item[];
   lines: { parent: string; child: string; qty: number }[];
   orders: Order[];
   purchases: Purchase[];
-  money: { spent: number; paid_unknown: number; to_spend: number; unpriced: number };
+  money: { spent: number; paid_unknown: number; to_spend: number; unpriced: number; undesigned: number };
+}
+
+export interface Bought {
+  item: string;
+  packs: number;
+  paid: number | null;
+  supplier: string;
 }
 
 export type Change =
@@ -86,6 +105,9 @@ export type Change =
   | { do: "step"; order: string; step: string; done: boolean }
   | { do: "note"; order: string; text: string }
   | { do: "price"; item: string; price: number | null; supplier: string; url: string }
-  | { do: "buy"; item: string; packs: number; paid: number | null; supplier: string; date: string; arrived: boolean }
-  | { do: "arrive"; id: number; date: string }
-  | { do: "unbuy"; id: number };
+  | { do: "buy"; lines: Bought[]; date: string; arrived: boolean }
+  | { do: "arrive"; ids: number[]; date: string }
+  | { do: "unbuy"; id: number }
+  | { do: "folder"; path: string }
+  | { do: "add_model"; item: string; path: string }
+  | { do: "remove_model"; id: number };

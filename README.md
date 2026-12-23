@@ -1,27 +1,75 @@
-# Jobcard
+# JobView
 
-Parts lists, buying and works orders for a build. A desktop app: Tauri, Rust, SQLite and Vite. It comes loaded with the [CJ4 console](https://github.com/danielfoord/cj4).
+Parts lists, buying and works orders for a build, for macOS, Windows and Linux. Built with Rust, Tauri 2, SQLite and
+three.js. It is the companion of [StepView](https://github.com/danielfoord/stepview): it looks the same, reads models
+with the same code, and opens them there.
+
+It comes loaded with one project, the CJ4 console: a home cockpit. That project's own repository, with the
+designs, is private, so links to its issues don't open for others and its models show only with a copy of it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/jobview-dark.png">
+  <img alt="JobView's first page: orders done, money spent and still to spend, progress by stage, and what to start and buy next" src="docs/jobview-light.png">
+</picture>
 
 | Page | Shows |
 |---|---|
 | What's next | Orders you can start, orders that only wait for shopping, and the money |
-| Works orders | Every job in order: what it waits for, its steps, its parts and your notes |
-| Buying | Everything to buy, by kind, with prices and what has arrived |
+| Works orders | Every job in order. Each has a page: its steps, what it waits for, its parts, its model and your notes |
+| Buying | Everything to buy, by kind or shop. Tick several to record them together; mark a whole delivery as arrived |
 | Bill of materials | What goes into what, and what each part of the station costs |
 
-**It never orders anything.** You buy the part, then record it here. A part without a price says so, and totals say how many are missing.
+**It never orders anything.** You buy the part, then record it here. A part without a price says so, and so does one that isn't designed yet. Totals say how many are missing.
 
-## Running it
+## Install
 
-Needs Node 24, Rust and Xcode's command-line tools.
+Download JobView from [Releases](https://github.com/danielfoord/jobview/releases):
+
+| System | File |
+| --- | --- |
+| macOS 14.5 or later, Apple silicon and Intel | `.dmg` |
+| Windows 10 or later, 64-bit | `-setup.exe` |
+| Linux, 64-bit | `.AppImage` (make it executable, then run it), `.deb` or `.rpm` |
+
+The files are not signed by a registered developer, so the first start needs your permission:
+
+- **macOS**: open JobView once, then choose Open Anyway under System Settings ▸ Privacy & Security.
+- **Windows**: in the SmartScreen window, choose More info, then Run anyway.
+
+`SHA256SUMS` in each release has the checksums. `LICENSES.txt`, installed with the app, has the licences of
+everything in it.
+
+It is made and used on macOS. On Windows and Linux it is only tested automatically: the tests run, and the app starts.
+
+### Build it yourself
+
+On macOS, with the Xcode command line tools (`xcode-select --install`) and
+[Devbox](https://www.jetify.com/devbox), which brings the right versions of Node and Rust:
 
 ```sh
-npm install
-npm run app       # run it
-npm run bundle    # build Jobcard.app, in src-tauri/target/release/bundle/macos
+git clone https://github.com/danielfoord/jobview.git
+cd jobview
+CI=true devbox run build
+open src-tauri/target/release/bundle/macos
 ```
 
-Needs macOS 14.5 or later. Your data is one file: `~/Library/Application Support/io.github.danielfoord.jobcard/jobcard.db`. Back up that file. To try things without touching it, set `JOBCARD_DB` to another file.
+On Windows and Linux: Node 24, Rust and [what Tauri needs](https://v2.tauri.app/start/prerequisites/), then
+`npm ci` and `npm run tauri build`.
+
+## Your data
+
+On macOS it is in `~/Library/Application Support/io.github.danielfoord.jobview`: the file `jobview.db`, and the folder `jobview.models` with the model files you added. Back up both. On Windows the folder is in `%APPDATA%`, on Linux in `~/.local/share`. JobView sends nothing anywhere.
+
+To try things without touching it, set `JOBVIEW_DB` to another file.
+
+## Models
+
+Any part can show a STEP, STL, OBJ or 3MF file, to turn and zoom.
+
+- **The project's own files** are read from your copy of its repository, so they are always as new as that. Choose the folder once, on What's next.
+- **Your own**, for any part: "Add a file…", or drop it on the window. JobView keeps a copy.
+- A part that sits in a bigger assembly is shown in orange, with the rest see-through.
+- **Open in StepView** opens the file there and selects the part. That needs a StepView that knows `stepview://` links; an older one just opens the file. On Windows and Linux the file opens in the app that your system has for it, without selecting.
 
 ## How it decides
 
@@ -33,14 +81,14 @@ Needs macOS 14.5 or later. Your data is one file: `~/Library/Application Support
 ## Updating it from the CJ4 repository
 
 ```sh
-npm run snapshot -- ../cj4
+devbox run snapshot ../cj4
 ```
 
 This reads [`projects/cj4/plan.toml`](projects/cj4/plan.toml) and the files it names, and writes `projects/cj4/snapshot.json`, which is built into the app. The app takes on the new plan when it next starts. Purchases, prices, ticks and notes stay, and order numbers never change. An order you have started keeps the parts and steps it had. A price you saved wins over the plan's.
 
 | From the CJ4 repository | From `plan.toml` |
 |---|---|
-| Board parts lists, the frame's cut list and hardware, the panels' tables of bought parts, assembly steps, plastic by volume of the print files | How things nest, prices, what waits for what, what isn't designed yet |
+| Board parts lists, the frame's cut list and hardware, the panels' tables of bought parts, assembly steps, plastic by volume of the print files | How things nest, prices, what waits for what, what isn't designed yet, which model file shows a part |
 
 It fails if the plan names something that doesn't exist, if nothing uses a part, or if two orders wait for each other.
 
@@ -49,15 +97,28 @@ Filament weights are for solid parts, without supports or waste from colour chan
 ## Working on it
 
 ```sh
-npm run ci        # everything: types, build, tests, formatting, lints
-npm run browser   # the back end for a browser; then `npm run dev` and http://127.0.0.1:1430
+devbox run dev    # the app, reloading as you edit
+devbox run test   # everything: types, build, tests, formatting, lints
+devbox run browser   # the back end for a browser; then `devbox run npm run dev` and http://127.0.0.1:1430
 ```
 
-`npm run browser` forgets everything when it stops, unless `JOBCARD_DB` is set.
+With Node 24 and Rust of your own, `npm run app` and `npm run ci` do the same. [CONTRIBUTING.md](CONTRIBUTING.md) has the rules and how to release.
+
+`devbox run browser` forgets everything when it stops, unless `JOBVIEW_DB` is set. Adding models needs it set. A browser can't tell where a file is, so give the paths in the address: `?folder=/path/to/cj4&model=/path/to/part.step`. `PORT=1440` for both commands runs a second pair next to the first.
+
+The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (three times, all the same).
 
 | File | Holds |
 |---|---|
 | `src-tauri/src/plan.rs` | Reading a project into a snapshot |
 | `src-tauri/src/store.rs` | The database and all the rules |
+| `src-tauri/src/stepview.rs` | Reading a model, and opening it in StepView |
 | `src-tauri/tests/project.rs` | The CJ4 plan checked against its design, and built to the end |
 | `src/main.ts` | The pages |
+| `src/viewer.ts`, `src/model.ts` | The 3D view, and reading what the loader packs |
+| `src/thumbs.ts` | The small pictures in lists |
+| `src/styles.css`, `src/theme.ts` | The look, which is StepView's |
+
+## Licence
+
+[MIT](LICENSE)

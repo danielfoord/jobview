@@ -1,0 +1,60 @@
+# Contributing
+
+Bug reports, ideas and pull requests are welcome. For anything bigger than a fix, open an
+issue first, so that we can agree on the approach before you put work into it.
+
+## Reporting a bug
+
+Say what you did, what you expected and what happened, with your system and its version. Issues
+are public: don't attach files that you may not share. If a model file doesn't open here nor in
+[StepView](https://github.com/danielfoord/stepview), report it there: the code that reads it is StepView's.
+
+Security problems: see [SECURITY.md](SECURITY.md).
+
+## Set-up
+
+You need macOS with the Xcode command line tools and [Devbox](https://www.jetify.com/devbox),
+which brings the right versions of Node and Rust.
+
+```sh
+git clone https://github.com/danielfoord/jobview.git
+cd jobview
+devbox run test     # the first run also installs everything
+devbox run dev      # the app, reloading as you edit
+```
+
+The [README](README.md#working-on-it) has the way to run it in a browser and a map of the source.
+
+## Pull requests
+
+- Branch off `main`, and keep to one change per pull request.
+- Run `devbox run test` before you push. GitHub runs the same command, and
+  the tests on Windows and Linux.
+- Add tests for logic. Tests sit next to the code: `*.test.ts` for the page, `mod tests` in Rust.
+  `src-tauri/tests/project.rs` checks the rules on the whole project.
+- For changes to the interface, add screenshots in the light and the dark theme.
+- Colours are variables at the top of `src/styles.css`, the same as StepView's.
+- All rules live in `src-tauri/src/store.rs`. The pages only show what it sends.
+- Never change a database migration that has been released. Add another.
+- Titles follow [Conventional Commits](https://www.conventionalcommits.org), such as
+  `feat: export the parts list` or `fix: keep the zoom when a file reloads`. Pull requests are
+  squashed, so the title becomes the commit.
+- No model files or board designs in the repository: a plan only names them.
+
+## Releasing
+
+For maintainers. Versions follow [Semantic Versioning](https://semver.org).
+
+1. `devbox run version 0.2.0` sets the version. Merge that as a pull request, `chore: release 0.2.0`.
+2. Tag the merged commit, and push the tag:
+   ```sh
+   git fetch && git tag v0.2.0 origin/main && git push origin v0.2.0
+   ```
+3. GitHub tests and builds the app for macOS, Windows and Linux, starts each one, and
+   makes a **draft** release with the files, their checksums and a list of the merged pull requests.
+4. Look at the screenshots of that run, try the app, edit the notes, and publish the draft.
+
+If a build fails, no draft is made. Before the draft is published you can delete the tag, fix the problem and tag
+again. After that, make a new version.
+
+By contributing you agree that your work is under the [MIT licence](LICENSE) of the project.

@@ -1,12 +1,12 @@
 //! The CJ4 plan, through the database and to the end of the build.
 
-use jobcard_lib::plan::Snapshot;
-use jobcard_lib::store::{Change, ItemView, State, Status, Store, Wait, export};
+use jobview_lib::plan::Snapshot;
+use jobview_lib::store::{Bought, Change, ItemView, State, Status, Store, Wait, copy, export};
 
 const DAY: &str = "2027-01-05";
 
 fn project() -> Snapshot {
-    jobcard_lib::project().unwrap()
+    jobview_lib::project().unwrap()
 }
 
 /// Without the orders that wait for a design: nothing in the app can finish that.
@@ -31,7 +31,7 @@ fn status(s: &State, key: &str) -> Status {
 }
 
 fn buy(key: &str, packs: f64, paid: Option<f64>, arrived: bool) -> Change {
-    Change::Buy { item: key.into(), packs, paid, supplier: String::new(), date: DAY.into(), arrived }
+    Change::Buy { lines: vec![Bought { item: key.into(), packs, paid, supplier: String::new() }], date: DAY.into(), arrived }
 }
 
 fn finish(s: &mut Store, key: &str) -> State {
@@ -124,9 +124,9 @@ fn an_order_takes_its_parts_and_gives_them_back() {
     }
     let ids: Vec<_> = s.state().unwrap().purchases.iter().map(|p| p.id).collect();
     for id in &ids {
-        s.change(Change::Arrive { id: *id, date: DAY.into() }).unwrap();
+        s.change(Change::Arrive { ids: vec![*id], date: DAY.into() }).unwrap();
     }
-    assert!(s.change(Change::Arrive { id: ids[0], date: DAY.into() }).is_err());
+    assert!(s.change(Change::Arrive { ids: vec![ids[0]], date: DAY.into() }).is_err());
     let now = s.change(Change::Start { order: "board-joystick".into() }).unwrap();
     assert_eq!(item(&now, "RKJXM1015004").free, 0.0);
     assert!(s.change(Change::Unbuy { id: ids[0] }).unwrap_err().contains("already used"));
@@ -187,7 +187,7 @@ fn bad_input_is_refused() {
     for bad in [buy("gpu", 0.0, None, true), buy("gpu", f64::NAN, None, true), buy("gpu", 1.0, Some(-1.0), true), buy("fgp", 1.0, None, true), buy("nothing", 1.0, None, true)] {
         assert!(s.change(bad).is_err());
     }
-    let dated = |date: &str| Change::Buy { item: "gpu".into(), packs: 1.0, paid: None, supplier: String::new(), date: date.into(), arrived: true };
+    let dated = |date: &str| Change::Buy { lines: vec![Bought { item: "gpu".into(), packs: 1.0, paid: None, supplier: String::new() }], date: date.into(), arrived: true };
     assert!(s.change(dated("2027-02-30")).is_err());
     assert!(s.change(dated("now")).is_err());
     assert!(s.change(Change::Price { item: "gpu".into(), price: None, supplier: String::new(), url: "javascript:alert(1)".into() }).is_err());
@@ -207,16 +207,22 @@ fn it_says_what_an_order_waits_for() {
 
 #[test]
 fn it_survives_a_restart() {
-    let file = std::env::temp_dir().join(format!("jobcard-test-{}.db", std::process::id()));
+    let file = std::env::temp_dir().join(format!("jobview-test-{}.db", std::process::id()));
     let _ = std::fs::remove_file(&file);
     {
         let mut s = Store::open(&file).unwrap();
         s.load(&project()).unwrap();
         s.change(buy("cpu", 1.0, Some(338.99), false)).unwrap();
     }
-    let s = Store::open(&file).unwrap().state().unwrap();
-    std::fs::remove_file(&file).unwrap();
-    assert_eq!(s.purchases.len(), 1);
+    let moved = file.with_extension("moved.db");
+    let _ = std::fs::remove_file(&moved);
+    copy(&file, &moved).unwrap();
+    assert!(copy(&file, &moved).is_err(), "a copy never replaces a database");
+    for f in [&file, &moved] {
+        let s = Store::open(f).unwrap().state().unwrap();
+        assert_eq!(s.purchases.len(), 1);
+        std::fs::remove_file(f).unwrap();
+    }
 }
 
 #[test]
@@ -230,4 +236,112 @@ fn spreadsheets_have_every_row() {
     let leds: f64 = bom.iter().filter(|r| &r[2] == "LTW-C230DS").map(|r| r[4].parse::<f64>().unwrap()).sum();
     assert_eq!(leds, 190.0);
     assert!(export(&s, "secrets").is_err());
+}
+
+#[test]
+fn several_purchases_are_recorded_together_or_not_at_all() {
+    let mut s = store(&project());
+    let line = |item: &str, packs: f64| Bought { item: item.into(), packs, paid: Some(10.0), supplier: "Shop".into() };
+    let buy = |lines| Change::Buy { lines, date: DAY.into(), arrived: false };
+    assert!(s.change(buy(vec![line("gpu", 1.0), line("cpu", 0.0)])).unwrap_err().contains("Ryzen"));
+    assert!(s.change(buy(vec![])).is_err());
+    assert!(s.state().unwrap().purchases.is_empty());
+    let now = s.change(buy(vec![line("gpu", 1.0), line("cpu", 1.0)])).unwrap();
+    assert_eq!((now.purchases.len(), now.money.spent), (2, 20.0));
+    let ids: Vec<_> = now.purchases.iter().map(|p| p.id).collect();
+    assert!(s.change(Change::Arrive { ids: vec![ids[0], 99], date: DAY.into() }).is_err());
+    assert_eq!(item(&s.state().unwrap(), "gpu").arrived, 0.0);
+    let now = s.change(Change::Arrive { ids, date: DAY.into() }).unwrap();
+    assert_eq!((item(&now, "gpu").arrived, item(&now, "cpu").arrived), (1.0, 1.0));
+}
+
+#[test]
+fn what_is_not_designed_has_no_known_cost() {
+    let s = store(&project()).state().unwrap();
+    let cost = |k: &str| item(&s, k).cost;
+    assert_eq!((cost("side-arms").known, cost("side-arms").undesigned), (0.0, 1));
+    assert_eq!(cost("station").undesigned, 2, "the side arms and the covers");
+    assert_eq!(cost("fgp").undesigned, 0);
+    assert_eq!(s.money.undesigned, 3, "and the trial of a lit button");
+}
+
+/// A folder of its own, gone again at the end.
+struct Folder(std::path::PathBuf);
+
+impl Folder {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("jobview-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Folder(dir)
+    }
+    fn file(&self, name: &str, text: &str) -> String {
+        let file = self.0.join(name);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, text).unwrap();
+        file.to_string_lossy().into_owned()
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+const STL: &str = "solid s\nfacet\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 2 3\nendloop\nendfacet\nendsolid";
+
+#[test]
+fn a_model_of_ones_own_is_a_copy() {
+    let dir = Folder::new("own");
+    let source = dir.file("in/Mouse v2.STL", STL);
+    let add = |item: &str, path: &str| Change::AddModel { item: item.into(), path: path.into() };
+    let mut s = Store::open(&dir.0.join("test.db")).unwrap();
+    s.load(&project()).unwrap();
+    for (key, path) in [("mouse", dir.file("notes.txt", "")), ("nothing", source.clone()), ("mouse", "/nowhere/x.stl".into())] {
+        assert!(s.change(add(key, &path)).is_err(), "{key} {path}");
+    }
+    let now = s.change(add("mouse", &source)).unwrap();
+    let m = &item(&now, "mouse").models[0];
+    assert_eq!(m.name, "Mouse v2.STL");
+    std::fs::remove_file(&source).unwrap();
+    let copy = m.path.clone().unwrap();
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), STL);
+    assert!(jobview_lib::stepview::mesh(&s.model("mouse", 0).unwrap()).unwrap().starts_with(b"STPV"));
+
+    let mut plan = project();
+    plan.items.retain(|i| i.key != "mouse");
+    plan.lines.retain(|l| l.child != "mouse");
+    plan.orders.iter_mut().for_each(|o| _ = o.parts.shift_remove("mouse"));
+    s.load(&plan).unwrap();
+    assert!(item(&s.state().unwrap(), "mouse").dropped, "a new plan keeps it");
+
+    s.change(Change::RemoveModel { id: m.id.unwrap() }).unwrap();
+    assert!(!std::path::Path::new(&copy).exists());
+    assert!(s.model("mouse", 0).is_err());
+    assert!(s.change(Change::RemoveModel { id: m.id.unwrap() }).is_err());
+}
+
+#[test]
+fn the_plans_models_are_read_from_the_projects_folder() {
+    let dir = Folder::new("folder");
+    let mut s = store(&project());
+    let before = s.state().unwrap();
+    assert!(item(&before, "print-fgp-face").models.iter().all(|m| m.path.is_none()));
+    let folder = || Change::Folder { path: dir.0.to_string_lossy().into_owned() };
+    assert!(s.change(folder()).unwrap_err().contains("CJ4"));
+    dir.file("fgp/panel/print-1-face.3mf", "");
+    let now = s.change(folder()).unwrap();
+    let models = &item(&now, "print-fgp-face").models;
+    assert!(models[0].path.as_ref().unwrap().ends_with("print-1-face.3mf"));
+    assert_eq!(models[1].parts, ["face"]);
+    assert_eq!(models[1].path, None, "that file isn't there");
+}
+
+#[test]
+fn everything_printed_or_soldered_can_be_seen() {
+    let s = store(&project()).state().unwrap();
+    for i in s.items.iter().filter(|i| i.item.made && ["Prints", "Circuit boards", "Panels"].contains(&i.item.category.as_str())) {
+        assert!(!i.models.is_empty(), "{}", i.item.key);
+    }
 }

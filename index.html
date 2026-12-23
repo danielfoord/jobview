@@ -3,15 +3,27 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light dark" />
-    <title>Jobcard</title>
+    <title>JobView</title>
+    <script src="/theme.js"></script>
     <link rel="stylesheet" href="/src/styles.css" />
     <script type="module" src="/src/main.ts"></script>
   </head>
   <body>
-    <nav id="nav" aria-label="Pages"></nav>
-    <main id="main" tabindex="-1"></main>
-    <aside id="detail" aria-label="Details" hidden></aside>
+    <header class="toolbar">
+      <div class="brand">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 21H4V3h14v7"/><path d="M7 7.5l1 1 2-2M7 12.5l1 1 2-2M13 7.5h2"/><path d="M17 12.5l4.5 2.4v4.7L17 22l-4.5-2.4v-4.7z"/><path d="M12.5 14.9L17 17.3l4.5-2.4M17 17.3V22"/></svg>
+        <span>JobView</span>
+      </div>
+      <nav id="nav" class="group" aria-label="Pages"></nav>
+      <div class="spacer"></div>
+      <button id="theme" class="icon"></button>
+    </header>
+    <div class="columns">
+      <main id="main" class="page" tabindex="-1"></main>
+      <aside id="detail" class="side" aria-label="Details" hidden></aside>
+    </div>
+    <div id="basket" class="basket" hidden></div>
     <p id="message" role="alert" hidden></p>
+    <dialog id="record" aria-labelledby="record-title"></dialog>
   </body>
 </html>
