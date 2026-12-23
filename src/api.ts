@@ -38,6 +38,11 @@ export async function newProject(folder: string, name: string, stages: string[])
   await (isTauri() ? invoke("new_project", { folder, name, stages }) : ask({ command: "new_project", folder, name, stages }));
 }
 
+/** Empties the list of recent projects. The projects stay. */
+export async function forgetProjects(): Promise<void> {
+  await (isTauri() ? invoke("forget_projects") : ask({ command: "forget_projects" }));
+}
+
 /** From the database of an older JobView into this folder. */
 export async function moveData(folder: string): Promise<Moved> {
   return isTauri() ? invoke("move_data", { folder }) : JSON.parse(await ask({ command: "move_data", folder }));

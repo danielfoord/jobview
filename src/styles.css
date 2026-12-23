@@ -218,7 +218,7 @@ main { flex: 1; min-width: 0; background: var(--panel); container-type: inline-s
 .nav .stages .muted { font-size: 11px; font-variant-numeric: tabular-nums; }
 .bar { display: flex; gap: 1px; width: 100%; height: 3px; margin-top: 4px; border-radius: 2px; overflow: hidden; }
 .bar i { background: var(--hover); }
-.bar .done { background: var(--good); } .bar .started { background: var(--busy); } .bar .ready { background: var(--accent); }
+.bar .done { background: var(--good); } .bar .started { background: var(--busy); } .bar .ready { background: color-mix(in srgb, var(--accent) 45%, var(--hover)); }
 
 /* ------------------------------------------------------------------- lists */
 
@@ -228,8 +228,9 @@ main { flex: 1; min-width: 0; background: var(--panel); container-type: inline-s
 .side .rows > li { padding-inline: 0; }
 .number { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .badge { flex: none; display: inline-block; padding: 0 7px; border-radius: 8px; font-size: 11px; line-height: 16px; font-weight: 600; white-space: nowrap; color: var(--muted); background: var(--panel-2); }
-.badge.ready { color: var(--on-text); background: var(--on); }
-.badge.started { color: var(--busy); background: var(--busy-soft); }
+/* As the dots in the list: a ring, and filled. */
+.badge.ready { color: var(--on-text); background: none; box-shadow: inset 0 0 0 1px var(--on-line); }
+.badge.started { color: var(--on-text); background: var(--on); }
 .badge.done { color: var(--good); background: var(--good-soft); }
 .list .head { position: sticky; top: 0; z-index: 2; background: var(--panel-2); border-bottom: 1px solid var(--line); }
 .order-list li { display: flex; align-items: baseline; gap: 8px; padding: 4px 12px 5px 10px; }
@@ -249,7 +250,6 @@ td.n { white-space: nowrap; }
 .pick { table-layout: fixed; }
 .pick thead th { position: sticky; top: 0; z-index: 3; height: 26px; background: var(--panel); border-bottom: 1px solid var(--line); }
 .pick .part-head td { position: sticky; top: 26px; z-index: 2; height: 26px; font-size: 11.5px; font-weight: 600; color: var(--muted); background: var(--panel-2); border-bottom: 1px solid var(--line); }
-.pick tr:not(.part-head) td { border-bottom: 1px solid var(--hover-soft); }
 .pick tr.ticked { --muted: var(--select-muted); background: var(--select-soft); }
 /* On the cells: WebKit draws no shadow on a row. A line around the one that the panel shows, among ticked ones. */
 .pick tr.on td:first-child { box-shadow: inset 2px 0 0 var(--select); }
@@ -262,6 +262,7 @@ main.buying > * { flex: none; }
 .ticked-bar { position: sticky; bottom: -1px; z-index: 4; display: flex; align-items: center; gap: 10px; height: 40px; margin-top: auto; padding: 0 12px; background: linear-gradient(var(--select-soft), var(--select-soft)), var(--panel); border-top: 2px solid var(--select); }
 .ticked-bar .amount { font-weight: 700; font-size: 15px; }
 main:has(.ticked-bar) .pick tr { scroll-margin-bottom: 44px; }
+.pick tr:not(.part-head) td { border-bottom: 1px solid var(--hover-soft); }
 .pick tr { scroll-margin: 54px 0 4px; }
 .order-list li { scroll-margin: 30px 0 4px; }
 .pick .q { width: 68px; } .pick .p { width: 82px; } .pick .c { width: 372px; } .pick .tick { width: 36px; } .pick .shop { width: 122px; }
@@ -302,11 +303,11 @@ main:is(.next, .orders) { display: flex; flex-direction: column; overflow: hidde
 .card { border-bottom: 1px solid var(--line); padding-bottom: 6px; }
 .col > .card:last-of-type { border-bottom: 0; }
 .doc { display: flex; align-items: center; gap: 8px; flex: none; padding: 9px 12px; border-bottom: 1px solid var(--line); }
-.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* The name, how it stands, and under them the rest. */
 .doc > .grow { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; }
 .doc p { flex-basis: 100%; }
 .doc .number { font-weight: 400; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .steps label { display: flex; gap: 9px; padding: 4px 12px; }
 .steps input:checked + span { color: var(--muted); }
 .missing { display: grid; gap: 5px; padding-block: 2px 6px; }
@@ -335,8 +336,8 @@ details > summary { padding: 3px 12px; color: var(--muted); }
 .view p { position: absolute; inset: 0; display: grid; place-content: center; padding: 20px; text-align: center; color: var(--muted); }
 .model-bar .group { max-width: 100%; }
 .model-bar .group button { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.model-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 7px 12px 2px; }
 .model-bar button svg { width: 15px; height: 15px; }
+.model-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 7px 12px 2px; }
 
 /* ------------------------------------------------------------------- forms */
 
@@ -369,19 +370,19 @@ dialog .q { width: 130px; } dialog .p { width: 120px; }
   .cols, .cols.order { display: block; overflow: auto; }
   .cols > .col { overflow: visible; }
   .cols > .col + .col { border-left: 0; border-top: 1px solid var(--line); }
-  .pick .shop, .pick td.muted.name { display: none; }
   /* The buttons go under the name before they squeeze it. */
   .doc { flex-wrap: wrap; row-gap: 4px; }
   .doc > .grow { flex-basis: 260px; }
   .doc p { flex-basis: auto; }
+  .pick .shop, .pick td.muted.name { display: none; }
   /* The badges go under the name, which they would push out. */
   .pick .named { flex-wrap: wrap; row-gap: 1px; padding-block: 2px; }
   .pick .named > .name { max-width: 100%; }
 }
 @media (max-width: 1180px) {
   .brand span, .nav .grow, .nav .count, .nav .head, .nav .stages { display: none; }
-  .nav { flex-basis: 41px; padding-top: 6px; }
   .brand { width: 41px; justify-content: center; padding: 0; }
+  .nav { flex-basis: 41px; padding-top: 6px; }
   .side { flex-basis: 270px; }
 }
 

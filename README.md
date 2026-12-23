@@ -77,7 +77,7 @@ garden-shed/
 
 Each change writes only the files that it concerns. You, an editor, Claude Code and git can change them too: an open window shows that within a second or two. If a file has a mistake, JobView names the file, the line and what is wrong, and changes nothing until it is right.
 
-Which project was open last isn't in the project. It is in `settings.json` in JobView's own folder, next to the error log: `~/Library/Application Support/io.github.danielfoord.jobview` on macOS, in `%APPDATA%` on Windows and in `~/.local/share` on Linux.
+Which projects were open lately isn't in the project. It is in `settings.json` in JobView's own folder, next to the error log: `~/Library/Application Support/io.github.danielfoord.jobview` on macOS, in `%APPDATA%` on Windows and in `~/.local/share` on Linux.
 
 ### Beside the design
 
@@ -264,7 +264,8 @@ The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (t
 | `src-tauri/src/store.rs` | All the rules |
 | `src-tauri/src/git.rs`, `src/changes.ts` | The Changes page: status, commit, push and log |
 | `src-tauri/src/import.rs` | Moving the database of 0.3 and older into a project |
-| `src-tauri/src/settings.rs` | The last project |
+| `src-tauri/src/settings.rs` | The last project, and the recent ones |
+| `src/work.ts` | What the pages say about works orders, ticked parts and recent projects |
 | `src-tauri/src/log.rs`, `src/screen.ts` | The error log, and what a page shows when it can't be drawn |
 | `src-tauri/src/store/edit.rs` | Changing the list: its parts, what each works order takes, and the works orders |
 | `src-tauri/src/store/sources.rs` | The part of the rules about where to buy a part |

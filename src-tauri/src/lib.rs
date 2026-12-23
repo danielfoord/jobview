@@ -46,9 +46,10 @@ impl Shared {
     }
 
     fn open(&self, store: Store) -> Result<(), String> {
+        let name = store.state().map(|s| s.name).unwrap_or_default();
         let path = store.path().to_path_buf();
         *self.get()? = Some(store);
-        Settings::change(&self.data, |s| s.project = Some(path))
+        Settings::change(&self.data, |s| s.open(path, name))
     }
 }
 
@@ -60,11 +61,13 @@ pub struct Start {
     pub error: Option<String>,
     /// An older JobView's database is there.
     pub old: bool,
+    /// The newest first.
+    pub recent: Vec<settings::Recent>,
 }
 
 pub fn began(store: Option<&Store>, data: &Path) -> Start {
     let error = if store.is_none() { last_project(data).and_then(|p| open(&p, data).err()) } else { None };
-    Start { project: store.map(|s| s.path().into()), error, old: import::database(data).is_some() }
+    Start { project: store.map(|s| s.path().into()), error, old: import::database(data).is_some(), recent: Settings::read(data).recent }
 }
 
 #[tauri::command]
@@ -93,6 +96,12 @@ pub fn open(folder: &Path, data: &Path) -> Result<Store, String> {
 #[tauri::command]
 fn new_project(shared: tauri::State<Shared>, folder: PathBuf, name: String, stages: Vec<String>) -> Result<(), String> {
     shared.open(Store::start(&folder, &shared.data, &name, &stages)?)
+}
+
+/// Empties the list of recent projects.
+#[tauri::command]
+fn forget_projects(shared: tauri::State<Shared>) -> Result<(), String> {
+    Settings::change(&shared.data, Settings::forget)
 }
 
 /// Moves what an older JobView kept in its database into a new folder. That database stays as it is.
@@ -267,6 +276,7 @@ pub fn run() {
             load,
             open_project,
             new_project,
+            forget_projects,
             move_data,
             change,
             git_state,

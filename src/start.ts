@@ -1,6 +1,7 @@
 import * as api from "./api.ts";
 import { type Html, html, plural } from "./format.ts";
-import type { Start } from "./types.ts";
+import type { Recent, Start } from "./types.ts";
+import { lastOpened } from "./work.ts";
 
 // Which project is open: the start screen, and New, Open and Move. Afterwards the page is loaded anew, so that nothing
 // of the project before stays behind.
@@ -19,19 +20,26 @@ function restart(text = ""): void {
   location.reload();
 }
 
-export const screen = (s: Start, note = ""): Html => html`<div class="start"><h1>JobView</h1>
-  <p class="muted">A project is a folder of plain text files: the parts, the purchases and the works orders. Keep it in git, like code. It can be a folder of its own, or one inside another repository, such as <code>workshop</code> beside the design that it is for.</p>
+const recent = (r: Recent) => html`<li><button data-recent="${r.path}" title="${r.path}"><span class="grow name">${r.name || r.path}</span><span class="muted name">${lastOpened(r)}</span></button></li>`;
+
+export const screen = (s: Start, note = ""): Html => html`<div class="start"><header><svg aria-hidden="true"><use href="#mark"/></svg><div><h1>Open a project folder</h1><p>A folder of plain text files</p></div></header>
+  <div><p class="muted">It has the parts, the purchases and the works orders. Keep it in git, like code. It can be a folder of its own, or one inside another repository, such as <code>workshop</code> beside the design that it is for.</p>
   ${s.error && html`<p class="note warn">${s.error}</p>`}${note && html`<p class="note warn" role="alert">${note}</p>`}
-  <p class="actions"><button class="${!s.old && "primary"}" data-start="open">Open Folder…</button><button data-start="new">New Project…</button></p>
-  ${s.old && html`<h2>Coming from JobView 0.3 or older?</h2>
+  <p class="actions"><button class="${!s.old && "primary"}" data-start="open">Open Folder…</button><button data-start="new">New Project…</button></p></div>
+  ${s.recent.length > 0 && html`<section><div class="head"><span>Recent projects</span><button class="link" data-forget title="Empty this list. The projects stay.">Clear</button></div><ul class="rows">${s.recent.map(recent)}</ul></section>`}
+  ${s.old && html`<div><h2>Coming from JobView 0.3 or older?</h2>
     <p>What you recorded is still on this computer, in a database. JobView can write it into a new project folder. It checks that everything arrived, and leaves the database as it is.</p>
-    <p class="actions"><button class="primary" data-start="move">Move your data into a project folder…</button></p>`}</div>`;
+    <p class="actions"><button class="primary" data-start="move">Move your data into a project folder…</button></p></div>`}</div>`;
+
+export async function reopen(path: string): Promise<void> {
+  await api.openProject(path);
+  restart();
+}
 
 export async function open(): Promise<void> {
   const folder = await api.pickFolder("Open a project's folder");
   if (!folder) return;
-  await api.openProject(folder);
-  restart();
+  await reopen(folder);
 }
 
 export async function move(working: () => void): Promise<void> {

@@ -865,6 +865,11 @@ document.addEventListener("click", async (event) => {
     await openClaude();
   } else if (d.start) {
     await startAt(d.start);
+  } else if (d.recent) {
+    await begin.reopen(d.recent).catch(async (e) => fill(main, begin.screen(await api.start(), String(e))));
+  } else if ("forget" in d) {
+    await api.forgetProjects();
+    fill(main, begin.screen(await api.start()));
   } else if (d.git) {
     await gitDo(d.git as "init" | "push");
   } else if (d.comments) {
