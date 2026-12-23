@@ -6,19 +6,22 @@ import type { Change, Item, Order, State, Status } from "./types.ts";
 import { Viewer } from "./viewer.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const [nav, main, detail, message, basketBar] = [$("nav"), $("main"), $("detail"), $("message"), $("basket")];
+const [nav, tools, list, main, detail, status, message] = [$("nav"), $("tools"), $("list"), $("main"), $("detail"), $("status"), $("message")];
+const searchBox = $<HTMLInputElement>("search");
 const record = $<HTMLDialogElement>("record");
 
 let state!: State;
 let items = new Map<string, Item>();
 let orders = new Map<string, Order>();
 let page = "next";
-/** The works order that fills the page, over the list it was opened from. */
+/** The works order that is showing. */
 let openOrder: string | null = null;
-/** Where the list was scrolled to. */
-let listTop = 0;
+/** Where the user came from. */
+const past: { page: string; openOrder: string | null; selected: string | null }[] = [];
 /** The part in the panel at the side. */
 let selected: string | null = null;
+/** Which of its rows is meant, if the part is in several places. */
+let spot: string | null = null;
 let search = "";
 const filter: Record<string, string> = { orders: "all", buying: "buy" };
 const open = new Set<string>();
@@ -33,6 +36,12 @@ const chosen = new Map<string, number>();
 let removing: number | null = null;
 
 const PAGES: [string, string][] = [["next", "What's next"], ["orders", "Works orders"], ["buying", "Buying"], ["bom", "Bill of materials"]];
+const ICONS: Record<string, string> = {
+  next: "M5 4.5v15M5 5h13l-2.5 4 2.5 4H5",
+  orders: "M7 4.5h10a1.5 1.5 0 0 1 1.5 1.5v14h-13V6A1.5 1.5 0 0 1 7 4.5zM9 9.5h6M9 13h6M9 16.5h3.5",
+  buying: "M3.5 5h2.5l2 10.5h9.5l2-7.5H6.800M9.5 19.5h.01M16.5 19.5h.01",
+  bom: "M5 5h5v4H5zM14 10h5v4h-5zM14 16.5h5v4h-5zM7.5 9v9.5H14M7.5 12H14",
+};
 const STATUS: Record<Status, string> = { waiting: "Waiting", ready: "Ready", started: "Started", done: "Done" };
 
 // ------------------------------------------------------------------ pieces
@@ -100,71 +109,66 @@ function next(): Html {
   const holds = is("waiting").filter((o) => o.hold);
   const { spent, to_spend, unpriced, undesigned, paid_unknown } = state.money;
   const made = (o: Order) => (o.item ? items.get(o.item) : undefined);
-  const row = (o: Order, more: Value) => html`<li>${thumb(made(o))}<span class="grow">${orderLink(o)}</span><span class="muted">${more}</span></li>`;
+  const row = (o: Order, more: Value) => html`<li data-order="${o.key}">${thumb(made(o))}<span class="grow">${orderLink(o)}</span><span class="muted">${more}</span></li>`;
   const lost = !state.folder && state.items.some((i) => i.models.some((m) => m.id === null));
   return html`
-    <header><h1>${state.name}</h1></header>
-    ${lost && html`<p class="note tools"><span class="grow">Tell JobView where the project's files are to see its parts in 3D.</span><button data-folder>Choose the folder…</button></p>`}
+    ${lost && html`<p class="notice"><span class="grow">Tell JobView where the project's files are to see its parts in 3D.</span><button class="small" data-folder>Choose the folder…</button></p>`}
     <dl class="totals">
-      <div class="card"><dt>Works orders done</dt><dd>${is("done").length} of ${all.length}</dd></div>
-      <div class="card"><dt>Spent</dt><dd>${money(spent)}</dd>${paid_unknown > 0 && html`<p class="muted">${plural(paid_unknown, "purchase")} without an amount</p>`}</div>
-      <div class="card"><dt>Still to buy, at least</dt><dd>${money(to_spend)}</dd><p class="muted">${and(unpriced > 0 && html`<button class="link away" data-filter="unpriced">${plural(unpriced, "part")} without a price</button>`, undesigned > 0 && `${plural(undesigned, "order")} not designed`)}</p></div>
+      <div><dt>Works orders done</dt><dd>${is("done").length} of ${all.length}</dd></div>
+      <div><dt>Spent</dt><dd>${money(spent)}</dd><p class="muted">${paid_unknown > 0 && `${plural(paid_unknown, "purchase")} without an amount`}</p></div>
+      <div><dt>Still to buy, at least</dt><dd>${money(to_spend)}</dd><p class="muted">${and(unpriced > 0 && html`<button class="link away" data-filter="unpriced">${plural(unpriced, "part")} without a price</button>`, undesigned > 0 && `${plural(undesigned, "order")} not designed`)}</p></div>
     </dl>
-    ${card("Progress", html`<ul class="rows stages">${state.stages.map((s) => {
-      const of = all.filter((o) => o.stage === s);
-      const n = (x: Status) => of.filter((o) => o.status === x).length;
-      const parts = (["done", "started", "ready"] as const).filter((x) => n(x));
-      return html`<li><button class="link" data-stage="${s}">${s}</button><span class="bar">${parts.map((x) => html`<i class="${x}" style="flex:${n(x)}"></i>`)}<i style="flex:${n("waiting")}"></i></span><span class="muted">${[...parts, "waiting" as const].filter((x) => n(x)).map((x) => `${n(x)} ${x}`).join(", ")}</span></li>`;
-    })}</ul>`)}
-    ${is("started").length > 0 && card("In progress", html`<ul class="rows">${is("started").map((o) => row(o, `${o.ticked.filter(Boolean).length} of ${plural(o.steps.length, "step")}`))}</ul>`)}
-    <div class="two">
-      <div>
+    <div class="cols">
+      <div class="col">
+        ${is("started").length > 0 && card("In progress", html`<ul class="rows">${is("started").map((o) => row(o, `${o.ticked.filter(Boolean).length} of ${plural(o.steps.length, "step")}`))}</ul>`)}
         ${card("Ready to start", is("ready").length ? html`<ul class="rows">${is("ready").map((o) => row(o, o.stage))}</ul>` : none("Nothing. Everything left waits for parts or other orders."))}
-        ${holds.length > 0 && card("Not designed yet", html`<ul class="rows">${holds.map((o) => html`<li>${thumb(undefined)}<span class="grow">${orderLink(o)}<br /><span class="muted">${o.hold}</span></span></li>`)}</ul>`)}
+        ${holds.length > 0 && card("Not designed yet", html`<ul class="rows">${holds.map((o) => html`<li data-order="${o.key}"><span class="grow">${orderLink(o)}<br /><span class="muted">${o.hold}</span></span></li>`)}</ul>`)}
       </div>
-      <div>
-        ${card("Buy next", wanted.length ? html`<ul class="rows">${wanted.map(({ o, l }) => row(o, html`${plural(l.buy.length, "part")}<br />${priced(l.cost, l.unpriced)}`))}</ul>` : none("Nothing right now."), html`<span class="plain">All that these orders lack</span>`)}
-        ${state.purchases.some((p) => !p.arrived_on) && html`<section>${deliveries()}</section>`}
+      <div class="col">
+        ${deliveries()}
+        ${card("Buy next", wanted.length ? html`<ul class="rows">${wanted.map(({ o, l }) => row(o, `${plural(l.buy.length, "part")}, ${priced(l.cost, l.unpriced)}`))}</ul>` : none("Nothing right now."), html`<span class="plain">All that these orders lack</span>`)}
       </div>
-    </div>
-    <p class="muted foot">Quantities read from the project's repository at ${state.commit}.${state.folder && html` 3D models from <code>${state.folder}</code>. <button class="link away" data-folder>Change…</button>`}</p>`;
+    </div>`;
 }
 
 /** What is on its way, by shop and day. */
 function deliveries(): Html[] {
   const by = Map.groupBy(state.purchases.filter((p) => !p.arrived_on), (p) => `${p.supplier}\n${p.ordered_on}`);
-  return [...by.values()].map((of) => card(`${of[0]!.supplier || "Shop not noted"}, ${day(of[0]!.ordered_on)}`, html`<ul class="rows">${of.map((p) => {
+  return [...by.values()].map((of) => card(`On its way: ${of[0]!.supplier || "shop not noted"}, ${day(of[0]!.ordered_on)}`, html`<ul class="rows">${of.map((p) => {
     const i = items.get(p.item)!;
-    return html`<li>${thumb(i)}<span class="grow">${itemLink(i)}</span><span class="muted">${amount(p.qty, i.unit)}</span><button class="small" data-arrive="${p.id}">Arrived</button></li>`;
+    return html`<li data-item="${i.key}">${thumb(i)}<span class="grow">${itemLink(i)}</span><span class="muted">${amount(p.qty, i.unit)}</span><button class="small" data-arrive="${p.id}">Arrived</button></li>`;
   })}</ul>`, of.length > 1 && html`<button class="small" data-arrive="${of.map((p) => p.id).join(" ")}">All ${of.length} arrived</button>`));
 }
 
 const found = (...text: string[]) => text.join(" ").toLowerCase().includes(search.trim().toLowerCase());
 
-function tools(choices: [string, string][], what: string, more: Value = ""): Html {
-  return html`<div class="tools">
-    <input type="search" id="search" placeholder="Search" aria-label="Search" value="${search}" />
-    ${choices.length > 0 && html`<div class="group" role="group" aria-label="Show">${choices.map(([k, name]) => html`<button data-filter="${k}" aria-pressed="${String(filter[page] === k)}">${name}</button>`)}</div>`}
-    ${more}<span class="spacer"></span><button data-export="${what}">Save as spreadsheet…</button>
-  </div>`;
+const choice = (name: string, value: string, options: [string, string][], now: string) =>
+  html`<div class="group" role="group" aria-label="${name}">${options.map(([k, text]) => html`<button data-${value}="${k}" aria-pressed="${String(now === k)}">${text}</button>`)}</div>`;
+
+/** What the toolbar has for each page. */
+function toolbar(): Html {
+  const save = html`<button data-export title="Save this list as a spreadsheet (⇧⌘E)">Save as spreadsheet…</button>`;
+  if (page === "orders") return html`${choice("Show", "filter", [["all", "All"], ["ready", "Ready"], ["started", "Started"], ["waiting", "Waiting"], ["done", "Done"]], filter.orders!)}${save}`;
+  if (page === "bom") return save;
+  if (page !== "buying") return html``;
+  return html`${choice("Show", "filter", [["buy", "To buy"], ["ticked", "Ticked"], ["way", "On its way"], ["here", "Here"], ["unpriced", "No price"], ["all", "All"]], filter.buying!)}
+    ${choice("Sort by", "by", [["kind", "By kind"], ["shop", "By shop"]], byShop ? "shop" : "kind")}
+    ${save}<button class="primary" data-record ${!basket.size && html`disabled`} title="Record the ticked parts as bought (⌘B)">Record purchases…</button>${basket.size > 0 && html`<button data-untick>Untick ${basket.size}</button>`}`;
 }
 
-function ordersPage(): Html {
-  const shown = [...orders.values()].filter((o) => (filter.orders === "all" || o.status === filter.orders) && found(orderNumber(o.number), o.name, o.stage));
-  return html`<header><h1>Works orders</h1></header>
-    ${tools([["all", "All"], ["ready", "Ready"], ["started", "Started"], ["waiting", "Waiting"], ["done", "Done"]], "orders")}
-    ${!shown.length && none("None.")}
-    ${state.stages.map((s) => {
-      const of = shown.filter((o) => o.stage === s);
-      const done = of.filter((o) => o.status === "done").length;
-      return of.length > 0 && html`<div id="stage-${state.stages.indexOf(s)}">${card(s, html`<table class="pick"><thead><tr><th class="wo">Number</th><th>Works order</th><th class="st">Status</th><th class="wait">Waits for</th></tr></thead><tbody>
-        ${of.map((o) => html`<tr data-order="${o.key}"><td class="number">${orderNumber(o.number)}</td><td><div class="named">${thumb(o.item ? items.get(o.item) : undefined)}<span><button class="link">${o.name}</button>${o.dropped && html` <span class="muted">no longer in the plan</span>`}</span></div></td><td>${badge(o.status)}</td><td class="muted">${waitsShort(o)}</td></tr>`)}
-      </tbody></table>`, html`<span class="plain">${done} of ${of.length} done</span>`)}</div>`;
-    })}`;
+const shownOrders = () => [...orders.values()].filter((o) => (filter.orders === "all" || o.status === filter.orders) && found(orderNumber(o.number), o.name, o.stage));
+
+function ordersList(): Html {
+  const shown = shownOrders();
+  if (!shown.length) return none("None.");
+  return html`${state.stages.map((s, n) => {
+    const of = shown.filter((o) => o.stage === s);
+    return of.length > 0 && html`<div id="stage-${n}"><div class="head"><span>${s}</span></div><ul class="order-list">${of.map((o) => html`<li data-order="${o.key}" class="${openOrder === o.key && "on"}" aria-current="${String(openOrder === o.key)}">
+      <span class="dot ${o.status}" title="${STATUS[o.status]}"></span><span class="number">${orderNumber(o.number)}</span><span class="grow"><span class="name">${o.name}</span><span class="muted name">${o.dropped ? "no longer in the plan" : o.status === "waiting" ? `Waits for ${waitsShort(o)}` : STATUS[o.status]}</span></span></li>`)}</ul></div>`;
+  })}`;
 }
 
-function buyingPage(): Html {
-  const view = filter.buying!;
+function shownItems(): Item[] {
   const pick: Record<string, (i: Item) => boolean> = {
     buy: (i) => i.packs_to_buy > 0,
     ticked: (i) => basket.has(i.key),
@@ -173,22 +177,28 @@ function buyingPage(): Html {
     unpriced: (i) => i.packs_to_buy > 0 && i.price === null,
     all: () => true,
   };
-  const shown = state.items.filter((i) => !i.made && pick[view]!(i) && found(i.name, i.mpn, i.supplier, i.category));
-  const total = (of: Item[]) => priced(of.reduce((t, i) => t + (i.price ?? 0) * i.packs_to_buy, 0), of.filter((i) => i.packs_to_buy > 0 && i.price === null).length) || money(0);
-  const heading = (i: Item) => (byShop ? i.supplier || "Shop not chosen" : i.category);
-  const choices: [string, string][] = [["buy", "To buy"], ["way", "On its way"], ["here", "Here"], ["unpriced", "No price"], ["all", "All"]];
-  if (basket.size) choices.splice(1, 0, ["ticked", `Ticked (${basket.size})`]);
-  const row = (i: Item) => html`<tr data-item="${i.key}" class="${selected === i.key && "on"}">
-    <td class="tick"><input type="checkbox" data-tick="${i.key}" aria-label="Tick ${i.name}" ${basket.has(i.key) && html`checked`} /></td>
-    <td><div class="named">${thumb(i)}<span><button class="link">${i.name}</button>${!i.released && i.packs_to_buy > 0 && html`<br /><span class="muted">Wait for ${orderNumber(orders.get(i.gate!)!.number)}</span>`}${i.dropped && html`<br /><span class="muted">no longer in the plan</span>`}</span></div></td>
-    <td class="n">${amount(i.needed, i.unit)}</td><td class="n">${i.arrived ? amount(i.arrived, i.unit) : html`<span class="muted">–</span>`}</td>
-    <td class="n">${i.packs_to_buy ? packs(i, i.packs_to_buy) : html`<span class="muted">–</span>`}</td>
-    <td class="n">${view === "unpriced" ? html`<input data-price="${i.key}" inputmode="decimal" placeholder="${i.pack === 1 ? "each" : `for ${amount(i.pack, i.unit)}`}" aria-label="Price of ${i.name}, £" />` : i.price === null ? html`<span class="muted">none</span>` : money(i.price)}</td>
+  return state.items.filter((i) => !i.made && pick[filter.buying!]!(i) && found(i.name, i.mpn, i.supplier, i.category));
+}
+
+const total = (of: Item[]) => priced(of.reduce((t, i) => t + (i.price ?? 0) * i.packs_to_buy, 0), of.filter((i) => i.packs_to_buy > 0 && i.price === null).length);
+
+function buyingPage(): Html {
+  const view = filter.buying!;
+  const shown = shownItems();
+  if (view === "way") return html`<div class="col">${shown.length ? deliveries() : none("Nothing is on its way.")}</div>`;
+  if (!shown.length) return none(view === "ticked" ? "Nothing is ticked. Tick what you bought to record it together." : "None.");
+  const dash = html`<span class="muted">–</span>`;
+  const row = (i: Item) => html`<tr data-item="${i.key}" class="${selected === i.key && "on"}" aria-selected="${String(selected === i.key)}">
+    <td class="tick"><input type="checkbox" data-tick="${i.key}" tabindex="-1" aria-label="Tick ${i.name}" ${basket.has(i.key) && html`checked`} /></td>
+    <td><div class="named">${thumb(i)}<span class="name" title="${i.name}">${i.name}</span>${i.dropped ? html`<span class="badge">not in the plan</span>` : !i.released && i.packs_to_buy > 0 && html`<span class="badge started" title="Don't order it before this is done">after ${orderNumber(orders.get(i.gate!)!.number)}</span>`}</div></td>
+    <td class="muted name">${byShop ? i.category : i.supplier}</td>
+    <td class="n">${amount(i.needed, i.unit)}</td><td class="n">${i.arrived ? amount(i.arrived, i.unit) : dash}</td>
+    <td class="n">${i.packs_to_buy ? packs(i, i.packs_to_buy) : dash}</td>
+    <td class="n">${view === "unpriced" ? html`<input data-price="${i.key}" inputmode="decimal" placeholder="${i.pack === 1 ? "each" : `for ${amount(i.pack, i.unit)}`}" aria-label="Price of ${i.name}, £" />` : i.price === null ? dash : money(i.price)}</td>
     <td class="n">${i.price !== null && i.packs_to_buy > 0 && money(i.price * i.packs_to_buy)}</td></tr>`;
-  return html`<header><h1>Buying</h1></header>
-    ${tools(choices, "buying", html`<div class="group" role="group" aria-label="Sort by"><button data-by="kind" aria-pressed="${String(!byShop)}">By kind</button><button data-by="shop" aria-pressed="${String(byShop)}">By shop</button></div>`)}
-    ${shown.length ? html`<p class="tools muted">${plural(shown.length, "part")}.${shown.some((i) => i.packs_to_buy > 0) && ` Still to buy: ${total(shown)}.`}${view === "unpriced" && " Write a price and press Tab for the next one."}</p>` : none("None.")}
-    ${view === "way" ? deliveries() : [...Map.groupBy(shown, heading)].map(([name, of]) => card(name, html`<table class="pick"><thead><tr><th class="tick"><input type="checkbox" data-tick-all="${of.map((i) => i.key).join("\n")}" aria-label="Tick all of ${name}" ${of.every((i) => basket.has(i.key)) && html`checked`} /></th><th>Part</th><th class="n q">Needed</th><th class="n q">Here</th><th class="n q">To buy</th><th class="n p">Price, £</th><th class="n p">Cost</th></tr></thead><tbody>${of.map(row)}</tbody></table>`, html`<span class="plain">${total(of)}</span>`))}`;
+  const groups = [...Map.groupBy(shown, (i) => (byShop ? i.supplier || "Shop not chosen" : i.category))];
+  return html`<table class="pick"><thead><tr><th class="tick"></th><th>Part</th><th class="shop">${byShop ? "Kind" : "Shop"}</th><th class="n q">Needed</th><th class="n q">Here</th><th class="n q">To buy</th><th class="n p">Price</th><th class="n p">Cost</th></tr></thead>
+    ${groups.map(([name, of]) => html`<tbody><tr class="part-head"><td class="tick"><input type="checkbox" data-tick-all="${of.map((i) => i.key).join("\n")}" tabindex="-1" aria-label="Tick all of ${name}" ${of.every((i) => basket.has(i.key)) && html`checked`} /></td><td colspan="4">${name}</td><td colspan="3" class="n">${total(of)}</td></tr>${of.map(row)}</tbody>`)}</table>`;
 }
 
 const packs = (i: Item, n: number) => (i.pack === 1 ? amount(n, i.unit) : `${amount(n)} × ${amount(i.pack, i.unit)}`);
@@ -208,19 +218,17 @@ function bomPage(): Html {
     const here = `${path}/${key}`;
     const wide = search ? !shut.has(here) : open.has(here);
     return [
-      html`<tr data-item="${key}" class="${selected === key && "on"}"><td style="padding-left:${level * 20 + 8}px"><div class="named">${inside.length ? html`<button class="twist" data-open="${here}" aria-expanded="${String(wide)}" aria-label="Parts of ${i.name}"></button>` : html`<span class="twist"></span>`}${thumb(i)}<button class="link">${i.name}</button></div></td><td class="n">${amount(qty, i.unit)}</td><td class="n">${amount(all, i.unit)}</td><td class="n cost">${costText(i, all)}</td></tr>`,
+      html`<tr data-item="${key}" data-spot="${here}" class="${(spot ? spot === here : selected === key) && "on"}"><td style="padding-left:${level * 18 + 6}px"><div class="named">${inside.length ? html`<button class="twist" tabindex="-1" data-open="${here}" aria-expanded="${String(wide)}" aria-label="Parts of ${i.name}"></button>` : html`<span class="twist"></span>`}${thumb(i)}<span class="name" title="${i.name}">${i.name}</span></div></td><td class="n">${amount(qty, i.unit)}</td><td class="n">${amount(all, i.unit)}</td><td class="n cost">${costText(i, all)}</td></tr>`,
       ...(wide ? inside.flatMap((l) => rows(l.child, l.qty, all * l.qty, level + 1, here)) : []),
     ];
   };
-  const table = (of: string[]) => {
+  const part = (name: string, of: string[]) => {
     const body = of.flatMap((k) => rows(k, 1, 1, 0, ""));
-    return body.length ? html`<table class="pick bom"><thead><tr><th>Part</th><th class="n q">Quantity</th><th class="n q">In all</th><th class="n c">Cost</th></tr></thead><tbody>${body}</tbody></table>` : none("None.");
+    return body.length > 0 && html`<tbody><tr class="part-head"><td colspan="4">${name}</td></tr>${body}</tbody>`;
   };
-  return html`<header><h1>Bill of materials</h1></header>
-    ${tools([], "bom")}
-    <p class="tools muted">Costs here are for what is used, so part of a reel counts as part of its price. Buying shows whole packs.</p>
-    ${card("The station", table([state.root]))}
-    ${card("Trial pieces", table(state.items.filter((i) => i.trial).map((i) => i.key)))}`;
+  const parts = [part("The station", [state.root]), part("Trial pieces", state.items.filter((i) => i.trial).map((i) => i.key))];
+  if (!parts.some(Boolean)) return none("None.");
+  return html`<table class="pick bom"><thead><tr><th>Part</th><th class="n q">Quantity</th><th class="n q">In all</th><th class="n c">Cost</th></tr></thead>${parts}</table>`;
 }
 
 // ------------------------------------------------------------------ details
@@ -267,24 +275,20 @@ function orderPage(o: Order): Html {
   const left = o.ticked.filter((t) => !t).length;
   const item = o.item && items.get(o.item);
   return html`
-    <header><button data-back>‹ ${PAGES.find(([k]) => k === page)![1]}</button><span class="number">${orderNumber(o.number)}</span><h1>${o.name}</h1>${badge(o.status)}
-      <span class="muted">${o.stage}${o.started_on && ` · started ${day(o.started_on)}`}${o.done_on && ` · done ${day(o.done_on)}`}</span><span class="spacer"></span>
-      <span class="actions">
-        ${o.status === "started" && left > 0 && html`<span class="muted">${plural(left, "step")} to go</span>`}
-        ${taken && html`<button data-do="reopen">Back to not started</button>`}
-        ${o.status === "ready" && html`<button class="primary" data-do="start">Start</button>`}
-        ${o.status === "started" && html`<button class="primary" data-do="finish" ${left > 0 && html`disabled`}>Finish</button>`}
-      </span></header>
-    ${o.note && html`<p class="note tools">${o.note}</p>`}
-    <div class="order">
-      <div>
+    <header class="doc"><div class="grow"><h1><span class="number">${orderNumber(o.number)}</span> ${o.name}</h1><p class="muted">${badge(o.status)} ${o.stage}${o.started_on && ` · started ${day(o.started_on)}`}${o.done_on && ` · done ${day(o.done_on)}`}${o.status === "started" && left > 0 && ` · ${plural(left, "step")} to go`}</p></div>
+      ${taken && html`<button data-do="reopen">Back to not started</button>`}
+      ${o.status === "ready" && html`<button class="primary" data-do="start">Start</button>`}
+      ${o.status === "started" && html`<button class="primary" data-do="finish" ${left > 0 && html`disabled`}>Finish</button>`}</header>
+    ${o.note && html`<p class="notice">${o.note}</p>`}
+    <div class="cols order">
+      <div class="col">
         ${card("Steps", html`<ol class="steps">${o.steps.map((s, n) => html`<li><label><input type="checkbox" data-step="${n}" ${o.ticked[n] && html`checked`} ${o.status !== "started" && html`disabled`} /><span>${prose(s)}</span></label></li>`)}</ol>`, html`<span class="plain">${taken ? `${o.steps.length - left} of ${o.steps.length}` : "Start the order to tick them"}</span>`)}
         ${card("Notes", html`<div class="pad"><textarea id="note" rows="3" aria-label="Notes" placeholder="Measurements, problems, changes">${o.my_note}</textarea></div>`)}
         ${(later.length > 0 || gates.length > 0) && card("Opens the way to", html`<ul class="rows">${later.map((l) => html`<li><span class="grow">${orderLink(l)}</span>${badge(l.status)}</li>`)}${gates.length > 6 ? html`<li>Buying ${plural(gates.length, "part")}</li>` : gates.map((i) => html`<li><span>Buying: ${itemLink(i)}</span></li>`)}</ul>`)}
         <p class="muted foot">${o.source && html`File: <code>${o.source}</code><br />`}${issueLink(o.issue)}</p>
       </div>
-      <div>
-        ${item && html`<section>${modelCard(item)}</section>`}
+      <div class="col">
+        ${item && modelCard(item)}
         ${missing(o)}
         ${parts.length > 0 && card("Parts", html`<table><thead><tr><th>Part</th><th class="n">Needs</th><th class="n">${taken ? "" : "Here"}</th></tr></thead><tbody>${parts.map(([k, q, used]) => {
           const i = items.get(k);
@@ -296,11 +300,13 @@ function orderPage(o: Order): Html {
     </div>`;
 }
 
+const nothing = html`<div class="head"><span>Details</span></div><p class="pad muted">Click a part to see it.</p>`;
+
 function itemDetail(i: Item): Html {
   const uses = [...orders.values()].filter((o) => o.parts[i.key] || o.needs[i.key]);
   const bought = state.purchases.filter((p) => p.item === i.key);
   return html`
-    <header><div><p class="muted">${i.category}</p><h2>${i.name}</h2></div><button class="icon" data-close aria-label="Close">✕</button></header>
+    <header><div><p class="muted">${i.category}</p><h2>${i.name}</h2></div>${!docked() && html`<button class="icon" data-close aria-label="Close">✕</button>`}</header>
     ${modelCard(i)}
     <dl class="facts">
       ${i.mpn && html`<div><dt>Part number</dt><dd>${i.mpn}</dd></div>`}
@@ -334,14 +340,8 @@ function itemDetail(i: Item): Html {
 
 // ------------------------------------------------------------------ recording purchases
 
-function drawBasket(): void {
-  for (const k of basket) if (!items.has(k)) basket.delete(k);
-  const of = [...basket].map((k) => items.get(k)!);
-  basketBar.hidden = !of.length;
-  basketBar.innerHTML = html`<span>${plural(of.length, "part")} ticked</span><button data-untick>Clear</button><button class="primary" data-record>Record as bought…</button>`.text;
-}
-
 function openRecord(): void {
+  if (!basket.size) return say("Tick what you bought first, in Buying.");
   const shops = Map.groupBy([...basket].map((k) => items.get(k)!), (i) => i.supplier);
   const early = [...basket].filter((k) => !items.get(k)!.released).length;
   record.innerHTML = html`<form id="record-form"><h2 id="record-title">Record purchases</h2><p class="muted">This only notes what you bought. It orders nothing.</p>
@@ -397,31 +397,87 @@ async function saveRecord(form: HTMLFormElement): Promise<void> {
 
 // ------------------------------------------------------------------ drawing
 
+/** The details have a fixed place beside these lists. */
+const docked = () => page === "buying" || page === "bom";
+
 function draw(): void {
-  nav.innerHTML = html`${PAGES.map(([k, name]) => html`<button data-page="${k}" ${page === k && html`aria-current="page"`}>${name}</button>`)}`.text;
+  for (const k of basket) if (!items.has(k)) basket.delete(k);
+  if (openOrder && !orders.has(openOrder)) openOrder = null;
+  if (page === "orders") openOrder ??= (shownOrders().find((o) => o.status === "started") ?? shownOrders().find((o) => o.status === "ready") ?? shownOrders()[0])?.key ?? null;
+  drawNav();
+  drawTools();
+  drawList();
   drawMain();
   drawDetail();
-  drawBasket();
+}
+
+function drawTools(): void {
+  tools.innerHTML = toolbar().text;
+  $<HTMLButtonElement>("back").disabled = !past.length;
+  searchBox.hidden = page === "next";
+  if (searchBox.value !== search) searchBox.value = search;
+}
+
+function drawNav(): void {
+  const all = [...orders.values()].filter((o) => !o.dropped);
+  const count: Record<string, number> = { orders: all.filter((o) => o.status === "ready" || o.status === "started").length, buying: state.items.filter((i) => i.packs_to_buy > 0).length };
+  nav.innerHTML = html`<div class="head"><span>${state.name}</span></div>
+    <ul>${PAGES.map(([k, name]) => html`<li><button data-page="${k}" title="${name}" ${page === k && html`aria-current="page"`}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[k]}"/></svg><span class="grow">${name}</span>${count[k] ? html`<span class="count">${count[k]}</span>` : ""}</button></li>`)}</ul>
+    <div class="head"><span>Progress</span></div>
+    <ul class="stages">${state.stages.map((s) => {
+      const of = all.filter((o) => o.stage === s);
+      const n = (x: Status) => of.filter((o) => o.status === x).length;
+      const parts = (["done", "started", "ready", "waiting"] as const).filter((x) => n(x));
+      return html`<li><button data-stage="${s}" title="${parts.map((x) => `${n(x)} ${x}`).join(", ")}"><span class="grow">${s}</span><span class="muted">${n("done")}/${of.length}</span><span class="bar">${parts.map((x) => html`<i class="${x}" style="flex:${n(x)}"></i>`)}</span></button></li>`;
+    })}</ul>`.text;
+}
+
+/** Keeps the list where it was scrolled to. */
+function fill(where: HTMLElement, what: Html): void {
+  const at = [where, ...where.querySelectorAll(".col")].map((e) => e.scrollTop);
+  where.innerHTML = what.text;
+  [where, ...where.querySelectorAll(".col")].forEach((e, n) => (e.scrollTop = at[n] ?? 0));
+}
+
+function drawList(): void {
+  list.hidden = page !== "orders";
+  fill(list, list.hidden ? html`` : ordersList());
 }
 
 function drawMain(): void {
-  const top = main.scrollTop;
   const order = openOrder && orders.get(openOrder);
-  if (!order) openOrder = null;
-  main.innerHTML = (order ? orderPage(order) : { next, orders: ordersPage, buying: buyingPage, bom: bomPage }[page]!()).text;
-  main.scrollTop = top;
+  main.className = page;
+  fill(main, page === "orders" ? (order ? orderPage(order) : none("No works order is chosen.")) : { next, buying: buyingPage, bom: bomPage }[page]!());
   place(main);
   fillThumbs(items);
+  drawStatus();
+}
+
+function drawStatus(): void {
+  const { spent, to_spend, unpriced, undesigned } = state.money;
+  const all = [...orders.values()].filter((o) => !o.dropped);
+  const left = {
+    next: () => "",
+    orders: () => `${plural(shownOrders().length, "works order")}, ${all.filter((o) => o.status === "done").length} of ${all.length} done`,
+    buying: () => {
+      const shown = shownItems();
+      const ticked = [...basket].map((k) => items.get(k)!);
+      const cost = (of: Item[]) => (total(of) ? `: ${total(of)}` : "");
+      return `${plural(shown.length, "part")}${cost(shown)}${ticked.length ? `  ·  ${ticked.length} ticked${cost(ticked)}` : ""}${filter.buying === "unpriced" ? "  ·  Write a price and press Tab for the next one" : ""}`;
+    },
+    bom: () => "Costs are for what is used: part of a reel counts as part of its price",
+  }[page]!();
+  status.innerHTML = html`<span class="grow">${left || `Spent ${money(spent)}, still to buy at least ${money(to_spend)}${unknowns({ unpriced, undesigned }) && ` + ${unknowns({ unpriced, undesigned })}`}`}</span>
+    <button class="link" data-folder title="Choose the folder with the project's files">${state.folder ? `Models: ${state.folder.split(/[\\/]/).pop()}` : "Models: no folder chosen"}</button><span title="The version of the project that the quantities are from">Plan ${state.commit}</span>`.text;
 }
 
 function drawDetail(): void {
-  const top = detail.scrollTop;
   const it = selected ? items.get(selected) : undefined;
   if (!it) selected = null;
-  detail.hidden = !it;
-  detail.innerHTML = it ? itemDetail(it).text : "";
-  detail.scrollTop = top;
+  detail.hidden = !it && !docked();
+  fill(detail, it ? itemDetail(it) : nothing);
   place(detail);
+  for (const split of document.querySelectorAll<HTMLElement>("[data-split]")) split.hidden = $(split.dataset.split!).hidden;
 }
 
 /** The 3D view of the page and that of the side panel. Drawing the page again keeps them, turned as they were. */
@@ -447,7 +503,8 @@ function place(where: HTMLElement): void {
     if (text) at.append(Object.assign(document.createElement("p"), { textContent: text }));
   };
   tell("Loading…");
-  const loading = api.model(item, n, m);
+  // Not for each part that the arrow keys pass by.
+  const loading = new Promise((r) => setTimeout(r, 120)).then(() => (view.shows === shows ? api.model(item, n, m) : Promise.reject("")));
   after(loading);
   loading.then(
     (model) => {
@@ -456,6 +513,7 @@ function place(where: HTMLElement): void {
       tell("");
     },
     (e) => {
+      if (view.shows !== shows) return;
       tell(String(e));
       view.shows = "";
     },
@@ -494,25 +552,30 @@ async function apply(change: Change, redraw = true): Promise<boolean> {
   return true;
 }
 
-function select(key: string): void {
-  selected = key;
-  removing = null;
+function select(key: string | null, where: string | null = null): void {
+  [selected, spot, removing] = [key, where, null];
   drawMain();
   drawDetail();
   detail.scrollTop = 0;
 }
 
-function goTo(key: string): void {
-  if (!openOrder) listTop = main.scrollTop;
-  [openOrder, selected, removing] = [key, null, null];
+/** Shows another page or order. Back returns to this one. */
+function go(to: { page?: string; openOrder?: string | null; selected?: string | null }, remember = true): void {
+  if (remember) past.push({ page, openOrder, selected });
+  if (to.page && to.page !== page) search = "";
+  page = to.page ?? page;
+  openOrder = to.openOrder === undefined ? openOrder : to.openOrder;
+  [selected, spot, removing] = [to.selected ?? null, null, null];
   draw();
-  main.scrollTop = 0;
+  if (remember) [main, ...main.querySelectorAll(".col")].forEach((e) => (e.scrollTop = 0));
+  document.querySelector("#list .on, #main tr.on")?.scrollIntoView({ block: "nearest" });
 }
 
+const goTo = (order: string, remember = true) => go({ page: "orders", openOrder: order }, remember);
+
 function back(): void {
-  openOrder = null;
-  draw();
-  main.scrollTop = listTop;
+  const to = past.pop();
+  if (to) go(to, false);
 }
 
 async function chooseFolder(): Promise<void> {
@@ -532,46 +595,38 @@ document.addEventListener("click", async (event) => {
   const target = event.target as Element;
   if (target === message) return say("");
   if (target.closest("input, .tick")) return;
-  const at = target.closest<HTMLElement>("button, tr[data-order], tr[data-item]");
+  const at = target.closest<HTMLElement>("button, [data-order], [data-item]");
   if (!at) return;
   const d = at.dataset;
   if (d.page) {
-    [page, search, openOrder] = [d.page, "", null];
-    draw();
-    main.scrollTop = 0;
+    if (d.page !== page) go({ page: d.page });
   } else if (d.stage) {
-    [page, search, filter.orders] = ["orders", "", "all"];
-    draw();
+    filter.orders = "all";
+    const first = [...orders.values()].find((o) => o.stage === d.stage);
+    if (first) goTo(first.key);
     $(`stage-${state.stages.indexOf(d.stage)}`).scrollIntoView();
   } else if (d.filter) {
-    if (d.filter === "unpriced") page = "buying";
+    if (page === "next") go({ page: "buying" });
     filter[page] = d.filter;
     draw();
-    main.scrollTop = 0;
-    main.querySelector<HTMLElement>(`[data-filter="${d.filter}"]`)?.focus();
+    list.scrollTop = main.scrollTop = 0;
+    tools.querySelector<HTMLElement>(`[data-filter="${d.filter}"]`)?.focus();
   } else if (d.by) {
     byShop = d.by === "shop";
-    drawMain();
-    main.querySelector<HTMLElement>(`[data-by="${d.by}"]`)?.focus();
+    draw();
+    tools.querySelector<HTMLElement>(`[data-by="${d.by}"]`)?.focus();
   } else if (d.open) {
     const set = search ? shut : open;
     if (!set.delete(d.open)) set.add(d.open);
     drawMain();
-    main.querySelector<HTMLElement>(`[data-open="${CSS.escape(d.open)}"]`)?.focus();
   } else if (d.url) {
     api.openLink(d.url);
-  } else if (d.export) {
-    try {
-      if (await api.exportList(d.export, `cj4-${d.export}-${today()}.csv`)) say("Saved.");
-    } catch (e) {
-      say(String(e), true);
-    }
+  } else if ("export" in d) {
+    await exportList();
   } else if ("back" in d) {
     back();
   } else if ("close" in d) {
-    selected = null;
-    drawMain();
-    drawDetail();
+    select(null);
   } else if (d.do) {
     await apply({ do: d.do as "start" | "finish" | "reopen", order: openOrder! });
   } else if (d.arrive) {
@@ -581,9 +636,8 @@ document.addEventListener("click", async (event) => {
   } else if (d.tickOrder) {
     basket.clear();
     for (const { i } of lacks(orders.get(d.tickOrder)!).now) basket.add(i.key);
-    [page, search, openOrder, filter.buying] = ["buying", "", null, "ticked"];
-    draw();
-    main.scrollTop = 0;
+    filter.buying = "ticked";
+    go({ page: "buying" });
   } else if ("untick" in d) {
     basket.clear();
     if (filter.buying === "ticked") filter.buying = "buy";
@@ -605,12 +659,11 @@ document.addEventListener("click", async (event) => {
     drawMain();
     drawDetail();
   } else if (d.stepview) {
-    say("");
-    await api.showInStepView(d.stepview, Number(d.n)).catch((e) => say(String(e), true));
+    await openInStepView(d.stepview, Number(d.n));
   } else if ("fit" in d) {
     views.get(at.closest<HTMLElement>("#main, #detail")!)?.viewer.fit();
   } else if (d.addModel) {
-    await addModel(d.addModel, await api.pickModel(`A model of ${items.get(d.addModel)!.name}`));
+    await chooseModel(d.addModel);
   } else if (d.removeModel) {
     const id = Number(d.removeModel);
     if (removing === id) {
@@ -623,8 +676,9 @@ document.addEventListener("click", async (event) => {
     }
   } else {
     const row = at.closest<HTMLElement>("[data-order], [data-item]");
-    if (row?.dataset.order) goTo(row.dataset.order);
-    else if (row?.dataset.item) select(row.dataset.item);
+    if (row?.dataset.order && row.dataset.order !== openOrder) goTo(row.dataset.order);
+    else if (row?.dataset.order) go({ page: "orders" }, page !== "orders");
+    else if (row?.dataset.item) select(row.dataset.item, row.dataset.spot);
   }
 });
 
@@ -636,8 +690,8 @@ document.addEventListener("toggle", (event) => {
 
 // A model file dropped on the window goes to the part that is showing.
 api.onDrop(async (paths) => {
-  const item = selected ?? (openOrder && orders.get(openOrder)?.item);
-  if (!item) return say("Open a part first, then drop its model file.", true);
+  const item = current();
+  if (!item) return say("Choose a part first, then drop its model file.", true);
   for (const path of paths) await addModel(item, path);
 });
 
@@ -647,11 +701,8 @@ document.addEventListener("input", (event) => {
   if (at.id !== "search") return;
   search = at.value;
   shut.clear();
-  const place = at.selectionStart ?? search.length;
+  drawList();
   drawMain();
-  const again = $<HTMLInputElement>("search");
-  again.focus();
-  again.setSelectionRange(place, place);
 });
 
 document.addEventListener("change", async (event) => {
@@ -668,8 +719,8 @@ document.addEventListener("change", async (event) => {
   } else if (at.dataset.tick || at.dataset.tickAll) {
     for (const k of (at.dataset.tick ?? at.dataset.tickAll!).split("\n")) basket[at.checked ? "add" : "delete"](k);
     if (!basket.size && filter.buying === "ticked") filter.buying = "buy";
+    drawTools();
     drawMain();
-    drawBasket();
     main.querySelector<HTMLElement>(at.dataset.tick ? `[data-tick="${CSS.escape(at.dataset.tick)}"]` : `[data-tick-all="${CSS.escape(at.dataset.tickAll!)}"]`)?.focus();
   } else if (at.dataset.step) {
     const o = orders.get(openOrder!)!;
@@ -693,21 +744,133 @@ document.addEventListener("submit", async (event) => {
   }
 });
 
+/** The part that commands are about. */
+const current = () => selected ?? (page === "orders" && openOrder ? orders.get(openOrder)?.item : null) ?? null;
+
+async function exportList(): Promise<void> {
+  if (page === "next") return say("Open the list that you want to save.");
+  try {
+    if (await api.exportList(page, `cj4-${page}-${today()}.csv`)) say("Saved.");
+  } catch (e) {
+    say(String(e), true);
+  }
+}
+
+async function openInStepView(item: string, n: number): Promise<void> {
+  say("");
+  await api.showInStepView(item, n).catch((e) => say(String(e), true));
+}
+
+const chooseModel = async (item: string) => addModel(item, await api.pickModel(`A model of ${items.get(item)!.name}`));
+
+/** The commands of the menu bar: src-tauri/src/menu.rs. */
+async function command(id: string): Promise<void> {
+  if (record.open) return;
+  const item = current();
+  if (PAGES.some(([k]) => k === id)) {
+    if (id !== page) go({ page: id });
+  } else if (id.startsWith("theme-")) setTheme(id.slice(6));
+  else if (id === "back") back();
+  else if (id === "find") {
+    if (page === "next") go({ page: "orders" });
+    searchBox.select();
+  } else if (id === "folder") await chooseFolder();
+  else if (id === "export") await exportList();
+  else if (id === "record") openRecord();
+  else if (!item) say("Choose a part first.");
+  else if (id === "add-model") await chooseModel(item);
+  else if (id === "stepview") {
+    const shown = document.querySelector<HTMLElement>(`[data-stepview="${CSS.escape(item)}"]`);
+    if (shown) await openInStepView(item, Number(shown.dataset.n));
+    else say("That part has no model file.");
+  }
+}
+api.onMenu(command);
+
+/** The keys of those commands where there is no menu bar. */
+const KEYS: Record<string, string> = { "1": "next", "2": "orders", "3": "buying", "4": "bom", "[": "back", f: "find", o: "add-model", O: "stepview", b: "record", E: "export" };
+
 document.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape" || record.open || (event.target as Element).matches("input, textarea")) return;
-  if (selected) {
-    selected = null;
-    drawMain();
-    drawDetail();
-  } else if (openOrder) back();
+  if (record.open) return;
+  if ((event.metaKey || event.ctrlKey) && !api.hasMenu()) {
+    const id = KEYS[event.shiftKey ? event.key.toUpperCase() : event.key];
+    if (!id) return;
+    event.preventDefault();
+    return void command(id);
+  }
+  const target = event.target as HTMLElement;
+  if (event.key === "Escape") {
+    if (target === searchBox && search) {
+      search = searchBox.value = "";
+      return draw();
+    }
+    if (target.matches("input, textarea")) return target.blur();
+    return selected ? select(null) : undefined;
+  }
+  // From the search box, down goes to what it found.
+  if (target === searchBox && event.key === "ArrowDown") (page === "orders" ? list : main).focus();
+  else if (target.matches("input:not([type=checkbox]), textarea, button, summary")) return;
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (moveTo(event.key)) event.preventDefault();
 });
 
+/** Moves through the list by keyboard. False if the key does nothing. */
+function moveTo(key: string): boolean {
+  if (page === "next") return false;
+  const pane = page === "orders" ? list : main;
+  const rows = [...pane.querySelectorAll<HTMLElement>("li[data-order], tr[data-item]")];
+  const at = rows.findIndex((r) => r.classList.contains("on"));
+  const row = rows[at];
+  if (page === "buying" && key === " " && row) {
+    row.querySelector<HTMLInputElement>("[data-tick]")!.click();
+    main.focus();
+    return true;
+  }
+  if (page === "bom" && row && (key === "ArrowRight" || key === "ArrowLeft")) {
+    const twist = row.querySelector<HTMLElement>("[data-open]");
+    if (twist && (twist.ariaExpanded === "true") === (key === "ArrowLeft")) twist.click();
+    return true;
+  }
+  const last = rows.length - 1;
+  const to = { ArrowDown: Math.min(at + 1, last), ArrowUp: Math.max(at - 1, 0), Home: 0, End: last }[key];
+  if (to === undefined || last < 0) return false;
+  const { order, item, spot } = rows[to]!.dataset;
+  if (order) goTo(order, false);
+  else select(item!, spot);
+  pane.querySelector(".on")?.scrollIntoView({ block: "nearest" });
+  return true;
+}
+
+// An app has no page to reload or go back from.
+document.addEventListener("contextmenu", (event) => {
+  if (!(event.target as Element).matches("input, textarea")) event.preventDefault();
+});
+
+// The widths of the panes, kept.
+for (const split of document.querySelectorAll<HTMLElement>("[data-split]")) {
+  const pane = $(split.dataset.split!);
+  const key = `width:${pane.id}`;
+  const set = (width: number) => (pane.style.flexBasis = `${Math.round(Math.min(Math.max(width, 220), 560))}px`);
+  const kept = Number(localStorage.getItem(key));
+  if (kept) set(kept);
+  split.addEventListener("pointerdown", (down) => {
+    const [from, way] = [pane.offsetWidth, pane === detail ? -1 : 1];
+    split.setPointerCapture(down.pointerId);
+    split.onpointermove = (e) => set(from + (e.clientX - down.clientX) * way);
+    split.onlostpointercapture = () => {
+      split.onpointermove = null;
+      localStorage.setItem(key, String(pane.offsetWidth));
+    };
+  });
+}
+
+let setTheme = (_: string): void => {};
 try {
   take(await api.load());
   open.add(`/${state.root}`);
   draw();
   // The edges and the parts without a colour of their own go by the theme.
-  themeButton($<HTMLButtonElement>("theme"), () => {
+  setTheme = themeButton($<HTMLButtonElement>("theme"), () => {
     views.forEach((v) => (v.shows = ""));
     [main, detail].forEach(place);
   });

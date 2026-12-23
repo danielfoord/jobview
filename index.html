@@ -14,15 +14,21 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 21H4V3h14v7"/><path d="M7 7.5l1 1 2-2M7 12.5l1 1 2-2M13 7.5h2"/><path d="M17 12.5l4.5 2.4v4.7L17 22l-4.5-2.4v-4.7z"/><path d="M12.5 14.9L17 17.3l4.5-2.4M17 17.3V22"/></svg>
         <span>JobView</span>
       </div>
-      <nav id="nav" class="group" aria-label="Pages"></nav>
+      <button id="back" class="icon" data-back title="Back (⌘[)" aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>
+      <div id="tools" class="tools"></div>
       <div class="spacer"></div>
+      <input type="search" id="search" placeholder="Search" title="Search (⌘F)" aria-label="Search" autocomplete="off" spellcheck="false" />
       <button id="theme" class="icon"></button>
     </header>
     <div class="columns">
-      <main id="main" class="page" tabindex="-1"></main>
+      <nav id="nav" class="nav" aria-label="Pages and stages"></nav>
+      <section id="list" class="list" tabindex="0" aria-label="Works orders" hidden></section>
+      <div class="split" data-split="list" hidden></div>
+      <main id="main" tabindex="0"></main>
+      <div class="split" data-split="detail" hidden></div>
       <aside id="detail" class="side" aria-label="Details" hidden></aside>
     </div>
-    <div id="basket" class="basket" hidden></div>
+    <footer id="status" class="status"></footer>
     <p id="message" role="alert" hidden></p>
     <dialog id="record" aria-labelledby="record-title"></dialog>
   </body>

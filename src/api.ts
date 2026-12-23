@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -80,3 +81,11 @@ export async function pickModel(title: string): Promise<string | null> {
 export function onDrop(drop: (paths: string[]) => void): void {
   if (isTauri()) void getCurrentWebview().onDragDropEvent((e) => e.payload.type === "drop" && drop(e.payload.paths));
 }
+
+/** Calls `run` with the id of what was chosen in the menu bar. */
+export function onMenu(run: (id: string) => void): void {
+  if (isTauri()) void listen<string>("menu", (e) => run(e.payload));
+}
+
+/** Whether the menu bar has the keys. */
+export const hasMenu = () => isTauri() && navigator.platform.startsWith("Mac");
