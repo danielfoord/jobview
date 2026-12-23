@@ -1,4 +1,14 @@
-/* The colours, sizes and controls are StepView's. Dark; the light theme below has to define the same colours. */
+/* Archivo, for names, sizes and amounts: the Latin letters, in every weight and width. */
+@font-face {
+  font-family: "Archivo";
+  src: url("@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: block;
+}
+
+/* The greys, sizes and controls are StepView's; the orange is JobView's own. Amber only means "selected". Dark; the
+   light theme below has to define the same colours. */
 :root {
   --bg: #14171e;
   --panel: #1a1e27;
@@ -14,15 +24,17 @@
   --accent-2-hover: #ff9872;
   --on-accent: #3a1408;
   --select: #ffb020;
-  --select-soft: rgba(255, 176, 32, 0.14);
+  --select-soft: rgba(255, 176, 32, 0.18);
+  /* --muted, on --select-soft. */
+  --select-muted: #aab3c3;
 
   --hover: #283040;
   --hover-line: #3a4352;
   --hover-soft: rgba(255, 255, 255, 0.04);
   --hover-strong: rgba(255, 255, 255, 0.08);
-  --on: rgba(90, 169, 240, 0.18);
-  --on-line: rgba(90, 169, 240, 0.55);
-  --on-text: #cfe6ff;
+  --on: #3a1408;
+  --on-line: #ff7f50;
+  --on-text: #ffdccf;
 
   --floating: rgba(26, 30, 39, 0.94);
   --scrim: rgba(14, 16, 21, 0.55);
@@ -43,10 +55,11 @@
 
   --good: #6fd0a6;
   --good-soft: rgba(111, 208, 166, 0.16);
-  --busy: #f0bf6a;
-  --busy-soft: rgba(240, 191, 106, 0.16);
+  --busy: #ff7f50;
+  --busy-soft: rgba(255, 127, 80, 0.13);
   --bad: #ff9d92;
 
+  --names: "Archivo", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --radius: 7px;
   color-scheme: dark;
   font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
@@ -63,20 +76,21 @@
   --line: #d3d9e3;
   --text: #1d2430;
   --muted: #586377;
-  --accent: #1565bd;
-  --accent-2: #1f6dc2;
-  --accent-2-hover: #185ca8;
-  --accent-soft: rgba(21, 101, 189, 0.22);
+  --accent: #b23e14;
+  --accent-2: #b23e14;
+  --accent-2-hover: #86300f;
+  --on-accent: #ffffff;
   --select: #c87400;
   --select-soft: rgba(255, 176, 32, 0.22);
+  --select-muted: #4f596c;
 
   --hover: #e6eaf1;
   --hover-line: #bcc5d3;
   --hover-soft: rgba(20, 35, 60, 0.05);
   --hover-strong: rgba(20, 35, 60, 0.1);
-  --on: rgba(21, 101, 189, 0.12);
-  --on-line: rgba(21, 101, 189, 0.5);
-  --on-text: #0f4d92;
+  --on: #ffdccf;
+  --on-line: #b23e14;
+  --on-text: #3a1408;
 
   --floating: rgba(255, 255, 255, 0.95);
   --scrim: rgba(60, 72, 92, 0.35);
@@ -96,8 +110,8 @@
 
   --good: #0b6b48;
   --good-soft: rgba(11, 107, 72, 0.13);
-  --busy: #7a4b00;
-  --busy-soft: rgba(214, 140, 0, 0.18);
+  --busy: #b23e14;
+  --busy-soft: rgba(178, 62, 20, 0.1);
   --bad: #a3261c;
 
   color-scheme: light;
@@ -131,8 +145,8 @@ button {
 button:hover { background: var(--hover); border-color: var(--hover-line); }
 button:active { transform: translateY(0.5px); }
 button:disabled { opacity: 0.45; pointer-events: none; }
-button.primary { background: var(--accent-2); border-color: var(--accent-2); color: #fff; font-weight: 600; }
-button.primary:hover { background: var(--accent-2-hover); }
+button.primary { background: var(--accent-2); border-color: var(--accent-2); color: var(--on-accent); font-weight: 600; }
+button.primary:hover { background: var(--accent-2-hover); border-color: var(--accent-2-hover); }
 button.small { height: 24px; padding: 0 8px; font-size: 12px; }
 button.link { display: inline; height: auto; padding: 0; border: 0; background: none; color: inherit; text-align: left; white-space: normal; }
 button.link:active { transform: none; }
@@ -217,7 +231,8 @@ main { flex: 1; min-width: 0; background: var(--panel); container-type: inline-s
 .order-list li { display: flex; align-items: baseline; gap: 8px; padding: 4px 12px 5px 10px; }
 .order-list .name { display: block; }
 .order-list .muted.name { font-size: 11.5px; }
-.order-list li.on, .pick tr.on { background: var(--select-soft); box-shadow: inset 2px 0 0 var(--select); }
+.order-list li.on, .pick tr.on { --muted: var(--select-muted); background: var(--select-soft); }
+.order-list li.on { box-shadow: inset 2px 0 0 var(--select); }
 .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--muted); }
 .dot.ready { border-color: var(--accent); }
 .dot.started { border-color: var(--busy); background: var(--busy); }
@@ -310,7 +325,7 @@ form :is(input, textarea) { color: var(--text); }
 form .wide, form .actions { grid-column: 1 / -1; }
 select:focus { outline: none; border-color: var(--accent); }
 .sources > li { margin-inline: -12px; padding-inline: 12px !important; }
-.sources > li:has([aria-pressed="true"]) { background: var(--select-soft); box-shadow: inset 2px 0 0 var(--select); }
+.sources > li:has([aria-pressed="true"]) { --muted: var(--select-muted); background: var(--select-soft); box-shadow: inset 2px 0 0 var(--select); }
 .side section > .note { margin-block: 8px; }
 .side section > .actions { margin: 4px 0 8px; }
 .check { display: flex; gap: 8px; align-self: end; padding-bottom: 5px; }
@@ -350,8 +365,7 @@ dialog .q { width: 130px; } dialog .p { width: 120px; }
 .notice.wrong { background: var(--error); border-color: var(--error-line); }
 
 /* A total that isn't complete */
-.totals small { font-size: 12px; font-weight: 400; color: var(--busy); }
-.totals p.part-of { color: var(--busy); }
+.totals small { margin-right: 2px; font-size: 12px; font-weight: 400; }
 
 /* What is wrong with the list */
 #problems p { margin: 8px 0 0; }
@@ -366,6 +380,7 @@ dialog .q { width: 130px; } dialog .p { width: 120px; }
 /* Comments, in Markdown */
 .md { overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .md > * + * { margin-top: 8px; }
+  .brand { width: 41px; justify-content: center; padding: 0; }
 .md :is(h1, h2, h3, h4, h5, h6) { font-size: 14px; font-weight: 600; }
 .md :is(ul, ol) { padding-left: 20px; }
 .md ul { list-style: disc; }

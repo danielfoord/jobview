@@ -33,7 +33,8 @@ The [README](README.md#working-on-it) has the way to run it in a browser and a m
 - Add tests for logic. Tests sit next to the code: `*.test.ts` for the page, `mod tests` in Rust.
   `src-tauri/tests/project.rs` builds a made-up project, `src-tauri/tests/observatory`, to the end.
 - For changes to the interface, add screenshots in the light and the dark theme.
-- Colours are variables at the top of `src/styles.css`, the same as StepView's.
+- Colours are variables at the top of `src/styles.css`. The greys are StepView's, the orange is JobView's own, and
+  amber only means "selected".
 - All rules live in `src-tauri/src/store.rs`. The pages only show what it sends.
 - The files of a project have to stay readable. If their format changes, raise `FORMAT` in `src-tauri/src/project.rs`,
   still read the older one, and say it in the README. Never change the migrations in `src-tauri/src/import.rs`.

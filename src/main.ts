@@ -146,8 +146,8 @@ function next(): Html {
   return html`
     <dl class="totals">
       <div><dt>Works orders done</dt><dd>${is("done").length} of ${all.length}</dd></div>
-      <div><dt>Spent</dt><dd>${!spent_complete && atLeast}${money(spent)}</dd><p class="${!spent_complete && "part-of"}">${paid_unknown > 0 && `+ ${plural(paid_unknown, "purchase")} without an amount`}</p></div>
-      <div><dt>Still to buy</dt><dd>${!to_spend_complete && atLeast}${money(to_spend)}</dd><p class="${!to_spend_complete && "part-of"}">${!to_spend_complete && "+ "}${and(unpriced > 0 && html`<button class="link away" data-filter="unpriced">${plural(unpriced, "part")} without a price</button>`, foreign > 0 && `${plural(foreign, "part")} not priced in pounds`, undesigned > 0 && `${plural(undesigned, "order")} not designed`)}</p>${state.no_source > 0 && html`<p><button class="link away" data-filter="unsourced">${plural(state.no_source, "part")} without a source</button></p>`}</div>
+      <div><dt>Spent</dt><dd>${!spent_complete && atLeast}${money(spent)}</dd><p>${paid_unknown > 0 && `+ ${plural(paid_unknown, "purchase")} without an amount`}</p></div>
+      <div><dt>Still to buy</dt><dd>${!to_spend_complete && atLeast}${money(to_spend)}</dd><p>${!to_spend_complete && "+ "}${and(unpriced > 0 && html`<button class="link away" data-filter="unpriced">${plural(unpriced, "part")} without a price</button>`, foreign > 0 && `${plural(foreign, "part")} not priced in pounds`, undesigned > 0 && `${plural(undesigned, "order")} not designed`)}</p>${state.no_source > 0 && html`<p><button class="link away" data-filter="unsourced">${plural(state.no_source, "part")} without a source</button></p>`}</div>
     </dl>
     <div class="cols">
       <div class="col">
