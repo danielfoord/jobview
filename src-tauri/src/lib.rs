@@ -1,4 +1,5 @@
 pub mod plan;
+pub mod stepview;
 pub mod store;
 
 use std::sync::{Mutex, MutexGuard};
@@ -28,6 +29,19 @@ fn load(store: tauri::State<Shared>) -> Result<State, String> {
 #[tauri::command]
 fn change(store: tauri::State<Shared>, change: Change) -> Result<State, String> {
     store.get()?.change(change)
+}
+
+/// The shapes in one of an item's model files, for `src/viewer.ts`.
+#[tauri::command]
+async fn mesh(store: tauri::State<'_, Shared>, item: String, n: usize) -> Result<tauri::ipc::Response, String> {
+    let model = store.get()?.model(&item, n)?;
+    let bytes = tauri::async_runtime::spawn_blocking(move || stepview::mesh(&model)).await.map_err(|e| format!("Can't read that file: {e}"))?;
+    bytes.map(tauri::ipc::Response::new)
+}
+
+#[tauri::command]
+fn show(store: tauri::State<Shared>, item: String, n: usize) -> Result<(), String> {
+    stepview::show(&store.get()?.model(&item, n)?)
 }
 
 /// Writes a list as a CSV file, where the user chose in the save dialog.
@@ -64,7 +78,7 @@ pub fn run() {
             app.manage(Shared(Mutex::new(store)));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load, change, export])
+        .invoke_handler(tauri::generate_handler![load, change, mesh, show, export])
         .run(tauri::generate_context!())
         .expect("can't start JobView");
 }

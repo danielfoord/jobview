@@ -2,7 +2,7 @@
   "name": "CJ4 console",
   "root": "station",
   "tracker": "https://github.com/danielfoord/cj4/issues/",
-  "commit": "32e9556e0",
+  "commit": "2da8d1303",
   "stages": [
     "Decide and measure",
     "Trial pieces",
@@ -30,7 +30,8 @@
       "url": "",
       "note": "",
       "issue": 89,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "cpu",
@@ -48,7 +49,8 @@
       "url": "",
       "note": "",
       "issue": 90,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "cooler",
@@ -66,7 +68,8 @@
       "url": "",
       "note": "",
       "issue": 91,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "motherboard",
@@ -84,7 +87,8 @@
       "url": "",
       "note": "",
       "issue": 92,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "memory",
@@ -102,7 +106,8 @@
       "url": "",
       "note": "Not yet compared with MSI's supported list.",
       "issue": 93,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "ssd",
@@ -120,7 +125,8 @@
       "url": "",
       "note": "",
       "issue": 94,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "psu",
@@ -138,7 +144,8 @@
       "url": "",
       "note": "",
       "issue": 95,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "case",
@@ -156,7 +163,8 @@
       "url": "",
       "note": "",
       "issue": 96,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "windows",
@@ -174,7 +182,8 @@
       "url": "",
       "note": "",
       "issue": 97,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "msfs",
@@ -192,7 +201,8 @@
       "url": "",
       "note": "£48.99 in the sale that day.",
       "issue": 97,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "outside-screen",
@@ -210,7 +220,8 @@
       "url": "https://www.overclockers.co.uk/lg-32-32gs60qc-b-2560x1440-va-180hz-1ms-a-sync-hdr10-curved-widescreen-gaming-monitor/MON-LGC-03341.html",
       "note": "",
       "issue": 98,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "screen-arm",
@@ -228,7 +239,8 @@
       "url": "https://www.startech.com/en-gb/products/armwallds",
       "note": "Buy one first and measure its wall plate and folded depth.",
       "issue": 99,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "outside-cable",
@@ -246,7 +258,8 @@
       "url": "",
       "note": "Not chosen. Length depends on where the PC stands.",
       "issue": 100,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "display-cable",
@@ -264,7 +277,8 @@
       "url": "",
       "note": "Not chosen. The plug has 38 mm of room.",
       "issue": 100,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "yoke",
@@ -282,7 +296,8 @@
       "url": "",
       "note": "",
       "issue": 101,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "throttles",
@@ -300,7 +315,8 @@
       "url": "",
       "note": "",
       "issue": 102,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "pedals",
@@ -318,7 +334,8 @@
       "url": "",
       "note": "",
       "issue": 103,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "seat",
@@ -336,7 +353,8 @@
       "url": "https://trakracer.co.uk/products/fcs-flight-simulator-control-seat",
       "note": "",
       "issue": 104,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "keyboard",
@@ -354,7 +372,8 @@
       "url": "",
       "note": "Not chosen.",
       "issue": 112,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "mouse",
@@ -372,7 +391,8 @@
       "url": "",
       "note": "Not chosen.",
       "issue": 112,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "hub",
@@ -390,7 +410,8 @@
       "url": "",
       "note": "Not chosen. It must not feed power back into the PC.",
       "issue": 113,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "usb-cable",
@@ -408,7 +429,8 @@
       "url": "",
       "note": "Not chosen. Length depends on where the hub goes.",
       "issue": 113,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "display-supply",
@@ -426,7 +448,8 @@
       "url": "",
       "note": "Voltage and plug unknown. The wrong one can destroy the board.",
       "issue": 114,
-      "gate": "ask-screens"
+      "gate": "ask-screens",
+      "models": []
     },
     {
       "key": "mains",
@@ -444,7 +467,8 @@
       "url": "",
       "note": "Not chosen.",
       "issue": 114,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "headset",
@@ -462,7 +486,8 @@
       "url": "",
       "note": "Not chosen.",
       "issue": 115,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "display-kit",
@@ -480,7 +505,15 @@
       "url": "https://www.ebay.co.uk/itm/266236922824",
       "note": "Buy one first, measure it, then buy the second.",
       "issue": 110,
-      "gate": "ask-screens"
+      "gate": "ask-screens",
+      "models": [
+        {
+          "file": "pfd/panel/CJ4-PFD-Panel.step",
+          "parts": [
+            "display"
+          ]
+        }
+      ]
     },
     {
       "key": "cdu-screen",
@@ -498,7 +531,15 @@
       "url": "https://www.first-components.com/en/wfn0570da20spw0-fc",
       "note": "€62.10 before tax and delivery. May not ship to a private buyer in the UK.",
       "issue": 109,
-      "gate": "ask-cdu"
+      "gate": "ask-cdu",
+      "models": [
+        {
+          "file": "cdu/panel/CJ4-CDU-Panel.step",
+          "parts": [
+            "display module"
+          ]
+        }
+      ]
     },
     {
       "key": "pcb-usb",
@@ -516,7 +557,8 @@
       "url": "",
       "note": "Files in fgp/board/usb/fab. Makers usually sell five at a time.",
       "issue": 107,
-      "gate": "release-fgp"
+      "gate": "release-fgp",
+      "models": []
     },
     {
       "key": "pcb-fgp-main",
@@ -534,7 +576,8 @@
       "url": "",
       "note": "Files in fgp/board/main/fab. Black mask, ENIG.",
       "issue": 107,
-      "gate": "release-fgp"
+      "gate": "release-fgp",
+      "models": []
     },
     {
       "key": "pcb-fgp-left",
@@ -552,7 +595,8 @@
       "url": "",
       "note": "Files in fgp/board/left/fab. Black mask.",
       "issue": 107,
-      "gate": "release-fgp"
+      "gate": "release-fgp",
+      "models": []
     },
     {
       "key": "pcb-dcp",
@@ -570,7 +614,8 @@
       "url": "",
       "note": "Files in dcp/board/main/fab. Black mask, ENIG.",
       "issue": 107,
-      "gate": "release-dcp"
+      "gate": "release-dcp",
+      "models": []
     },
     {
       "key": "pcb-ccp",
@@ -588,7 +633,8 @@
       "url": "",
       "note": "Files in ccp/board/main/fab. Black mask, ENIG.",
       "issue": 107,
-      "gate": "release-ccp"
+      "gate": "release-ccp",
+      "models": []
     },
     {
       "key": "pcb-joystick",
@@ -606,7 +652,8 @@
       "url": "",
       "note": "Files in ccp/board/joystick/fab.",
       "issue": 107,
-      "gate": "release-ccp"
+      "gate": "release-ccp",
+      "models": []
     },
     {
       "key": "pcb-cdu-keys",
@@ -624,7 +671,8 @@
       "url": "",
       "note": "Files in cdu/board/main/fab. Black mask, ENIG.",
       "issue": 107,
-      "gate": "release-cdu-keys"
+      "gate": "release-cdu-keys",
+      "models": []
     },
     {
       "key": "pcb-cdu-display",
@@ -642,7 +690,8 @@
       "url": "",
       "note": "Files in cdu/board/display/fab.",
       "issue": 107,
-      "gate": "release-cdu-display"
+      "gate": "release-cdu-display",
+      "models": []
     },
     {
       "key": "CPG135301D02",
@@ -660,7 +709,8 @@
       "url": "",
       "note": "Mechboards' VAT treatment is unverified.",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "LTW-C230DS",
@@ -678,7 +728,8 @@
       "url": "",
       "note": "Price for ten. Buy one lot, so the colour matches.",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "PEC11R-4220F-S0024",
@@ -696,7 +747,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "PEC09-2315F-N0015",
@@ -714,7 +766,15 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "fgp/panel/CJ4-FGP-Panel.step",
+          "parts": [
+            "wheel encoder"
+          ]
+        }
+      ]
     },
     {
       "key": "SPUJ190900",
@@ -732,7 +792,15 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "fgp/panel/CJ4-FGP-Panel.step",
+          "parts": [
+            "disc switch"
+          ]
+        }
+      ]
     },
     {
       "key": "PEC11D-4120F-S0015",
@@ -750,7 +818,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "SKPMAME010",
@@ -768,7 +837,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "RKJXM1015004",
@@ -786,7 +856,8 @@
       "url": "",
       "note": "$11.54 at DigiKey. A stand-in for the real part, which nobody has identified.",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "RP2040",
@@ -804,7 +875,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "ESP32-S3-WROOM-1-N16R8",
@@ -822,7 +894,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "330 Ω resistor, coupons",
@@ -840,7 +913,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "gh-3",
@@ -858,7 +932,8 @@
       "url": "",
       "note": "Length not settled. Check pin 1 to pin 1 with a meter.",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "gh-3-lead",
@@ -876,7 +951,8 @@
       "url": "",
       "note": "Length not settled. The other end is soldered to the wheel's encoder or the DISC switch.",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "gh-4",
@@ -894,7 +970,8 @@
       "url": "",
       "note": "Length not settled. A reversed one puts 5 V on the wrong pin: check with a meter.",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "gh-7",
@@ -912,7 +989,8 @@
       "url": "",
       "note": "Length not settled. Check pin 1 to pin 1 with a meter.",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "gh-12",
@@ -930,7 +1008,8 @@
       "url": "",
       "note": "Length not settled. Check pin 1 to pin 1 with a meter.",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "M3 × 20 mm screw and nut",
@@ -948,7 +1027,8 @@
       "url": "",
       "note": "",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "tape-03",
@@ -966,7 +1046,8 @@
       "url": "",
       "note": "",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "tape-05",
@@ -984,7 +1065,8 @@
       "url": "",
       "note": "",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "foam-4",
@@ -1002,7 +1084,8 @@
       "url": "",
       "note": "",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "tape-double",
@@ -1020,7 +1103,8 @@
       "url": "",
       "note": "",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "pla-grey",
@@ -1038,7 +1122,8 @@
       "url": "",
       "note": "Weights are for solid parts, without waste from colour changes.",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "pla-black",
@@ -1056,7 +1141,8 @@
       "url": "",
       "note": "Weights are for solid parts, without waste from colour changes.",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "pla-white",
@@ -1074,7 +1160,8 @@
       "url": "",
       "note": "Weights are for solid parts, without waste from colour changes.",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "petg-grey",
@@ -1092,7 +1179,8 @@
       "url": "",
       "note": "Weights are for solid parts.",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "petg-black",
@@ -1110,7 +1198,8 @@
       "url": "",
       "note": "Weights are for solid parts.",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "ply-alpha",
@@ -1128,7 +1217,8 @@
       "url": "",
       "note": "Cut to shape: see the rig model.",
       "issue": 106,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "ply-bravo",
@@ -1146,7 +1236,8 @@
       "url": "",
       "note": "",
       "issue": 106,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "ply-mouse",
@@ -1164,7 +1255,8 @@
       "url": "",
       "note": "",
       "issue": 106,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "ply-keyboard",
@@ -1182,7 +1274,8 @@
       "url": "",
       "note": "",
       "issue": 106,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "M3 × 5.7 mm heat-set insert",
@@ -1200,7 +1293,8 @@
       "url": "",
       "note": "",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "M3 × 10 mm cap screw",
@@ -1218,7 +1312,8 @@
       "url": "",
       "note": "",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "M3 × 16 mm screw and nut",
@@ -1236,7 +1331,8 @@
       "url": "",
       "note": "",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "wheel-rig",
@@ -1254,7 +1350,17 @@
       "url": "",
       "note": "",
       "issue": 38,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "fgp/mechanisms/print-wheel.3mf",
+          "parts": []
+        },
+        {
+          "file": "fgp/mechanisms/CJ4-FGP-wheel.step",
+          "parts": []
+        }
+      ]
     },
     {
       "key": "2 × 10 mm steel dowel pin",
@@ -1272,7 +1378,8 @@
       "url": "",
       "note": "",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "M3 × 4 mm heat-set insert",
@@ -1290,7 +1397,8 @@
       "url": "",
       "note": "",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "M3 × 8 mm cap screw",
@@ -1308,7 +1416,8 @@
       "url": "",
       "note": "",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "disc-rig",
@@ -1326,7 +1435,17 @@
       "url": "",
       "note": "",
       "issue": 38,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "fgp/mechanisms/print-disc.3mf",
+          "parts": []
+        },
+        {
+          "file": "fgp/mechanisms/CJ4-FGP-disc.step",
+          "parts": []
+        }
+      ]
     },
     {
       "key": "lit-button",
@@ -1344,7 +1463,8 @@
       "url": "",
       "note": "",
       "issue": 2,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "button-coupon",
@@ -1362,7 +1482,13 @@
       "url": "",
       "note": "",
       "issue": 61,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "standard/small-button/CJ4-Small-Button-Coupon.step",
+          "parts": []
+        }
+      ]
     },
     {
       "key": "edge-coupon",
@@ -1380,7 +1506,13 @@
       "url": "",
       "note": "",
       "issue": 61,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "standard/small-button/edge/CJ4-Edge-Button-Coupon.step",
+          "parts": []
+        }
+      ]
     },
     {
       "key": "1206L075",
@@ -1398,7 +1530,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "USB4105-GF-A",
@@ -1416,7 +1549,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "SM04B-GHS-TB",
@@ -1434,7 +1568,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "Resistor: 5.1 kΩ, 0603",
@@ -1452,7 +1587,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "USBLC6-2SC6",
@@ -1470,7 +1606,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "board-usb",
@@ -1488,7 +1625,13 @@
       "url": "",
       "note": "",
       "issue": 107,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "fgp/board/usb/fab/fgp-usb.step",
+          "parts": []
+        }
+      ]
     },
     {
       "key": "Capacitor: 10 nF, 0603",
@@ -1506,7 +1649,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "Capacitor: 100 nF, 0402",
@@ -1524,7 +1668,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "Capacitor: 1 µF, 0402",
@@ -1542,7 +1687,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "Capacitor: 15 pF, 0402",
@@ -1560,7 +1706,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "Capacitor: 10 µF, 0805",
@@ -1578,7 +1725,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "1N4148W",
@@ -1596,7 +1744,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "SWD, PinHeader_1x03_P2.54mm_Vertical",
@@ -1614,7 +1763,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "BM04B-GHS-TBT",
@@ -1632,7 +1782,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "BM12B-GHS-TBT",
@@ -1650,7 +1801,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "BM03B-GHS-TBT",
@@ -1668,7 +1820,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "AO3400A",
@@ -1686,7 +1839,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "Resistor: 200 Ω, 0603",
@@ -1704,7 +1858,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "Resistor: 10 kΩ, 0603",
@@ -1722,7 +1877,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "Resistor: 27 Ω, 0402",
@@ -1740,7 +1896,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "Resistor: 1 kΩ, 0402",
@@ -1758,7 +1915,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "Resistor: 10 kΩ, 0402",
@@ -1776,7 +1934,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "Resistor: 3.3 kΩ, 0603",
@@ -1794,7 +1953,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "Resistor: 100 Ω, 0603",
@@ -1812,7 +1972,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "Resistor: 100 kΩ, 0603",
@@ -1830,7 +1991,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "B3U-1000P",
@@ -1848,7 +2010,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "W25Q32JVSSIQ",
@@ -1866,7 +2029,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "AP2112K-3.3TRG1",
@@ -1884,7 +2048,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "ABM8-272-T3",
@@ -1902,7 +2067,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "board-fgp-main",
@@ -1920,7 +2086,13 @@
       "url": "",
       "note": "",
       "issue": 4,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "fgp/board/main/fab/fgp-main.step",
+          "parts": []
+        }
+      ]
     },
     {
       "key": "board-fgp-left",
@@ -1938,7 +2110,13 @@
       "url": "",
       "note": "",
       "issue": 4,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "fgp/board/left/fab/fgp-left.step",
+          "parts": []
+        }
+      ]
     },
     {
       "key": "SM03B-SRSS-TB",
@@ -1956,7 +2134,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "board-dcp",
@@ -1974,7 +2153,13 @@
       "url": "",
       "note": "",
       "issue": 17,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "dcp/board/main/fab/dcp-main.step",
+          "parts": []
+        }
+      ]
     },
     {
       "key": "BM07B-GHS-TBT",
@@ -1992,7 +2177,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "Resistor: 270 Ω, 0603",
@@ -2010,7 +2196,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "board-ccp",
@@ -2028,7 +2215,13 @@
       "url": "",
       "note": "",
       "issue": 25,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "ccp/board/main/fab/ccp-main.step",
+          "parts": []
+        }
+      ]
     },
     {
       "key": "board-joystick",
@@ -2046,7 +2239,13 @@
       "url": "",
       "note": "",
       "issue": 25,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "ccp/board/joystick/fab/ccp-joystick.step",
+          "parts": []
+        }
+      ]
     },
     {
       "key": "Resistor: 330 Ω, 0603",
@@ -2064,7 +2263,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "board-cdu-keys",
@@ -2082,7 +2282,13 @@
       "url": "",
       "note": "",
       "issue": 9,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "cdu/board/main/fab/cdu-main.step",
+          "parts": []
+        }
+      ]
     },
     {
       "key": "Capacitor: 22 µF, 0805",
@@ -2100,7 +2306,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "Capacitor: 4.7 µF, 1206, 50V",
@@ -2118,7 +2325,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "Capacitor: 4.7 µF, 0805",
@@ -2136,7 +2344,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "Capacitor: 220 nF, 0402",
@@ -2154,7 +2363,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "MBR0540T1G",
@@ -2172,7 +2382,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "F32Q-1A7H1-11050",
@@ -2190,7 +2401,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "SM03B-GHS-TB",
@@ -2208,7 +2420,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "SRN4018-100M",
@@ -2226,7 +2439,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "Resistor: 33 Ω, 0402",
@@ -2244,7 +2458,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "Resistor: 2.2 Ω, 0603",
@@ -2262,7 +2477,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "Resistor: 3.9 Ω, 0805, 1%",
@@ -2280,7 +2496,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "TPS61165DBVR",
@@ -2298,7 +2515,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "AP7361C-33E-13",
@@ -2316,7 +2534,8 @@
       "url": "",
       "note": "",
       "issue": 108,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "board-cdu-display",
@@ -2334,7 +2553,13 @@
       "url": "",
       "note": "",
       "issue": 9,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "cdu/board/display/fab/cdu-display.step",
+          "parts": []
+        }
+      ]
     },
     {
       "key": "print-fgp-face",
@@ -2352,7 +2577,19 @@
       "url": "",
       "note": "",
       "issue": 4,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "fgp/panel/print-1-face.3mf",
+          "parts": []
+        },
+        {
+          "file": "fgp/panel/CJ4-FGP-Panel.step",
+          "parts": [
+            "face"
+          ]
+        }
+      ]
     },
     {
       "key": "print-fgp-caps",
@@ -2370,7 +2607,22 @@
       "url": "",
       "note": "",
       "issue": 4,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "fgp/panel/print-2-caps-knobs-wheel-bar.3mf",
+          "parts": []
+        },
+        {
+          "file": "fgp/panel/CJ4-FGP-Panel.step",
+          "parts": [
+            "cap",
+            "knob",
+            "wheel black",
+            "bar"
+          ]
+        }
+      ]
     },
     {
       "key": "print-fgp-carrier",
@@ -2388,7 +2640,19 @@
       "url": "",
       "note": "",
       "issue": 4,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "fgp/panel/print-3-carrier.3mf",
+          "parts": []
+        },
+        {
+          "file": "fgp/panel/CJ4-FGP-Panel.step",
+          "parts": [
+            "carrier"
+          ]
+        }
+      ]
     },
     {
       "key": "print-fgp-frame",
@@ -2406,7 +2670,19 @@
       "url": "",
       "note": "",
       "issue": 4,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "fgp/panel/print-4-frame.3mf",
+          "parts": []
+        },
+        {
+          "file": "fgp/panel/CJ4-FGP-Panel.step",
+          "parts": [
+            "frame"
+          ]
+        }
+      ]
     },
     {
       "key": "print-fgp-cover",
@@ -2424,7 +2700,19 @@
       "url": "",
       "note": "",
       "issue": 4,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "fgp/panel/print-5-cover.3mf",
+          "parts": []
+        },
+        {
+          "file": "fgp/panel/CJ4-FGP-Panel.step",
+          "parts": [
+            "cover"
+          ]
+        }
+      ]
     },
     {
       "key": "print-fgp-clamps",
@@ -2442,7 +2730,21 @@
       "url": "",
       "note": "",
       "issue": 4,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "fgp/panel/print-6-clamps-and-bracket.3mf",
+          "parts": []
+        },
+        {
+          "file": "fgp/panel/CJ4-FGP-Panel.step",
+          "parts": [
+            "wheel clamp",
+            "disc bracket",
+            "clip"
+          ]
+        }
+      ]
     },
     {
       "key": "print-dcp-face",
@@ -2460,7 +2762,19 @@
       "url": "",
       "note": "",
       "issue": 17,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "dcp/panel/print-1-face.3mf",
+          "parts": []
+        },
+        {
+          "file": "dcp/panel/CJ4-DCP-Panel.step",
+          "parts": [
+            "face"
+          ]
+        }
+      ]
     },
     {
       "key": "print-dcp-caps",
@@ -2478,7 +2792,20 @@
       "url": "",
       "note": "",
       "issue": 17,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "dcp/panel/print-2-caps-and-knobs.3mf",
+          "parts": []
+        },
+        {
+          "file": "dcp/panel/CJ4-DCP-Panel.step",
+          "parts": [
+            "cap",
+            "knob"
+          ]
+        }
+      ]
     },
     {
       "key": "print-dcp-body",
@@ -2496,7 +2823,22 @@
       "url": "",
       "note": "",
       "issue": 17,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "dcp/panel/print-3-carrier-frame-cover.3mf",
+          "parts": []
+        },
+        {
+          "file": "dcp/panel/CJ4-DCP-Panel.step",
+          "parts": [
+            "carrier",
+            "frame",
+            "cover",
+            "clip"
+          ]
+        }
+      ]
     },
     {
       "key": "print-ccp-face",
@@ -2514,7 +2856,20 @@
       "url": "",
       "note": "",
       "issue": 25,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "ccp/panel/print-1-face.3mf",
+          "parts": []
+        },
+        {
+          "file": "ccp/panel/CJ4-CCP-Panel.step",
+          "parts": [
+            "face",
+            "fastener"
+          ]
+        }
+      ]
     },
     {
       "key": "print-ccp-caps",
@@ -2532,7 +2887,21 @@
       "url": "",
       "note": "",
       "issue": 25,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "ccp/panel/print-2-caps-and-knobs.3mf",
+          "parts": []
+        },
+        {
+          "file": "ccp/panel/CJ4-CCP-Panel.step",
+          "parts": [
+            "cap",
+            "knob",
+            "joystick cap"
+          ]
+        }
+      ]
     },
     {
       "key": "print-ccp-body",
@@ -2550,7 +2919,23 @@
       "url": "",
       "note": "",
       "issue": 25,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "ccp/panel/print-3-carrier-frame-cover.3mf",
+          "parts": []
+        },
+        {
+          "file": "ccp/panel/CJ4-CCP-Panel.step",
+          "parts": [
+            "carrier",
+            "frame",
+            "cover",
+            "joystick spacer",
+            "clip"
+          ]
+        }
+      ]
     },
     {
       "key": "print-cdu-face",
@@ -2568,7 +2953,20 @@
       "url": "",
       "note": "",
       "issue": 9,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "cdu/panel/print-1-face.3mf",
+          "parts": []
+        },
+        {
+          "file": "cdu/panel/CJ4-CDU-Panel.step",
+          "parts": [
+            "face",
+            "fastener"
+          ]
+        }
+      ]
     },
     {
       "key": "print-cdu-caps",
@@ -2586,7 +2984,19 @@
       "url": "",
       "note": "",
       "issue": 9,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "cdu/panel/print-2-caps.3mf",
+          "parts": []
+        },
+        {
+          "file": "cdu/panel/CJ4-CDU-Panel.step",
+          "parts": [
+            "cap"
+          ]
+        }
+      ]
     },
     {
       "key": "print-cdu-carrier",
@@ -2604,7 +3014,20 @@
       "url": "",
       "note": "",
       "issue": 9,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "cdu/panel/print-3-carrier.3mf",
+          "parts": []
+        },
+        {
+          "file": "cdu/panel/CJ4-CDU-Panel.step",
+          "parts": [
+            "carrier",
+            "display plate"
+          ]
+        }
+      ]
     },
     {
       "key": "print-cdu-body",
@@ -2622,7 +3045,21 @@
       "url": "",
       "note": "",
       "issue": 9,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "cdu/panel/print-4-frame-cover.3mf",
+          "parts": []
+        },
+        {
+          "file": "cdu/panel/CJ4-CDU-Panel.step",
+          "parts": [
+            "frame",
+            "cover",
+            "clip"
+          ]
+        }
+      ]
     },
     {
       "key": "print-display-frame",
@@ -2640,7 +3077,19 @@
       "url": "",
       "note": "",
       "issue": 13,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "pfd/panel/print-1-frame.3mf",
+          "parts": []
+        },
+        {
+          "file": "pfd/panel/CJ4-PFD-Panel.step",
+          "parts": [
+            "frame"
+          ]
+        }
+      ]
     },
     {
       "key": "print-display-plate",
@@ -2658,7 +3107,20 @@
       "url": "",
       "note": "",
       "issue": 13,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "pfd/panel/print-2-plate-tray.3mf",
+          "parts": []
+        },
+        {
+          "file": "pfd/panel/CJ4-PFD-Panel.step",
+          "parts": [
+            "clamp plate",
+            "tray"
+          ]
+        }
+      ]
     },
     {
       "key": "print-display-cover",
@@ -2676,7 +3138,19 @@
       "url": "",
       "note": "",
       "issue": 13,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "pfd/panel/print-3-cover.3mf",
+          "parts": []
+        },
+        {
+          "file": "pfd/panel/CJ4-PFD-Panel.step",
+          "parts": [
+            "cover"
+          ]
+        }
+      ]
     },
     {
       "key": "M2 × 4 mm heat-set insert",
@@ -2694,7 +3168,8 @@
       "url": "",
       "note": "",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "M3 × 20 mm cap screw",
@@ -2712,7 +3187,8 @@
       "url": "",
       "note": "",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "M3 × 8 mm countersunk screw",
@@ -2730,7 +3206,8 @@
       "url": "",
       "note": "",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "M3 × 6 mm button-head screw",
@@ -2748,7 +3225,8 @@
       "url": "",
       "note": "",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "M3 × 6 mm grub screw",
@@ -2766,7 +3244,8 @@
       "url": "",
       "note": "",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "M2 × 6 mm button-head screw, black",
@@ -2784,7 +3263,8 @@
       "url": "",
       "note": "",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "M2 × 5 mm screw",
@@ -2802,7 +3282,8 @@
       "url": "",
       "note": "",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "Small cable tie",
@@ -2820,7 +3301,8 @@
       "url": "",
       "note": "",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "fgp",
@@ -2838,7 +3320,13 @@
       "url": "",
       "note": "",
       "issue": 5,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "fgp/panel/CJ4-FGP-Panel.step",
+          "parts": []
+        }
+      ]
     },
     {
       "key": "M3 × 4 mm grub screw",
@@ -2856,7 +3344,8 @@
       "url": "",
       "note": "",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "dcp",
@@ -2874,7 +3363,13 @@
       "url": "",
       "note": "",
       "issue": 18,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "dcp/panel/CJ4-DCP-Panel.step",
+          "parts": []
+        }
+      ]
     },
     {
       "key": "M2 × 10 mm cap screw",
@@ -2892,7 +3387,8 @@
       "url": "",
       "note": "",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "M2 × 8 mm button-head screw",
@@ -2910,7 +3406,8 @@
       "url": "",
       "note": "",
       "issue": 111,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "ccp",
@@ -2928,7 +3425,13 @@
       "url": "",
       "note": "",
       "issue": 26,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "ccp/panel/CJ4-CCP-Panel.step",
+          "parts": []
+        }
+      ]
     },
     {
       "key": "cdu",
@@ -2946,7 +3449,13 @@
       "url": "",
       "note": "",
       "issue": 10,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "cdu/panel/CJ4-CDU-Panel.step",
+          "parts": []
+        }
+      ]
     },
     {
       "key": "display-panel",
@@ -2964,7 +3473,13 @@
       "url": "",
       "note": "",
       "issue": 13,
-      "gate": null
+      "gate": null,
+      "models": [
+        {
+          "file": "pfd/panel/CJ4-PFD-Panel.step",
+          "parts": []
+        }
+      ]
     },
     {
       "key": "pc",
@@ -2982,7 +3497,8 @@
       "url": "",
       "note": "",
       "issue": 116,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "phase-0",
@@ -3000,7 +3516,8 @@
       "url": "",
       "note": "",
       "issue": 41,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "Aluminium 40 × 40, 900 mm",
@@ -3018,7 +3535,8 @@
       "url": "",
       "note": "For: dash beam, lower; dash beam, upper. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 40, 680 mm",
@@ -3036,7 +3554,8 @@
       "url": "",
       "note": "For: keyboard post. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 40, 670 mm",
@@ -3054,7 +3573,8 @@
       "url": "",
       "note": "For: Bravo arm, left; Bravo arm, right. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 40, 642 mm",
@@ -3072,7 +3592,8 @@
       "url": "",
       "note": "For: mouse post, inner; mouse post, outer. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 40, 540 mm",
@@ -3090,7 +3611,8 @@
       "url": "",
       "note": "For: seat rail, left; seat rail, right. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 40, 430 mm",
@@ -3108,7 +3630,8 @@
       "url": "",
       "note": "For: console beam. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 40, 340 mm",
@@ -3126,7 +3649,8 @@
       "url": "",
       "note": "For: side tie, left; side tie, right. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 40, 302 mm",
@@ -3144,7 +3668,8 @@
       "url": "",
       "note": "For: Bravo leg, left; Bravo leg, right. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 40, 270 mm",
@@ -3162,7 +3687,8 @@
       "url": "",
       "note": "For: Alpha arm, left; Alpha arm, right. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 40, 240 mm",
@@ -3180,7 +3706,8 @@
       "url": "",
       "note": "For: keyboard arm. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 40, 220 mm",
@@ -3198,7 +3725,8 @@
       "url": "",
       "note": "For: Bravo cross; mouse cross. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 40, 200 mm",
@@ -3216,7 +3744,8 @@
       "url": "",
       "note": "For: screen upright, left; screen upright, right; screen upright, centre. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 40, 198 mm",
@@ -3234,7 +3763,8 @@
       "url": "",
       "note": "For: seat leg, rear left; seat leg, front left; seat leg, rear right; seat leg, front right. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 40, 160 mm",
@@ -3252,7 +3782,8 @@
       "url": "",
       "note": "For: Alpha prop, right. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 40, both ends tapped M8, 730 mm",
@@ -3270,7 +3801,8 @@
       "url": "",
       "note": "For: rear strut, lower; rear strut, upper. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 40, both ends tapped M8, 419 mm",
@@ -3288,7 +3820,8 @@
       "url": "",
       "note": "For: side strut, lower left; side strut, upper left; side strut, lower right; side strut, upper right. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 40, both ends tapped M8, 249 mm",
@@ -3306,7 +3839,8 @@
       "url": "",
       "note": "For: outer strut; console strut, lower; console strut, upper. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 40, both ends tapped M8, 207 mm",
@@ -3324,7 +3858,8 @@
       "url": "",
       "note": "For: Alpha strut, left. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 40, both ends tapped M8, 193 mm",
@@ -3342,7 +3877,8 @@
       "url": "",
       "note": "For: keyboard strut. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 80, 1690 mm",
@@ -3360,7 +3896,8 @@
       "url": "",
       "note": "For: base rail, left; base rail, right; base rail, outer. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 80, 1556 mm",
@@ -3378,7 +3915,8 @@
       "url": "",
       "note": "For: monitor beam. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 80, 1317 mm",
@@ -3396,7 +3934,8 @@
       "url": "",
       "note": "For: monitor post, left; monitor post, right. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 80, 1160 mm",
@@ -3414,7 +3953,8 @@
       "url": "",
       "note": "For: base cross, front. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 80, 965 mm",
@@ -3432,7 +3972,8 @@
       "url": "",
       "note": "For: dash post, left; dash post, right; dash post, outer. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 80, 900 mm",
@@ -3450,7 +3991,8 @@
       "url": "",
       "note": "For: base cross, rear. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 80, 560 mm",
@@ -3468,7 +4010,8 @@
       "url": "",
       "note": "For: base cross, seat rear; base cross, seat front; base cross, pedals rear; base cross, pedals front. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "Aluminium 40 × 80, 220 mm",
@@ -3486,7 +4029,8 @@
       "url": "",
       "note": "For: console cross, rear; console cross, front. Price without cutting or tapping.",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "bracket 40, I-type slot 8 (S8IBR40)",
@@ -3504,7 +4048,8 @@
       "url": "",
       "note": "",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "bracket 40 x 80, I-type slot 8 (S8IBR4080)",
@@ -3522,7 +4067,8 @@
       "url": "",
       "note": "",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "angle connector 45 degrees 40, I-type slot 8 (S8IALUCON45)",
@@ -3540,7 +4086,8 @@
       "url": "",
       "note": "",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "T-nut, guided, I-type slot 8, M8 (S8ISMONM8)",
@@ -3558,7 +4105,8 @@
       "url": "",
       "note": "",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "screw M8 x 16, DIN 912",
@@ -3576,7 +4124,8 @@
       "url": "",
       "note": "",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "screw M8 x 18, ISO 7380",
@@ -3594,7 +4143,8 @@
       "url": "",
       "note": "",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "screw M8 x 30, DIN 912 (struts' ends)",
@@ -3612,7 +4162,8 @@
       "url": "",
       "note": "",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "screw M8 x 30, ISO 7380 and washer (decks)",
@@ -3630,7 +4181,8 @@
       "url": "",
       "note": "",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "T-nut, I-type slot 8, M6 (panels' side arms)",
@@ -3648,7 +4200,8 @@
       "url": "",
       "note": "",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "screw M6 x 12 (panels' side arms)",
@@ -3666,7 +4219,8 @@
       "url": "",
       "note": "",
       "issue": 105,
-      "gate": "seated-trial"
+      "gate": "seated-trial",
+      "models": []
     },
     {
       "key": "frame",
@@ -3684,7 +4238,8 @@
       "url": "",
       "note": "",
       "issue": 34,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "side-arms",
@@ -3702,7 +4257,8 @@
       "url": "",
       "note": "",
       "issue": 33,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "covers",
@@ -3720,7 +4276,8 @@
       "url": "",
       "note": "",
       "issue": 33,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "outside-view",
@@ -3738,7 +4295,8 @@
       "url": "",
       "note": "",
       "issue": 34,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "controls",
@@ -3756,7 +4314,8 @@
       "url": "",
       "note": "",
       "issue": 34,
-      "gate": null
+      "gate": null,
+      "models": []
     },
     {
       "key": "station",
@@ -3774,7 +4333,8 @@
       "url": "",
       "note": "",
       "issue": 30,
-      "gate": null
+      "gate": null,
+      "models": []
     }
   ],
   "lines": [

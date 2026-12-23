@@ -1,15 +1,20 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { save } from "@tauri-apps/plugin-dialog";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import type { Change, State } from "./types.ts";
+import { type Model, readModel } from "./model.ts";
+import type { Change, ModelFile, State } from "./types.ts";
 
 /** In a browser, `npm run browser` answers in place of the app. */
-async function ask(body: object): Promise<string> {
+async function answer(body: object): Promise<Response> {
   const response = await fetch("/rpc", { method: "POST", body: JSON.stringify(body) });
-  const text = await response.text();
-  if (!response.ok) throw text || "No answer. Is `npm run browser` running?";
-  return text;
+  if (!response.ok) throw (await response.text()) || "No answer. Is `npm run browser` running?";
+  return response;
 }
+
+const ask = async (body: object) => (await answer(body)).text();
+/** A browser doesn't tell where a file is, so there it comes from the address: `?folder=/path&model=/path`. */
+const fromAddress = (name: string) => new URLSearchParams(location.search).get(name);
 
 export async function load(): Promise<State> {
   return isTauri() ? invoke("load") : JSON.parse(await ask({ command: "load" }));
@@ -37,4 +42,41 @@ export async function exportList(what: string, name: string): Promise<boolean> {
 export function openLink(url: string): void {
   if (isTauri()) void openUrl(url);
   else window.open(url, "_blank", "noopener");
+}
+
+const read = new Map<string, Promise<Model>>();
+
+/**
+ * What is in an item's nth model file, `m`. A big file takes seconds to read and many parts can be in the same one,
+ * so the last few are kept.
+ */
+export function model(item: string, n: number, m: ModelFile): Promise<Model> {
+  const key = `${m.path}\n${m.version}`;
+  const known = read.get(key) ?? mesh(item, n).then(readModel);
+  read.delete(key); // to put it last
+  read.set(key, known);
+  known.catch(() => read.delete(key));
+  if (read.size > 4) read.delete(read.keys().next().value!);
+  return known;
+}
+
+async function mesh(item: string, n: number): Promise<ArrayBuffer> {
+  return isTauri() ? invoke("mesh", { item, n }) : (await answer({ command: "mesh", item, n })).arrayBuffer();
+}
+
+export async function showInStepView(item: string, n: number): Promise<void> {
+  await (isTauri() ? invoke("show", { item, n }) : ask({ command: "show", item, n }));
+}
+
+export async function pickFolder(title: string): Promise<string | null> {
+  return isTauri() ? open({ title, directory: true }) : fromAddress("folder");
+}
+
+export async function pickModel(title: string): Promise<string | null> {
+  return isTauri() ? open({ title, filters: [{ name: "Models", extensions: ["step", "stp", "stl", "3mf", "obj"] }] }) : fromAddress("model");
+}
+
+/** Calls `drop` with the files dropped on the window. */
+export function onDrop(drop: (paths: string[]) => void): void {
+  if (isTauri()) void getCurrentWebview().onDragDropEvent((e) => e.payload.type === "drop" && drop(e.payload.paths));
 }

@@ -50,6 +50,18 @@ pub struct Item {
     pub issue: Option<u32>,
     /// The order that must be finished before this is bought.
     pub gate: Option<String>,
+    /// What it looks like. The best one is first.
+    pub models: Vec<Model>,
+}
+
+/// A STEP, STL, OBJ or 3MF file of the project.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Model {
+    pub file: String,
+    /// Which parts of the file it is: those with this name, or whose name starts with it. Empty for all.
+    #[serde(default)]
+    pub parts: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -130,6 +142,8 @@ struct Buy {
     gate: Option<String>,
     #[serde(default)]
     share: bool,
+    #[serde(default)]
+    models: Vec<Model>,
 }
 
 #[derive(Deserialize)]
@@ -171,6 +185,9 @@ struct Work {
     hardware: Option<String>,
     /// For the cuts and hardware: the order that must be finished before they are bought.
     gate: Option<String>,
+    /// Besides the print file and the board's own model, which are found by themselves.
+    #[serde(default)]
+    models: Vec<Model>,
 }
 
 // ------------------------------------------------------------------ building the snapshot
@@ -196,6 +213,7 @@ pub fn read(plan_file: &Path, repo: &Path) -> Res<Snapshot> {
             note: b.note.clone(),
             issue: b.issue,
             gate: b.gate.clone(),
+            models: b.models.clone(),
             ..Default::default()
         };
         if items.insert(b.key.clone(), item).is_some() {
@@ -207,7 +225,17 @@ pub fn read(plan_file: &Path, repo: &Path) -> Res<Snapshot> {
     for w in &plan.make {
         let parts = parts_of(w, &plan, repo, &mut items).map_err(|e| format!("{}: {e}", w.key))?;
         made.insert(&w.key, parts);
-        let item = Item { key: w.key.clone(), name: w.name.clone(), made: true, trial: w.trial, category: w.stage.clone(), pack: 1.0, issue: w.issue, ..Default::default() };
+        let item = Item {
+            key: w.key.clone(),
+            name: w.name.clone(),
+            made: true,
+            trial: w.trial,
+            category: w.stage.clone(),
+            pack: 1.0,
+            issue: w.issue,
+            models: models_of(w, repo),
+            ..Default::default()
+        };
         if items.insert(w.key.clone(), item).is_some() {
             return Err(format!("`{}` is in the plan twice.", w.key));
         }
@@ -220,6 +248,13 @@ pub fn read(plan_file: &Path, repo: &Path) -> Res<Snapshot> {
             if !(qty.is_finite() && *qty > 0.0) {
                 return Err(format!("{parent} uses {qty} of `{child}`."));
             }
+        }
+    }
+
+    let mut names = HashMap::new();
+    for i in items.values() {
+        for m in &i.models {
+            check_model(m, repo, &mut names).map_err(|e| format!("{}: {}: {e}", i.key, m.file))?;
         }
     }
 
@@ -386,6 +421,43 @@ fn commit(repo: &Path) -> String {
     let text = |o: std::process::Output| String::from_utf8_lossy(&o.stdout).trim().to_string();
     let changed = git(&["status", "--porcelain"]).map(text).is_some_and(|s| !s.is_empty());
     git(&["rev-parse", "--short=9", "HEAD"]).map(text).map(|c| if changed { format!("{c}, with changes") } else { c }).unwrap_or_default()
+}
+
+// ------------------------------------------------------------------ models
+
+fn models_of(w: &Work, repo: &Path) -> Vec<Model> {
+    let whole = |file: String| Model { file, parts: vec![] };
+    let print = w.print.as_ref().and_then(|p| p.get("file")).cloned();
+    // KiCad's files for a board: x-bom.csv and x.step.
+    let board = w.board.as_ref().and_then(|b| b.strip_suffix("-bom.csv")).map(|b| format!("{b}.step")).filter(|f| repo.join(f).is_file());
+    print.into_iter().chain(board).map(whole).chain(w.models.iter().cloned()).collect()
+}
+
+/// `names`: of the parts in each STEP file, as far as they have been read.
+fn check_model(m: &Model, repo: &Path, names: &mut HashMap<String, Vec<String>>) -> Res<()> {
+    let file = repo.join(&m.file);
+    if !stepview_loader::is_model(&file) {
+        return Err("not a model file.".into());
+    }
+    if !file.is_file() {
+        return Err("there is no such file.".into());
+    }
+    if m.parts.is_empty() {
+        return Ok(());
+    }
+    if !names.contains_key(&m.file) {
+        let text = std::fs::read(&file).map_err(|e| e.to_string())?;
+        names.insert(m.file.clone(), products(&String::from_utf8_lossy(&text)));
+    }
+    match m.parts.iter().find(|p| !names[&m.file].iter().any(|n| n == *p || n.starts_with(&format!("{p} ")))) {
+        Some(p) => Err(format!("it has no part `{p}`.")),
+        None => Ok(()),
+    }
+}
+
+/// Names of the parts in a STEP file. Quicker than loading it.
+fn products(step: &str) -> Vec<String> {
+    step.split("PRODUCT('").skip(1).filter_map(|rest| Some(rest.split_once('\'')?.0.to_string())).collect()
 }
 
 // ------------------------------------------------------------------ what goes into one thing
@@ -679,6 +751,12 @@ mod tests {
         assert_eq!(name("100n", "Capacitor_SMD:C_0402_1005Metric"), "Capacitor: 100 nF, 0402");
         assert_eq!(name("4.7u 50V", "Capacitor_SMD:C_1206_3216Metric"), "Capacitor: 4.7 µF, 1206, 50V");
         assert_eq!(name("DISC", "Connector_JST:JST_GH_BM03B-GHS-TBT_1x03-1MP_P1.25mm_Vertical"), "Connector: JST BM03B-GHS-TBT");
+    }
+
+    #[test]
+    fn names_of_parts_are_read_from_a_step_file() {
+        let step = "#1=PRODUCT('wheel black','',$,(#2));\n#3 = PRODUCT('knob A/B white','x','',(#2));#4=PRODUCT_CONTEXT('',#5,'mechanical');";
+        assert_eq!(products(step), ["wheel black", "knob A/B white"]);
     }
 
     #[test]
