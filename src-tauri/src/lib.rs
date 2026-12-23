@@ -1,3 +1,5 @@
+pub mod backup;
+mod cloud;
 mod mcp;
 #[cfg(target_os = "macos")]
 mod menu;
@@ -6,8 +8,9 @@ pub mod stepview;
 pub mod store;
 mod theme;
 
+use backup::Backup;
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use store::{Change, State, Store};
 use tauri::{Emitter, Manager};
 
@@ -39,6 +42,18 @@ fn load(store: tauri::State<Shared>) -> Result<State, String> {
 #[tauri::command]
 fn change(store: tauri::State<Shared>, change: Change) -> Result<State, String> {
     store.get()?.change(change)
+}
+
+#[tauri::command]
+fn backup_state(backup: tauri::State<Arc<Backup>>) -> backup::View {
+    backup.last()
+}
+
+/// Says how many model files were missing, if it restored.
+#[tauri::command]
+async fn back_up(app: tauri::AppHandle, action: backup::Action) -> Result<usize, String> {
+    let work = move || app.state::<Arc<Backup>>().act(action, &app.state::<Shared>().0, &project()?);
+    tauri::async_runtime::spawn_blocking(work).await.map_err(|e| e.to_string())?
 }
 
 /// The shapes in one of an item's model files, for `src/viewer.ts`.
@@ -78,6 +93,13 @@ fn database() -> Result<PathBuf, String> {
     Ok(file)
 }
 
+/// Where backups go unless the user chose. JOBVIEW_BACKUP: another folder; without it, a database of JOBVIEW_DB has
+/// none, so that trying things out can't end up among the real ones.
+fn backup_folder() -> Option<PathBuf> {
+    let given = std::env::var_os("JOBVIEW_BACKUP").map(PathBuf::from);
+    given.or_else(|| if std::env::var_os("JOBVIEW_DB").is_some() { None } else { backup::usual() })
+}
+
 /// Tells the page when another program has changed the database.
 fn watch(app: tauri::AppHandle) {
     std::thread::spawn(move || {
@@ -97,12 +119,19 @@ fn watch(app: tauri::AppHandle) {
 /// `jobview mcp`: see mcp.rs.
 pub fn serve_mcp() {
     let run = || {
-        let mut store = Store::open(&database()?)?;
+        let file = database()?;
+        let mut store = Store::open(&file)?;
         // The app's own plan may be newer than this program's.
         if store.is_new()? {
             store.load(&project()?)?;
         }
-        mcp::serve(&mut store)
+        let backup = Arc::new(Backup::new(file, backup_folder(), None));
+        let watcher = backup.clone();
+        std::thread::spawn(move || watcher.watch(|| ()));
+        mcp::serve(&mut store, &backup)?;
+        // What was recorded in the last second.
+        backup.run();
+        Ok::<(), String>(())
     };
     if let Err(e) = run() {
         eprintln!("jobview: {e}");
@@ -117,13 +146,18 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             theme::init(app.handle());
-            let mut store = Store::open(&database()?)?;
+            let file = database()?;
+            let (mut store, damaged) = backup::open(&file)?;
             store.load(&project()?)?;
             app.manage(Shared(Mutex::new(store)));
             watch(app.handle().clone());
+            let backup = Arc::new(Backup::new(file, backup_folder(), damaged));
+            app.manage(backup.clone());
+            let app = app.handle().clone();
+            std::thread::spawn(move || backup.watch(|| drop(app.emit("changed", ()))));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load, change, mesh, show, export, theme::set_theme]);
+        .invoke_handler(tauri::generate_handler![load, change, backup_state, back_up, mesh, show, export, theme::set_theme]);
 
     // The page carries out what is chosen.
     #[cfg(target_os = "macos")]

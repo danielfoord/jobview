@@ -1,6 +1,7 @@
 //! The back end over HTTP, for working on the pages in a browser with `npm run dev`.
 //! Listens on this machine only. Uses JOBVIEW_DB, or a database that is gone when it stops.
 
+use jobview_lib::backup::Backup;
 use jobview_lib::stepview;
 use jobview_lib::store::{Store, export};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -13,20 +14,25 @@ fn main() -> Result<(), String> {
         None => Store::in_memory()?,
     };
     store.load(&jobview_lib::project()?)?;
+    // JOBVIEW_BACKUP: a folder for backups. Without it there are none.
+    let backup = std::env::var_os("JOBVIEW_DB").map(|db| Backup::new(db.into(), std::env::var_os("JOBVIEW_BACKUP").map(Into::into), None));
     let port: u16 = std::env::var("PORT").ok().map_or(Ok(1430), |p| p.parse()).map_err(|e| format!("PORT: {e}"))?;
     let page = format!("http://127.0.0.1:{port}");
     let listener = TcpListener::bind(("127.0.0.1", port + 1)).map_err(|e| e.to_string())?;
     println!("Serving {page}, which needs `npm run dev`");
     let store = Mutex::new(store);
     std::thread::scope(|threads| {
+        if let Some(backup) = &backup {
+            threads.spawn(|| backup.watch(|| ()));
+        }
         for stream in listener.incoming().flatten() {
-            threads.spawn(|| answer(stream, &store, &page).unwrap_or_else(|e| eprintln!("{e}")));
+            threads.spawn(|| answer(stream, &store, backup.as_ref(), &page).unwrap_or_else(|e| eprintln!("{e}")));
         }
     });
     Ok(())
 }
 
-fn answer(mut stream: TcpStream, store: &Mutex<Store>, page: &str) -> std::io::Result<()> {
+fn answer(mut stream: TcpStream, store: &Mutex<Store>, backup: Option<&Backup>, page: &str) -> std::io::Result<()> {
     let mut reader = BufReader::new(stream.try_clone()?);
     let (mut length, mut origin) = (0, String::new());
     let mut line = String::new();
@@ -43,7 +49,7 @@ fn answer(mut stream: TcpStream, store: &Mutex<Store>, page: &str) -> std::io::R
     let mut body = vec![0; length.min(1 << 20)];
     reader.read_exact(&mut body)?;
     // Other pages open in the browser mustn't reach it.
-    let result = if origin == page { call(&body, store) } else { Err("Not from here.".into()) };
+    let result = if origin == page { call(&body, store, backup) } else { Err("Not from here.".into()) };
     let (code, text) = match result {
         Ok(bytes) => ("200 OK", bytes),
         Err(text) => ("400 Bad Request", text.into_bytes()),
@@ -52,8 +58,16 @@ fn answer(mut stream: TcpStream, store: &Mutex<Store>, page: &str) -> std::io::R
     stream.write_all(&text)
 }
 
-fn call(body: &[u8], store: &Mutex<Store>) -> Result<Vec<u8>, String> {
+fn call(body: &[u8], store: &Mutex<Store>, backup: Option<&Backup>) -> Result<Vec<u8>, String> {
     let mut args: serde_json::Value = serde_json::from_slice(body).map_err(|e| e.to_string())?;
+    let text = |v: serde_json::Value| Ok(v.to_string().into_bytes());
+    match (args["command"].as_str(), backup) {
+        (Some("backup_state"), Some(b)) => return text(serde_json::json!(b.last())),
+        (Some("backup_state"), None) => return text(serde_json::json!(jobview_lib::backup::View { state: jobview_lib::backup::Stand::Off, ..Default::default() })),
+        (Some("back_up"), Some(b)) => return text(b.act(serde_json::from_value(args["action"].take()).map_err(|e| e.to_string())?, store, &jobview_lib::project()?)?.into()),
+        (Some("back_up"), None) => return Err("Set JOBVIEW_DB to try backups.".into()),
+        _ => {}
+    }
     let mut store = store.lock().map_err(|e| e.to_string())?;
     let state = match args["command"].as_str() {
         Some("load") => store.state()?,

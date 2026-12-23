@@ -4,6 +4,7 @@
 //! database and the same rules as the window, which shows a change within a second. It never talks to GitHub: it
 //! says which issue everything belongs to, and the client does the rest.
 
+use crate::backup::{Backup, Stand};
 use crate::store::{Bought, Change, ItemView, OrderView, State, Status, Store, Wait};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -19,10 +20,11 @@ The project's GitHub issues hold the discussion; JobView holds what has been bou
 To compare the two, call `issues` and set it against `gh issue list` in the project's repository: an issue is ready to close when `settled` is true. \
 Several works orders and parts can share one issue. Read the issue's own acceptance criteria before proposing to close it, and ask the user first. \
 Record only what the user says or an issue shows has happened: never tick a step, record a purchase or set a price on a guess. \
+If the backup in `overview` is `found` and `fresh`, the database was lost: record nothing, and tell the user to open JobView and restore it. If the backup failed or has an `upload_error`, tell the user once. \
 An unknown price stays unknown. Nothing here orders anything.";
 
 /// Answers until the client closes the connection.
-pub fn serve(store: &mut Store) -> Res<()> {
+pub fn serve(store: &mut Store, backup: &Backup) -> Res<()> {
     let mut out = std::io::stdout().lock();
     for line in std::io::stdin().lock().lines() {
         let line = line.map_err(|e| e.to_string())?;
@@ -30,7 +32,7 @@ pub fn serve(store: &mut Store) -> Res<()> {
             continue;
         }
         let answer = match serde_json::from_str(&line) {
-            Ok(message) => answer(store, &message),
+            Ok(message) => answer(store, backup, &message),
             Err(e) => Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": e.to_string() } })),
         };
         if let Some(answer) = answer {
@@ -40,7 +42,7 @@ pub fn serve(store: &mut Store) -> Res<()> {
     Ok(())
 }
 
-fn answer(store: &mut Store, message: &Value) -> Option<Value> {
+fn answer(store: &mut Store, backup: &Backup, message: &Value) -> Option<Value> {
     // Without an id it's a notice, which gets no answer.
     let id = message.get("id")?;
     let params = &message["params"];
@@ -59,7 +61,7 @@ fn answer(store: &mut Store, message: &Value) -> Option<Value> {
         "tools/call" => {
             let arguments = if params["arguments"].is_null() { json!({}) } else { params["arguments"].clone() };
             // A refusal is for the model to read, so it isn't an error of the protocol.
-            let (text, refused) = match call(store, params["name"].as_str().unwrap_or_default(), arguments) {
+            let (text, refused) = match call(store, backup, params["name"].as_str().unwrap_or_default(), arguments) {
                 Ok(value) => (value.to_string(), false),
                 Err(e) => (e, true),
             };
@@ -84,7 +86,13 @@ fn tools() -> Value {
         })
     };
     json!([
-        tool("overview", "How the build stands: orders by status, what can start now, what is in progress, deliveries on their way, and the money.", json!({}), &[], true),
+        tool(
+            "overview",
+            "How the build stands: orders by status, what can start now, what is in progress, deliveries on their way, the money, and the backup.",
+            json!({}),
+            &[],
+            true
+        ),
         tool(
             "issues",
             "Everything in JobView by GitHub issue: its works orders and parts and how far they are. `settled` is true when all its orders are done and all its parts are here. Compare with `gh issue list`.",
@@ -205,12 +213,12 @@ struct Line {
     shop: Option<String>,
 }
 
-fn call(store: &mut Store, name: &str, mut arguments: Value) -> Res<Value> {
+fn call(store: &mut Store, backup: &Backup, name: &str, mut arguments: Value) -> Res<Value> {
     arguments.as_object_mut().ok_or("The arguments must be an object.")?.insert("tool".into(), name.into());
     let call: Call = serde_json::from_value(arguments).map_err(|e| e.to_string())?;
     let s = store.state()?;
     Ok(match call {
-        Call::Overview {} => overview(&s),
+        Call::Overview {} => overview(&s, backup),
         Call::Issues { issue } => issues(&s, issue),
         Call::ListOrders { status, stage, issue } => {
             let fits = |o: &&OrderView| {
@@ -377,7 +385,7 @@ fn part(s: &State, i: &ItemView) -> Value {
     })
 }
 
-fn overview(s: &State) -> Value {
+fn overview(s: &State, backup: &Backup) -> Value {
     let of = |status: Status| s.orders.iter().filter(move |o| o.status == status);
     let coming: Vec<_> = s
         .purchases
@@ -390,7 +398,7 @@ fn overview(s: &State) -> Value {
         "orders": { "waiting": of(Status::Waiting).count(), "ready": of(Status::Ready).count(), "started": of(Status::Started).count(), "done": of(Status::Done).count() },
         "ready": of(Status::Ready).map(|o| brief(s, o)).collect::<Vec<_>>(),
         "started": of(Status::Started).map(|o| brief(s, o)).collect::<Vec<_>>(),
-        "on_the_way": coming, "money": s.money,
+        "on_the_way": coming, "money": s.money, "backup": if backup.last().state == Stand::Checking { backup.run() } else { backup.last() },
     })
 }
 
@@ -426,6 +434,10 @@ fn issues(s: &State, only: Option<u32>) -> Value {
 mod tests {
     use super::*;
 
+    fn no_backup() -> Backup {
+        Backup::new(Default::default(), None, None)
+    }
+
     fn store() -> Store {
         let mut store = Store::in_memory().unwrap();
         store.load(&crate::project().unwrap()).unwrap();
@@ -433,7 +445,7 @@ mod tests {
     }
 
     fn ask(store: &mut Store, tool: &str, arguments: Value) -> Res<Value> {
-        let answer = answer(store, &json!({ "jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": { "name": tool, "arguments": arguments } })).unwrap();
+        let answer = answer(store, &no_backup(), &json!({ "jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": { "name": tool, "arguments": arguments } })).unwrap();
         assert_eq!(answer["id"], 7);
         let text = answer["result"]["content"][0]["text"].as_str().unwrap();
         if answer["result"]["isError"] == true { Err(text.into()) } else { Ok(serde_json::from_str(text).unwrap()) }
@@ -443,10 +455,10 @@ mod tests {
     fn it_greets_a_client_and_ignores_notices() {
         let mut s = store();
         let hello = |v: &str| json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": v } });
-        assert_eq!(answer(&mut s, &hello("2025-03-26")).unwrap()["result"]["protocolVersion"], "2025-03-26");
-        assert_eq!(answer(&mut s, &hello("2199-01-01")).unwrap()["result"]["protocolVersion"], VERSIONS[0]);
-        assert!(answer(&mut s, &json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).is_none());
-        assert_eq!(answer(&mut s, &json!({ "jsonrpc": "2.0", "id": 2, "method": "resources/list" })).unwrap()["error"]["code"], -32601);
+        assert_eq!(answer(&mut s, &no_backup(), &hello("2025-03-26")).unwrap()["result"]["protocolVersion"], "2025-03-26");
+        assert_eq!(answer(&mut s, &no_backup(), &hello("2199-01-01")).unwrap()["result"]["protocolVersion"], VERSIONS[0]);
+        assert!(answer(&mut s, &no_backup(), &json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).is_none());
+        assert_eq!(answer(&mut s, &no_backup(), &json!({ "jsonrpc": "2.0", "id": 2, "method": "resources/list" })).unwrap()["error"]["code"], -32601);
     }
 
     #[test]

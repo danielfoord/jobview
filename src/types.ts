@@ -111,3 +111,19 @@ export type Change =
   | { do: "folder"; path: string }
   | { do: "add_model"; item: string; path: string }
   | { do: "remove_model"; id: number };
+
+export interface Backup {
+  state: "checking" | "off" | "empty" | "saved" | "found" | "failed";
+  folder: string | null;
+  usual: string | null;
+  at: string | null;
+  holds: { done: number; started: number; purchases: number; prices: number; models: number } | null;
+  fresh: boolean;
+  versions: string[];
+  error: string | null;
+  uploaded: boolean | null;
+  upload_error: string | null;
+  damaged: string | null;
+}
+
+export type BackupAction = { do: "now" | "keep" | "usual" | "off" } | { do: "restore"; version: string | null } | { do: "folder"; path: string };

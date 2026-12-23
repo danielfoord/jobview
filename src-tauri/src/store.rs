@@ -219,7 +219,7 @@ pub struct Bought {
     pub supplier: String,
 }
 
-fn sql(e: rusqlite::Error) -> String {
+pub(crate) fn sql(e: rusqlite::Error) -> String {
     format!("Database: {e}")
 }
 
@@ -234,6 +234,20 @@ pub fn copy(from: &Path, to: &Path) -> Res<()> {
     Ok(())
 }
 
+/// A setting, by its name.
+pub(crate) fn get(db: &Connection, key: &str) -> Res<Option<String>> {
+    db.query_row("SELECT value FROM setting WHERE key = ?1", [key], |r| r.get(0)).optional().map_err(sql)
+}
+
+pub(crate) fn set(db: &Connection, key: &str, value: Option<&str>) -> Res<()> {
+    match value {
+        Some(value) => db.execute("INSERT INTO setting VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = ?2", [key, value]),
+        None => db.execute("DELETE FROM setting WHERE key = ?1", [key]),
+    }
+    .map_err(sql)?;
+    Ok(())
+}
+
 impl Store {
     pub fn open(file: &Path) -> Res<Self> {
         Self::with(Connection::open(file).map_err(sql)?, Some(file.with_extension("models")))
@@ -244,6 +258,22 @@ impl Store {
     }
 
     fn with(mut db: Connection, models: Option<PathBuf>) -> Res<Self> {
+        Self::migrate(&mut db)?;
+        Ok(Self { db, models })
+    }
+
+    pub(crate) fn db(&self) -> &Connection {
+        &self.db
+    }
+
+    /// Takes on everything in another database file. Programs that have this one open go on with the new content.
+    pub(crate) fn replace(&mut self, file: &Path) -> Res<()> {
+        // On the file, so that one from a newer JobView is refused before anything is lost.
+        Self::migrate(&mut Connection::open(file).map_err(sql)?)?;
+        self.db.restore("main", file, rusqlite::backup::NO_PROGRESS).map_err(sql)
+    }
+
+    fn migrate(db: &mut Connection) -> Res<()> {
         let version: i64 = db.pragma_query_value(None, "user_version", |r| r.get(0)).map_err(sql)?;
         let version = version as usize;
         if version > MIGRATIONS.len() {
@@ -255,7 +285,7 @@ impl Store {
             tx.pragma_update(None, "user_version", n as i64 + 1).map_err(sql)?;
             tx.commit().map_err(sql)?;
         }
-        Ok(Self { db, models })
+        Ok(())
     }
 
     /// Takes on a plan, if it isn't the one already here. Purchases, prices, notes and progress stay.

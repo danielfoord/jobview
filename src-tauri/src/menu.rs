@@ -38,6 +38,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                     &line()?,
                     &item("record", "Record Purchases…", Some("CmdOrCtrl+B"))?,
                     &item("export", "Save as Spreadsheet…", Some("Shift+CmdOrCtrl+E"))?,
+                    &item("backup", "Backup and Restore…", None)?,
                     &line()?,
                     &P::close_window(app, None)?,
                 ],

@@ -4,7 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { type Model, readModel } from "./model.ts";
-import type { Change, ModelFile, State } from "./types.ts";
+import type { Backup, BackupAction, Change, ModelFile, State } from "./types.ts";
 
 /** In a browser, `npm run browser` answers in place of the app. */
 async function answer(body: object): Promise<Response> {
@@ -23,6 +23,15 @@ export async function load(): Promise<State> {
 
 export async function change(change: Change): Promise<State> {
   return isTauri() ? invoke("change", { change }) : JSON.parse(await ask({ command: "change", change }));
+}
+
+export async function backup(): Promise<Backup> {
+  return isTauri() ? invoke("backup_state") : JSON.parse(await ask({ command: "backup_state" }));
+}
+
+/** Gives the number of model files that a restored backup lacked. */
+export async function backUp(action: BackupAction): Promise<number> {
+  return isTauri() ? invoke("back_up", { action }) : JSON.parse(await ask({ command: "back_up", action }));
 }
 
 /** False if the user closed the dialog. */
