@@ -1,0 +1,27 @@
+{
+  "name": "jobcard",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "app": "tauri dev",
+    "bundle": "tauri build",
+    "browser": "cargo run -q --manifest-path src-tauri/Cargo.toml --example serve",
+    "snapshot": "cargo run -q --manifest-path src-tauri/Cargo.toml --example snapshot --",
+    "test": "node --test \"src/**/*.test.ts\" && cargo test --manifest-path src-tauri/Cargo.toml",
+    "ci": "npm run build && npm test && cargo fmt --check --manifest-path src-tauri/Cargo.toml && cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-opener": "^2.7.3"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}

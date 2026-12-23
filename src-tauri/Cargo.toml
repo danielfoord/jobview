@@ -1,0 +1,38 @@
+[package]
+name = "jobcard"
+version = "0.1.0"
+description = "Parts lists, buying and works orders for a build"
+edition = "2024"
+rust-version = "1.85"
+
+[lib]
+name = "jobcard_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.44", features = ["bundled"] }
+toml = { version = "1", features = ["preserve_order"] }
+indexmap = { version = "2", features = ["serde"] }
+csv = "1"
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+quick-xml = "0.43"
+
+# The tests build the whole station: unoptimised, that takes most of a minute.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+strip = true
