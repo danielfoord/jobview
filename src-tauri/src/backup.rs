@@ -126,13 +126,16 @@ fn holds(db: &Connection) -> Res<Holds> {
 }
 
 fn is_fresh(db: &Connection) -> Res<bool> {
-    db.query_row(
-        "SELECT NOT EXISTS (SELECT 1 FROM order_state) AND NOT EXISTS (SELECT 1 FROM step_done) AND NOT EXISTS (SELECT 1 FROM price)
+    let nothing_done: bool = db
+        .query_row(
+            "SELECT NOT EXISTS (SELECT 1 FROM order_state) AND NOT EXISTS (SELECT 1 FROM step_done) AND NOT EXISTS (SELECT 1 FROM price)
             AND NOT EXISTS (SELECT 1 FROM purchase) AND NOT EXISTS (SELECT 1 FROM model)",
-        [],
-        |r| r.get(0),
-    )
-    .map_err(sql)
+            [],
+            |r| r.get(0),
+        )
+        .map_err(sql)?;
+    // A changed list is the user's work too.
+    Ok(nothing_done && store::is_untouched(db)?)
 }
 
 /// Changes with anything in the database, except the notes about the backup itself.
@@ -526,7 +529,7 @@ impl Backup {
 }
 
 /// A place for what is replaced: `backups` next to the database.
-fn aside(db: &Path, name: &str) -> Res<PathBuf> {
+pub(crate) fn aside(db: &Path, name: &str) -> Res<PathBuf> {
     let dir = db.with_file_name("backups");
     fs::create_dir_all(&dir).map_err(io(&dir))?;
     Ok(dir.join(format!("{name}.db")))

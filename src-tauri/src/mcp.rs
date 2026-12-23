@@ -5,7 +5,7 @@
 //! says which issue everything belongs to, and the client does the rest.
 
 use crate::backup::{Backup, Stand};
-use crate::store::{Bought, Change, ItemView, OrderView, State, Status, Store, Wait};
+use crate::store::{Bought, By, Change, ItemView, OrderView, State, Status, Store, Wait};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -21,10 +21,12 @@ To compare the two, call `issues` and set it against `gh issue list` in the proj
 Several works orders and parts can share one issue. Read the issue's own acceptance criteria before proposing to close it, and ask the user first. \
 Record only what the user says or an issue shows has happened: never tick a step, record a purchase or set a price on a guess. \
 If the backup in `overview` is `found` and `fresh`, the database was lost: record nothing, and tell the user to open JobView and restore it. If the backup failed or has an `upload_error`, tell the user once. \
-An unknown price stays unknown. Nothing here orders anything.";
+If `overview` lists `problems`, the parts list has a fault: tell the user once. \
+An unknown price stays unknown, and a total is only complete if `to_spend_complete` says so. Nothing here orders anything.";
 
 /// Answers until the client closes the connection.
 pub fn serve(store: &mut Store, backup: &Backup) -> Res<()> {
+    store.by = By::Mcp;
     let mut out = std::io::stdout().lock();
     for line in std::io::stdin().lock().lines() {
         let line = line.map_err(|e| e.to_string())?;
@@ -342,6 +344,7 @@ fn wait(s: &State, w: &Wait) -> String {
         Wait::Part { item, short, coming } if *coming > 0.0 => format!("{short} of {}, {coming} on the way", name(s, item)),
         Wait::Part { item, short, .. } => format!("{short} of {}", name(s, item)),
         Wait::Hold { text } => text.clone(),
+        Wait::Missing { key } => format!("{key}, which isn't in the list"),
     }
 }
 
@@ -398,7 +401,7 @@ fn overview(s: &State, backup: &Backup) -> Value {
         "orders": { "waiting": of(Status::Waiting).count(), "ready": of(Status::Ready).count(), "started": of(Status::Started).count(), "done": of(Status::Done).count() },
         "ready": of(Status::Ready).map(|o| brief(s, o)).collect::<Vec<_>>(),
         "started": of(Status::Started).map(|o| brief(s, o)).collect::<Vec<_>>(),
-        "on_the_way": coming, "money": s.money, "backup": if backup.last().state == Stand::Checking { backup.run() } else { backup.last() },
+        "on_the_way": coming, "money": s.money, "problems": s.problems.iter().map(|p| &p.text).collect::<Vec<_>>(), "backup": if backup.last().state == Stand::Checking { backup.run() } else { backup.last() },
     })
 }
 

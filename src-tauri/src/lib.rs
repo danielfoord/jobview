@@ -141,10 +141,7 @@ pub fn serve_mcp() {
     let run = || {
         let file = database()?;
         let mut store = Store::open(&file)?;
-        // The app's own plan may be newer than this program's.
-        if store.is_new()? {
-            store.load(&project()?)?;
-        }
+        store.load(&project()?)?;
         let backup = Arc::new(Backup::new(file, backup_folder(), None));
         let watcher = backup.clone();
         std::thread::spawn(move || watcher.watch(|| ()));

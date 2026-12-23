@@ -44,6 +44,12 @@ fn finish(s: &mut Store, key: &str) -> State {
 }
 
 #[test]
+fn nothing_is_wrong_with_the_plan() {
+    let s = store(&project()).state().unwrap();
+    assert_eq!(s.problems, []);
+}
+
+#[test]
 fn quantities_match_the_design() {
     let s = store(&project()).state().unwrap();
     // On the boards, then on the trial pieces.
@@ -152,7 +158,7 @@ fn a_later_order_keeps_an_earlier_one_from_being_undone() {
 fn a_new_plan_keeps_what_the_user_did() {
     let mut plan = project();
     let mut s = store(&plan);
-    assert!(!s.load(&plan).unwrap(), "the same plan again changes nothing");
+    assert!(!s.load(&plan).unwrap() && s.state().unwrap().offer.is_none(), "the same plan again changes nothing");
     s.change(buy("gpu", 1.0, Some(900.0), true)).unwrap();
     s.change(Change::Price { item: "mouse".into(), price: Some(25.0), supplier: "Shop".into(), url: "https://example.com/".into() }).unwrap();
     s.change(Change::Note { order: "frame".into(), text: "Ask about delivery".into() }).unwrap();
@@ -168,8 +174,9 @@ fn a_new_plan_keeps_what_the_user_did() {
     plan.orders.retain(|o| o.key != "ask-screens");
     plan.orders.iter_mut().find(|o| o.key == "ask-cdu").unwrap().steps.push("A new step".into());
     plan.items.iter_mut().filter(|i| i.gate.as_deref() == Some("ask-screens")).for_each(|i| i.gate = None);
-    assert!(s.load(&plan).unwrap());
-    let after = s.state().unwrap();
+    assert!(!s.load(&plan).unwrap());
+    assert!(s.state().unwrap().orders.iter().any(|o| o.order.key == "ask-screens"), "not before the user says so");
+    let after = s.change(Change::Plan { take: true }).unwrap();
     assert!(item(&after, "gpu").dropped);
     assert_eq!(after.money.spent, 900.0);
     assert_eq!(item(&after, "mouse").item.price, Some(25.0));
@@ -314,6 +321,7 @@ fn a_model_of_ones_own_is_a_copy() {
     plan.lines.retain(|l| l.child != "mouse");
     plan.orders.iter_mut().for_each(|o| _ = o.parts.shift_remove("mouse"));
     s.load(&plan).unwrap();
+    s.change(Change::Plan { take: true }).unwrap();
     assert!(item(&s.state().unwrap(), "mouse").dropped, "a new plan keeps it");
 
     s.change(Change::RemoveModel { id: m.id.unwrap() }).unwrap();
