@@ -1,27 +1,22 @@
-//! The rules of docs/domain-model.md that a list may break while it is unfinished. What breaks one is named, not refused.
+//! What a list may lack while it is unfinished. It is pointed out, and never stops a change.
 
-use crate::state::{ItemView, NEAR, OrderView, Problem};
-use crate::{Kind, step};
-use std::collections::{HashMap, HashSet};
+use super::{List, Problem};
+use crate::design::is_step;
+use crate::order::{Kind, OrderView};
+use crate::part::ItemView;
+use crate::values::NEAR;
+use std::collections::HashSet;
 use std::path::Path;
 
-struct List<'a> {
-    items: &'a [ItemView],
-    by_key: HashMap<&'a str, &'a ItemView>,
-    orders: &'a [OrderView],
-}
-
-/// `root`: the part that is the whole build.
-pub fn broken(items: &[ItemView], orders: &[OrderView], root: &str) -> Vec<Problem> {
-    let list = List { items, by_key: items.iter().map(|i| (i.item.key.as_str(), i)).collect(), orders };
-    let of_orders = orders.iter().flat_map(|o| match o.order.kind {
+pub(super) fn gaps(list: &List) -> Vec<Problem> {
+    let of_orders = list.orders.iter().flat_map(|o| match o.order.kind {
         Some(Kind::Print) => list.print(o),
         Some(Kind::Solder) => list.solder(o),
         Some(Kind::Assemble) => made_by(o, "puts something together").into_iter().collect(),
         Some(Kind::Decide | Kind::Design | Kind::Check) => list.makes_nothing(o),
         None => vec![],
     });
-    let mut all = list.made_and_taken(root);
+    let mut all = list.made_and_taken();
     all.extend(of_orders);
     all.extend(list.same_file());
     all.extend(list.names());
@@ -46,10 +41,6 @@ const ANOTHER_KIND: &str = "Take that out of the order, or give the order anothe
 const DESIGN_FILES: &str = "Add it to the part's `design_files` in parts.toml.";
 
 impl List<'_> {
-    fn name(&self, key: &str) -> String {
-        self.by_key.get(key).map_or(format!("`{key}`"), |i| i.item.name.clone())
-    }
-
     /// What it uses up, but for what isn't in the list: that is named already.
     fn uses(&self, o: &OrderView) -> Vec<&ItemView> {
         o.order.parts.keys().filter_map(|k| self.by_key.get(k.as_str()).copied()).collect()
@@ -60,7 +51,7 @@ impl List<'_> {
     }
 
     /// Rules 3 and 4.
-    fn made_and_taken(&self, root: &str) -> Vec<Problem> {
+    fn made_and_taken(&self) -> Vec<Problem> {
         let mut all = Vec::new();
         for i in self.items.iter().filter(|i| !i.item.retired) {
             let (key, name) = (&i.item.key, &i.item.name);
@@ -76,7 +67,7 @@ impl List<'_> {
                 _ => (),
             }
             let taken = i.needed > NEAR || self.orders.iter().any(|o| o.order.parts.contains_key(key) || o.order.needs.contains_key(key));
-            if !taken && !i.item.trial && key != root {
+            if !taken && !i.item.trial && *key != self.about.root {
                 let so = if i.item.made { "" } else { ", so it isn't on the buying list" };
                 all.push(of_item(i, format!("No works order takes {name}{so}."), "Add it to the parts of the works order that takes it, or retire it."));
             }
@@ -113,7 +104,7 @@ impl List<'_> {
             if !file.is_empty() && !i.models.iter().any(|m| m.name == file) {
                 all.push(of_item(i, format!("{} is printed from {file}, which isn't one of its design files.", i.item.name), DESIGN_FILES));
             }
-            if !i.models.iter().any(|m| step::is_step(Path::new(&m.name)) && !m.parts.is_empty()) {
+            if !i.models.iter().any(|m| is_step(Path::new(&m.name)) && !m.parts.is_empty()) {
                 let text = format!("{} has no STEP file that names what is printed, so nothing leads from the design to it.", i.item.name);
                 all.push(of_item(i, text, "Add the STEP file to the part's `design_files` in parts.toml, with the names in it under `parts`."));
             }
@@ -181,10 +172,10 @@ impl List<'_> {
         let kind = o.order.kind.map(|k| k.to_string()).unwrap_or_default();
         let mut all = Vec::new();
         if let Some(i) = &o.order.item {
-            all.push(of_order(o, format!("{} is of the kind {kind}, which makes nothing, but it makes {}.", o.title(), self.name(i)), "Give the order another kind."));
+            all.push(of_order(o, format!("{} is of the kind {kind}, which makes nothing, but it makes {}.", o.title(), self.item(i)), "Give the order another kind."));
         }
         if !o.order.parts.is_empty() {
-            let what: Vec<_> = o.order.parts.keys().map(|k| self.name(k)).collect();
+            let what: Vec<_> = o.order.parts.keys().map(|k| self.item(k)).collect();
             all.push(of_order(o, format!("{} is of the kind {kind}, which uses nothing up, but it takes {}.", o.title(), what.join(", ")), ANOTHER_KIND));
         }
         all
@@ -195,7 +186,7 @@ impl List<'_> {
         let mut all = Vec::new();
         for i in self.items.iter().filter(|i| !i.item.retired) {
             for m in i.models.iter().filter(|m| !m.parts.is_empty()) {
-                let Some(names) = m.path.as_ref().and_then(|p| step::names(Path::new(p), &m.version)) else { continue };
+                let Some(names) = self.disk.files.get(&m.name).and_then(|f| f.names.as_ref()) else { continue };
                 for part in m.parts.iter().filter(|p| !names.iter().any(|n| n.starts_with(p.as_str()))) {
                     let todo = "Correct the name under the part's `design_files` in parts.toml, or in the design.";
                     all.push(of_item(i, format!("{} is “{part}” in {}, but nothing there is called that.", i.item.name, m.name), todo));

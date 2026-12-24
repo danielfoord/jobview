@@ -3,7 +3,7 @@
 mod common;
 
 use common::Repository;
-use jobview_project::{PartState, Wait, near, read};
+use jobview_project::{Find, PartState, Wait, near, read};
 
 #[test]
 fn a_file_of_the_design_leads_to_its_project() {

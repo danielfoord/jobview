@@ -10,11 +10,10 @@ publish = false
 
 # StepView and BoardView build this too. Keep it small: no Tauri, and no model loader.
 [dependencies]
+jobview-domain = { path = "../domain" }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
 toml = { version = "1", features = ["preserve_order"] }
 indexmap = { version = "2", features = ["serde"] }
-chrono = { version = "0.4", default-features = false }
 
 [features]
 # Writing the files. JobView is the only program that does.

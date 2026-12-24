@@ -1,6 +1,7 @@
 //! Writing a project. Only with the feature `write`, which nobody but JobView switches on: it is the one that writes.
 
 use super::*;
+use jobview_domain::POUNDS;
 use std::collections::HashSet;
 use std::io::Write as _;
 use std::time::{Duration, Instant};

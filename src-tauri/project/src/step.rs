@@ -1,12 +1,9 @@
 //! The names in a STEP file, without its shapes.
 
+use jobview_domain::is_step;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
-
-pub fn is_step(file: &Path) -> bool {
-    file.extension().is_some_and(|e| e.eq_ignore_ascii_case("step") || e.eq_ignore_ascii_case("stp"))
-}
 
 type Names = Arc<Vec<String>>;
 
