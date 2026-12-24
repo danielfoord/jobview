@@ -198,7 +198,8 @@ An update is only installed if it is signed with JobView's own key. On Linux, a 
 Any part can show a STEP, STL, OBJ or 3MF file, to turn and zoom.
 
 - **The design's files** are read where they are [in the repository](#beside-the-design), so they always match what is checked out.
-- **Your own**, for any part: "Add a file…", or drop it on the window. It is copied into the project.
+- **Your own**, for any part: "Add a file…", or drop it on the window. A file from the design's repository is linked: it stays where it is. Any other is copied into the project.
+- **A copy that isn't what the design has** is pointed out: a file of the same name in the repository has other contents. Replace the copy with that file, and JobView links it.
 - A part that sits in a bigger assembly is shown in orange, with the rest see-through.
 - **Open in StepView** opens the file there and selects the part. That needs a StepView that knows `stepview://` links; an older one just opens the file. On Windows and Linux the file opens in the app that your system has for it, without selecting.
 - **Open in BoardView** shows the circuit board that a STEP file was exported from, in [BoardView](https://github.com/danielfoord/boardview). It is there if a `.kicad_pcb` with the same name is in the same folder or the one above, inside the repository. There is nothing to set up. A part or a works order whose own file is a KiCad file (`.kicad_pcb`, `.kicad_sch` or `.kicad_pro`) has it too. On Windows and Linux it opens in the app that your system has for such files.

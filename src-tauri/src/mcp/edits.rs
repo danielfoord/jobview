@@ -23,7 +23,10 @@ pub fn changes() -> Value {
         "properties": { "part": part, "quantity": number("For all that the order makes together. 0 takes the part out"), "used_up": { "type": "boolean", "description": "false for a tool, or a roll that does for every order. As it was if left out" } },
     } });
     let model = json!({ "type": ["integer", "string"], "description": "Its `model` from get_part. May be left out if there is only one" });
-    let path = text("The whole path of a STEP, STL, OBJ or 3MF file on this computer. JobView copies it into the project");
+    let path = text(
+        "A STEP, STL, OBJ, 3MF or KiCad file. One in the design's repository, by its path from `design_folder` or its whole path, is linked: JobView always shows it as it is there. Any other, by its whole path, is copied into the project, and a KiCad file can't be",
+    );
+    let names = json!({ "type": "array", "items": { "type": "string" }, "description": "Only for a file of the design: which things in it are this part, by the start of their names in the STEP file. JobView shows them in orange. Left out: the whole file, or as it was if it is the same file" });
     let one = |what: &str, about: &str, required: &[&str], properties: Value| {
         let mut all = json!({ "do": { "const": what } });
         all.as_object_mut().unwrap().extend(properties.as_object().unwrap().clone());
@@ -92,11 +95,21 @@ pub fn changes() -> Value {
             json!({ "order": order, "part": part, "text": text("Markdown. Empty removes them"), "add": { "type": "boolean", "description": "true: under what is there. false if left out" },
                 "was": text("What they were when you read them. The change is refused if somebody has changed them since") })
         ),
-        one("add_model", "A 3D model for a part.", &["part", "path"], json!({ "part": part, "path": path })),
-        one("replace_model", "Another file in place of one.", &["part", "path"], json!({ "part": part, "model": model, "path": path })),
+        one(
+            "add_model",
+            "A file that shows a part. Link the design's own file rather than a copy of it.",
+            &["part", "path"],
+            json!({ "part": part, "path": path, "names": names })
+        ),
+        one(
+            "replace_model",
+            "Another file in place of one, or the same one with other names.",
+            &["part", "path"],
+            json!({ "part": part, "model": model, "path": path, "names": names })
+        ),
         one(
             "remove_model",
-            "Takes a model off a part. The project's copy is deleted; files of the design stay where they are.",
+            "Takes a model off a part. A copy in the project is deleted. Of a file of the design, only the link goes.",
             &["part"],
             json!({ "part": part, "model": model })
         ),

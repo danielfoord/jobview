@@ -80,6 +80,10 @@ JobView refuses a change that breaks a rule marked **must**. For the others, suc
 4. A part is taken by some order, or is a trial piece or the project's own part. A retired part is taken by none.
 5. An order that takes something made in the same stage is listed after the order that makes it. This follows from what it takes, without `after`.
 
+**Files**
+
+12. A file of the design is linked, not copied, so that a part always shows what the design has. A file from elsewhere is copied into the project. A copy with the name of a file of the design, but other contents, is pointed out.
+
 **`print`**
 
 6. One order is one print file, and one print file has one order. To print it twice, the order has a quantity. The exception is a first one that has to be tried before the second: see below.

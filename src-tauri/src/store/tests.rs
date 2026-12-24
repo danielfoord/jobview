@@ -410,6 +410,97 @@ fn model_files_are_added_replaced_and_removed() {
 }
 
 #[test]
+fn a_file_of_the_design_is_linked_and_any_other_copied() {
+    let mut s = observatory();
+    let root = s.path().parent().unwrap().to_path_buf();
+    let file = |name: &str, text: &str| {
+        let file = root.join(name);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, text).unwrap();
+        file.to_string_lossy().into_owned()
+    };
+    let shown = |s: &State, key: &str| {
+        let i = s.parts.iter().find(|i| i.part.key == key).unwrap();
+        i.models.iter().map(|m| (m.name.clone(), m.parts.join("+"), m.id.is_none())).collect::<Vec<_>>()
+    };
+    let link = |name: &str, parts: &str| (name.to_string(), parts.to_string(), true);
+    let whole = file("rig/rig.step", "#1=PRODUCT('seat','seat','',());#2=PRODUCT('mouse mat','mouse mat','',());");
+
+    // By its whole path, or from the design's folder.
+    let d = done(&mut s, json!([{ "do": "add_model", "part": "mouse", "path": whole, "names": ["mouse"] }]));
+    assert!(d.says[0].ends_with("linked to rig/rig.step of the design, as mouse") && d.doubts.is_empty(), "{:?} {:?}", d.says, d.doubts);
+    assert_eq!(shown(&d.state, "mouse"), [link("rig/rig.step", "mouse")]);
+    assert!(!s.path().join("models/mouse").exists(), "no copy");
+    assert!(refused(&mut s, json!([{ "do": "add_model", "part": "mouse", "path": "rig/rig.step" }])).contains("already"));
+
+    // A newer one shows without doing anything.
+    let version = |s: &State| s.parts.iter().find(|i| i.part.key == "mouse").unwrap().models[0].version.clone();
+    file("rig/rig.step", "#1=PRODUCT('mouse mat, wide','mouse mat, wide','',());");
+    assert_ne!(version(&s.state().unwrap()), version(&d.state));
+
+    // The same file again keeps its names, unless others are given. One that isn't in it is a doubt.
+    let d = done(
+        &mut s,
+        json!([{ "do": "add_model", "part": "mouse", "path": "panel/panel.step" }, { "do": "replace_model", "part": "mouse", "model": "rig/rig.step", "path": "rig/../rig/rig.step" }]),
+    );
+    assert_eq!(shown(&d.state, "mouse"), [link("rig/rig.step", "mouse"), link("panel/panel.step", "")], "in its place");
+    let d = done(&mut s, json!([{ "do": "replace_model", "part": "mouse", "model": "rig/rig.step", "path": "rig/rig.step", "names": ["cat"] }]));
+    assert!(d.doubts.iter().any(|d| d.contains("“cat”")), "{:?}", d.doubts);
+
+    // From elsewhere it is a copy, also with a link in the design that leads there. That has no names.
+    let outside = folder("elsewhere");
+    let theirs = outside.join("mouse.stl").to_string_lossy().into_owned();
+    std::fs::write(&theirs, "theirs").unwrap();
+    assert!(refused(&mut s, json!([{ "do": "add_model", "part": "mouse", "path": theirs, "names": ["mouse"] }])).contains("Leave out the names"));
+    for not in ["rig/none.step", "../elsewhere.step", "rig"] {
+        assert!(refused(&mut s, json!([{ "do": "add_model", "part": "mouse", "path": not }])).contains("The design has no file"), "{not}");
+    }
+    file("rig/notes.txt", "");
+    assert!(refused(&mut s, json!([{ "do": "add_model", "part": "mouse", "path": "rig/notes.txt" }])).contains("can be linked"));
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&theirs, root.join("rig/mouse.stl")).unwrap();
+    let from = if cfg!(unix) { root.join("rig/mouse.stl").to_string_lossy().into_owned() } else { theirs };
+    let d = done(&mut s, json!([{ "do": "add_model", "part": "mouse", "path": from }]));
+    assert_eq!(shown(&d.state, "mouse")[0], ("mouse.stl".into(), String::new(), false));
+    // Another part's copy is no file of the design.
+    let copy = s.path().join("models/mouse/mouse.stl").to_string_lossy().into_owned();
+    let d = done(&mut s, json!([{ "do": "add_model", "part": "camera", "path": copy }]));
+    assert!(shown(&d.state, "camera").contains(&("mouse.stl".into(), String::new(), false)));
+
+    // A link goes, and the file stays.
+    let d = done(&mut s, json!([{ "do": "remove_model", "part": "mouse", "model": "rig/rig.step" }]));
+    assert!(d.says[0].ends_with("no longer linked to rig/rig.step"), "{:?}", d.says);
+    assert!(root.join("rig/rig.step").exists());
+    std::fs::remove_dir_all(outside).unwrap();
+}
+
+#[test]
+fn an_old_copy_of_a_file_of_the_design_is_pointed_out_until_it_is_a_link() {
+    let mut s = observatory();
+    let root = s.path().parent().unwrap().to_path_buf();
+    let copy = s.path().join("models/mouse/rig.step");
+    for file in [&copy, &root.join("rig/rig.step"), &root.join("node_modules/x/rig.step"), &root.join("other/.git/x"), &root.join("other/rig.step")] {
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, "one").unwrap();
+    }
+    let told = |s: &Kept| s.state().unwrap().problems.into_iter().map(|p| p.text).filter(|t| t.contains("copy of")).collect::<Vec<_>>();
+    assert!(told(&s).is_empty(), "it is the same");
+    // As long, so only the contents tell.
+    std::fs::write(root.join("rig/rig.step"), "two").unwrap();
+    std::fs::File::options().write(true).open(root.join("rig/rig.step")).unwrap().set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(5)).unwrap();
+    let all = told(&s);
+    assert!(all.len() == 1 && all[0].ends_with("has a copy of rig.step, but the design's rig/rig.step is different."), "{all:?}");
+    // Another of that name is what was copied.
+    std::fs::create_dir_all(root.join("old")).unwrap();
+    std::fs::write(root.join("old/rig.step"), "one").unwrap();
+    assert!(told(&s).is_empty());
+    std::fs::remove_dir_all(root.join("old")).unwrap();
+    let d = done(&mut s, json!([{ "do": "replace_model", "part": "mouse", "path": "rig/rig.step" }]));
+    assert!(d.says[0].ends_with("rig.step replaced: linked to rig/rig.step of the design"), "{:?}", d.says);
+    assert!(told(&s).is_empty() && !copy.exists());
+}
+
+#[test]
 fn a_window_that_is_open_sees_what_another_program_changed_on_every_screen() {
     let window = store(&plan());
     let mut other = Kept(Store::open(window.path(), &window.data), PathBuf::new());

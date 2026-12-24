@@ -31,7 +31,7 @@ pub const MAIN: &str = "jobview.toml";
 const PARTS: &str = "parts.toml";
 const PURCHASES: &str = "purchases.toml";
 const ORDERS: &str = "orders";
-const MODELS: &str = "models";
+pub(crate) const MODELS: &str = "models";
 /// The newest that this reads. 2: a works order can have a `kind`, and a part a `material` or `bare_board`.
 const FORMAT: i64 = 2;
 

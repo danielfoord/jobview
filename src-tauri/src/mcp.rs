@@ -498,7 +498,7 @@ fn whole_part(s: &State, i: &PartView) -> Value {
     v["problems"] = json!(s.problems.iter().filter(|p| p.part.as_ref() == Some(&i.part.key)).map(|p| &p.text).collect::<Vec<_>>());
     v["replaced_by"] = json!(i.part.replaced_by.as_ref().map(|k| name(s, k)));
     v["models"] = json!(
-        i.models.iter().map(|m| json!({ "model": m.id.map_or(json!(m.name), |id| json!(id)), "file": m.name, "there": m.path.is_some(), "board": m.board })).collect::<Vec<_>>()
+        i.models.iter().map(|m| json!({ "model": m.id.map_or(json!(m.name), |id| json!(id)), "file": m.name, "is": if m.id.is_some() { "copy in the project" } else { "link to the design" }, "names": m.parts, "there": m.path.is_some(), "board": m.board })).collect::<Vec<_>>()
     );
     v
 }

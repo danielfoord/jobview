@@ -58,6 +58,9 @@ pub struct Disk {
     pub order_files: HashMap<String, Option<String>>,
     /// The board that belongs to a model in the project, by the whole path of the model.
     pub boards: HashMap<PathBuf, String>,
+    /// Models in the project of which the design has a file with the same name and other contents: the whole path of the
+    /// model, and the path in the design.
+    pub outdated: HashMap<PathBuf, String>,
 }
 
 #[derive(Debug, Clone, Default)]

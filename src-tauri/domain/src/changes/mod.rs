@@ -38,6 +38,10 @@ pub trait World {
     /// Other when the file has changed. An error if it can't be read.
     fn version_of(&self, file: &Path) -> Res<String>;
 
+    /// The path in the design of a file that is there, whether given whole or from the design's folder. None if it is
+    /// somewhere else, or among the project's own copies.
+    fn in_design(&self, file: &Path) -> Option<String>;
+
     /// What a project comes to, with its files as they are now.
     fn state(&self, project: &Project) -> State;
 }
@@ -104,7 +108,7 @@ pub enum Change {
     Unbuy {
         id: i64,
     },
-    /// Copies a model file into the project.
+    /// Links a file of the design, or copies any other into the project.
     AddModel {
         part: String,
         path: String,
@@ -145,14 +149,18 @@ pub enum Edit {
         order: String,
     },
     SetComments(Comments),
+    /// Links a file of the design, or copies any other into the project.
     AddModel {
         part: String,
         path: String,
+        /// Which parts of the design's file it is: those whose name starts with one of these.
+        names: Option<Vec<String>>,
     },
     ReplaceModel {
         part: String,
         model: Option<ModelRef>,
         path: String,
+        names: Option<Vec<String>>,
     },
     RemoveModel {
         part: String,
@@ -216,7 +224,7 @@ fn record(p: &mut Project, now: &State, change: Change, world: &impl World) -> R
         Change::Buy { lines, date, arrived } => buying::buy(p, now, lines, date, arrived),
         Change::Arrive { ids, date } => buying::arrive(p, ids, date),
         Change::Unbuy { id } => buying::unbuy(p, id),
-        Change::AddModel { part, path } => models::add_model(p, listed(&part)?, &path, world).map(drop),
+        Change::AddModel { part, path } => models::add_model(p, listed(&part)?, &path, None, world).map(drop),
         Change::RemoveModel { id } => {
             let of = now.parts.iter().find(|i| i.models.iter().any(|m| m.id == Some(id))).ok_or("There is no such model file.")?;
             models::drop_model(p, of, Some(ModelRef::Id(id))).map(drop)
@@ -237,21 +245,18 @@ fn edit(p: &mut Project, now: &State, edit: Edit, world: &impl World) -> Res<Str
         Edit::ChangeOrder(change) => orders::change_order(p, now, change),
         Edit::RemoveOrder { order } => orders::take_off(p, now, &order),
         Edit::SetComments(c) => comments::comment(p, now, c),
-        Edit::AddModel { part, path } => {
+        Edit::AddModel { part, path, names } => {
             let i = any_part(now, &part)?;
-            let name = models::add_model(p, i, &path, world)?;
-            Ok(format!("{}: model file {name} added", i.part.name))
+            Ok(format!("{}: {}", i.part.name, models::add_model(p, i, &path, names, world)?))
         }
-        Edit::ReplaceModel { part, model, path } => {
+        Edit::ReplaceModel { part, model, path, names } => {
             let i = any_part(now, &part)?;
-            let old = models::drop_model(p, i, model)?;
-            let name = models::add_model(p, i, &path, world)?;
-            Ok(format!("{}: model file {old} replaced by {name}", i.part.name))
+            Ok(format!("{}: {}", i.part.name, models::replace_model(p, i, model, &path, names, world)?))
         }
         Edit::RemoveModel { part, model } => {
             let i = any_part(now, &part)?;
-            let old = models::drop_model(p, i, model)?;
-            Ok(format!("{}: model file {old} removed", i.part.name))
+            let (old, link) = models::drop_model(p, i, model)?;
+            Ok(if link.is_some() { format!("{}: no longer linked to {old}", i.part.name) } else { format!("{}: model file {old} removed", i.part.name) })
         }
     }
 }

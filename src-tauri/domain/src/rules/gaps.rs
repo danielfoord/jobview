@@ -20,6 +20,7 @@ pub(super) fn gaps(list: &List) -> Vec<Problem> {
     all.extend(of_orders);
     all.extend(list.same_file());
     all.extend(list.names());
+    all.extend(list.copies());
     all
 }
 
@@ -179,6 +180,17 @@ impl List<'_> {
             all.push(of_order(o, format!("{} is of the kind {kind}, which uses nothing up, but it takes {}.", o.title(), what.join(", ")), ANOTHER_KIND));
         }
         all
+    }
+
+    /// Copies of a file of the design that has changed since, or that were never the same.
+    fn copies(&self) -> Vec<Problem> {
+        let own = self.parts.iter().filter(|i| !i.part.retired).flat_map(|i| i.models.iter().filter(|m| m.id.is_some()).map(move |m| (i, m)));
+        let old = own.filter_map(|(i, m)| Some((i, m, self.disk.outdated.get(Path::new(m.path.as_ref()?))?)));
+        old.map(|(i, m, file)| {
+            let text = format!("{} has a copy of {}, but the design's {file} is different.", i.part.name, m.name);
+            of_item(i, text, "Replace the copy with that file: JobView then links it, and always shows it as it is. Or give the copy another name.")
+        })
+        .collect()
     }
 
     /// Names that aren't in the STEP file where they are looked for.

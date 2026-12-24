@@ -1,11 +1,12 @@
 //! Looks up the files that a project names, for the domain, which has no disk.
 
 use crate::boards::board_of;
-use crate::files::{design, version};
+use crate::copies::outdated;
+use crate::files::{MODELS, design, version};
 use crate::step;
 use jobview_domain::{Disk, OnDisk, Project, is_kicad};
 use std::fs::{canonicalize, metadata};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// `folder`: where the project is.
 pub fn look(p: &Project, folder: &Path) -> Disk {
@@ -36,5 +37,25 @@ pub fn look(p: &Project, folder: &Path) -> Disk {
     for f in p.models.values().flatten() {
         disk.boards.extend(board(&f.path).map(|b| (f.path.clone(), b)));
     }
+    let copies: Vec<_> = p.models.values().flatten().map(|f| f.path.as_path()).collect();
+    let inside_it = |f: PathBuf| Some(slashes(f.strip_prefix(design).ok()?));
+    disk.outdated = outdated(&copies, design, folder).into_iter().filter_map(|(copy, file)| Some((copy, inside_it(file)?))).collect();
     disk
+}
+
+/// The path of a file in the design, if it is there. `file`: its whole path, or from the design's folder. None for the
+/// project's own copies, and for a link that leads out of the design.
+pub fn in_design(project: &Path, file: &Path) -> Option<String> {
+    let design = canonicalize(design(project)).ok()?;
+    let real = canonicalize(design.join(file)).ok().filter(|f| f.is_file())?;
+    if canonicalize(project.join(MODELS)).is_ok_and(|own| real.starts_with(own)) {
+        return None;
+    }
+    // On macOS and Linux a name can have these, but a path in a project's files can't.
+    Some(slashes(real.strip_prefix(design).ok()?)).filter(|f| !f.contains([':', '\\']))
+}
+
+/// As the project's files write it, on Windows too.
+fn slashes(path: &Path) -> String {
+    path.iter().map(|p| p.to_string_lossy()).collect::<Vec<_>>().join("/")
 }

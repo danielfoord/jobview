@@ -7,7 +7,7 @@ import { draw, drawDetail, drawMain } from "./draw.ts";
 import { today } from "./format.ts";
 import { drawNav, drawStatus } from "./frame.ts";
 import { partOf, project, take } from "./project.ts";
-import type { Change } from "./types.ts";
+import type { Change, ModelFile } from "./types.ts";
 import { chosen, past, ui } from "./ui.ts";
 
 /** Reads how the project stands in git. Nobody waits for it. */
@@ -86,11 +86,19 @@ export function back(): void {
 
 export async function addModel(part: string, path: string | null): Promise<void> {
   if (!path) return;
+  const was = partOf(part).models;
   if (!(await apply({ do: "add_model", part, path }, false))) return;
-  const name = path.split(/[\\/]/).pop();
-  chosen.set(part, Math.max(partOf(part).models.findIndex((m) => m.id !== null && m.name === name), 0));
+  showNew(part, was, "Added");
+}
+
+/** Shows the model that a part has now and hadn't before, and says whether it is a copy. */
+export function showNew(part: string, was: ModelFile[], done: string): void {
+  const now = partOf(part).models;
+  const n = now.findIndex((m) => !was.some((w) => w.id === m.id && w.name === m.name));
+  if (n < 0) chosen.delete(part);
+  else chosen.set(part, n);
   draw();
-  say("Added. The project has its own copy.");
+  say(n < 0 ? `${done}.` : now[n]!.id === null ? `${done}. It is linked, so it always shows the design's file.` : `${done}. The project has its own copy.`);
 }
 
 export async function exportList(): Promise<void> {
