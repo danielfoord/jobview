@@ -60,6 +60,25 @@ export function unknowns({ unpriced = 0, foreign = 0, undesigned = 0 }): string 
   return [unpriced && `${unpriced} without a price`, foreign && `${foreign} not priced in pounds`, undesigned && `${undesigned} not designed`].filter(Boolean).join(", ");
 }
 
+type Stock = Pick<Item, "key" | "pack" | "bought" | "arrived" | "free">;
+
+/**
+ * What to buy so that all of these orders can start: each part once, with the packs that do for all of them together,
+ * and the orders that lack it. In the order of the work. `buy`: what an order lacks by itself.
+ */
+export function shopping<I extends Stock, O extends Pick<Order, "parts" | "needs">>(waiting: { o: O; buy: I[] }[]): { i: I; packs: number; for: O[] }[] {
+  const all = new Map<string, { i: I; for: O[] }>();
+  for (const { o, buy } of waiting) for (const i of buy) all.set(i.key, { i, for: [...(all.get(i.key)?.for ?? []), o] });
+  return [...all.values()].map((of) => {
+    const { key, pack, bought, arrived, free } = of.i;
+    // Another of these orders may have enough by itself, and still take some of it.
+    const used = waiting.reduce((t, { o }) => t + (o.parts[key] ?? 0), 0);
+    const most = Math.max(0, ...waiting.map(({ o }) => o.needs[key] ?? 0));
+    const short = Math.max(used - free, most - arrived) - (bought - arrived);
+    return { ...of, packs: Math.ceil(short / pack - 1e-6) };
+  });
+}
+
 type Priced = Pick<Item, "price" | "sources" | "packs_to_buy">;
 
 /** Its price is known, but not in pounds. It is shown as quoted and is in no total. */

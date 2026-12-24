@@ -10,7 +10,7 @@ import { after, fillThumbs } from "./thumbs.ts";
 import type { Change, Claude, Item, Order, Source, State, Status } from "./types.ts";
 import { offerUpdates } from "./updates.ts";
 import { Viewer } from "./viewer.ts";
-import { STATUS, isForeign, mainAction, nextSteps, priced, stateText, tickedTotal, total, unknowns, unpricedOf } from "./work.ts";
+import { STATUS, isForeign, mainAction, nextSteps, priced, shopping, stateText, tickedTotal, total, unknowns, unpricedOf } from "./work.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const [nav, tools, list, main, detail, status, message] = [$("nav"), $("tools"), $("list"), $("main"), $("detail"), $("status"), $("message")];
@@ -118,11 +118,15 @@ function next(): Html {
   const is = (s: Status) => all.filter((o) => o.status === s);
   const { spent_complete, to_spend_complete } = state.money;
   // Orders that nothing but shopping holds up, with nothing on the list that has to wait.
-  const wanted = is("waiting").flatMap((o) => {
+  const waiting = is("waiting").flatMap((o) => {
     about(o.name);
     const l = lacks(o);
-    return l.buy.length && l.now.length === l.buy.length && !l.make.length && !l.orders.length && !l.holds.length && !l.gone.length ? [{ o, l }] : [];
+    return l.now.length === l.buy.length && (l.buy.length || l.coming.length) && !l.make.length && !l.orders.length && !l.holds.length && !l.gone.length
+      ? [{ o, buy: l.buy.map((p) => p.i), coming: l.coming.map((p) => p.i) }]
+      : [];
   });
+  const buy = shopping(waiting);
+  const named = (of: Item[]) => (of.length > 2 ? plural(of.length, "part") : of.map((i) => i.name).join(" and "));
   const holds = is("waiting").filter((o) => o.hold);
   const { spent, to_spend, unpriced, foreign, undesigned, paid_unknown } = state.money;
   const made = (o: Order) => (o.makes ? items.get(o.makes) : undefined);
@@ -137,14 +141,18 @@ function next(): Html {
       <div class="col">
         ${is("started").length > 0 && card("In progress", is("started").map((o) => html`<ul class="rows">${row(o, `${o.steps.filter((s) => s.done).length} of ${plural(o.steps.length, "step")}`)}</ul><ol class="steps" aria-label="Next steps of ${orderNumber(o.number)}">${nextSteps(o.steps).map((n) => stepRow(o, n))}</ol>`))}
         ${card("Ready to start", is("ready").length ? html`<ul class="rows">${is("ready").map((o) => row(o, o.stage))}</ul>` : none(all.length ? "Nothing. Everything left waits for parts or other orders." : "No works orders yet. Add the first one in Works orders."))}
+        ${waiting.length > 0 && card("Waiting for parts", html`<ul class="rows">${waiting.map(({ o, buy, coming }) => row(o, and(buy.length > 0 && named(buy), coming.length > 0 && `${named(coming)} on the way`)))}</ul>`)}
         ${holds.length > 0 && card("Not designed yet", html`<ul class="rows">${holds.map((o) => html`<li data-order="${o.key}"><span class="grow">${orderLink(o)}<br /><span class="muted">${o.hold}</span></span></li>`)}</ul>`)}
       </div>
       <div class="col">
         ${deliveries()}
-        ${card("Buy next", wanted.length ? html`<ul class="rows">${wanted.map(({ o, l }) => row(o, `${plural(l.buy.length, "part")}, ${priced(l.cost, l.unknown)}`))}</ul>` : none("Nothing right now."), html`<span class="plain">All that these orders lack</span>`)}
+        ${card("Buy next", buy.length ? html`<ul class="rows">${buy.map(buyRow)}</ul>` : none("Nothing right now."), buy.length > 0 && html`<span class="plain">${total(buy.map(({ i, packs }) => ({ ...i, packs_to_buy: packs })))}</span><button data-tick-parts="${buy.map(({ i }) => i.key).join("\n")}">Tick ${buy.length === 1 ? "it" : `these ${buy.length}`} in Buying</button>`)}
       </div>
     </div>`;
 }
+
+/** A part to buy, and the works orders that wait for it. */
+const buyRow = ({ i, packs: n, for: of }: { i: Item; packs: number; for: Order[] }) => html`<li data-item="${i.key}">${thumb(i)}<span class="grow">${itemLink(i)} ${sourceBadge(i)}<br /><span class="muted">For ${and(...of.slice(0, 6).map((o) => html`<button class="link number" data-order="${o.key}" title="${o.name}">${orderNumber(o.number)}</button>`), of.length > 6 && `${of.length - 6} more`)}</span></span><span class="muted">${packs(i, n)}, ${isForeign(i) ? quote(i.sources[0]!) + (n > 1 ? " each" : "") : i.price === null ? "no price" : money(i.price * n)}${i.packs_to_buy > n && html`<br />${packs(i, i.packs_to_buy)} for the whole build`}</span></li>`;
 
 /** A step to tick. */
 const stepRow = (o: Order, n: number) => html`<li><label><input type="checkbox" data-step="${n}" data-of="${o.key}" ${o.steps[n]!.done && html`checked`} ${o.status !== "started" && html`disabled`} /><span>${prose(o.steps[n]!.text)}</span></label></li>`;
@@ -842,6 +850,11 @@ document.addEventListener("click", async (event) => {
   } else if (d.tickOrder) {
     basket.clear();
     for (const { i } of lacks(orderOf(d.tickOrder)).now) basket.add(i.key);
+    filter.buying = "ticked";
+    go({ page: "buying" });
+  } else if (d.tickParts) {
+    basket.clear();
+    for (const k of d.tickParts.split("\n")) basket.add(k);
     filter.buying = "ticked";
     go({ page: "buying" });
   } else if ("untick" in d) {

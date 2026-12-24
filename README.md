@@ -15,7 +15,7 @@ with the same code, and opens them there.
 
 | Page | Shows |
 |---|---|
-| What's next | Orders you can start, orders that only wait for shopping, and the money |
+| What's next | Orders you can start, what to buy so that more can, and the money |
 | Works orders | Every job in order. Each has a page: its steps, what it waits for, its parts, its model and your comments |
 | Buying | Everything to buy, by kind or shop. Tick several to record them together; mark a whole delivery as arrived |
 | Bill of materials | What goes into what, and what each costs |
