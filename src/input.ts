@@ -1,6 +1,6 @@
 // What the user clicks, writes, ticks and drops.
 
-import { addModel, apply, back, chooseModel, exportList, gitDo, go, goTo, lookAtGit, openInBoardView, openInStepView, openLog, say, select } from "./act.ts";
+import { addModel, apply, back, chooseModel, exportList, gitDo, go, goTo, lookAtGit, openInBoardView, openInStepView, openLog, say, select, showNew } from "./act.ts";
 import * as api from "./api.ts";
 import * as changes from "./changes.ts";
 import { openClaude } from "./claude.ts";
@@ -161,12 +161,11 @@ document.addEventListener("click", async (event) => {
   } else if ("waiting" in d) {
     await edit.openWaiting();
   } else if (d.replaceModel) {
-    const { id, name } = project.parts.get(d.replaceModel)!.models[Number(d.n)]!;
+    const was = project.parts.get(d.replaceModel)!.models;
+    const { id, name } = was[Number(d.n)]!;
     const path = await api.pickModel(`Another model in place of ${name}`);
     if (path && await apply({ do: "edit", edits: [{ do: "replace_model", part: d.replaceModel, model: id ?? name, path }] })) {
-      chosen.delete(d.replaceModel);
-      draw();
-      say("Replaced. The project has its own copy.");
+      showNew(d.replaceModel, was, "Replaced");
     }
   } else if (d.addModel) {
     await chooseModel(d.addModel);

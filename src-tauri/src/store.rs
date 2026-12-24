@@ -120,6 +120,10 @@ impl World for Store {
         if there.is_file() { Ok(project::version(&there)) } else { Err(format!("{} isn't a file.", file.display())) }
     }
 
+    fn in_design(&self, file: &Path) -> Option<String> {
+        project::in_design(self.path(), file)
+    }
+
     fn state(&self, project: &Project) -> State {
         self.view(project)
     }
