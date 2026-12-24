@@ -4,7 +4,8 @@
 //! and by the same rules as the window, which shows a change within a second.
 
 use crate::project::Kind;
-use crate::store::{Bought, Change, Done, ItemView, OrderView, POUNDS, Quote, Source, State, Status, Store, Wait, find_order, find_part, today};
+use crate::project::{Bought, Change, ItemView, OrderView, POUNDS, Quote, Source, State, Status, Wait, find_order, find_part};
+use crate::store::{Done, Store, today};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};

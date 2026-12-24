@@ -35,8 +35,8 @@ The [README](README.md#working-on-it) has the way to run it in a browser and a m
 - For changes to the interface, add screenshots in the light and the dark theme.
 - Colours are variables at the top of `src/styles.css`. The greys are StepView's, the orange is JobView's own, and
   amber only means "selected".
-- What a project comes to, and what is wrong with it, is worked out in `src-tauri/domain`, which touches no files.
-  `src-tauri/project` reads and writes them. Which changes are allowed is in `src-tauri/src/store.rs`. The pages only show what they send. [docs/domain-model.md](docs/domain-model.md) has the rules.
+- What a project comes to, what is wrong with it, and which changes are allowed is worked out in `src-tauri/domain`, which touches no files.
+  `src-tauri/project` reads and writes them. The pages only show what they send. [docs/domain-model.md](docs/domain-model.md) has the rules.
 - The files of a project have to stay readable. If their format changes, raise `FORMAT` in
   `src-tauri/project/src/files.rs`,
   still read the older one, and say it in the README. Never change the migrations in `src-tauri/src/import.rs`.

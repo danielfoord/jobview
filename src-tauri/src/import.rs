@@ -5,7 +5,8 @@
 //! anything differs the new folder is emptied again.
 
 use crate::project::{About, DesignFile, ModelFile, Order, POUNDS, Part, Progress, Project, Purchase, Search, Source, Step, is_key, order_key, version};
-use crate::store::{State, Status, Store};
+use crate::project::{State, Status};
+use crate::store::Store;
 use indexmap::IndexMap;
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};

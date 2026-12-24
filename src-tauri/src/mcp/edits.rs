@@ -1,6 +1,6 @@
 //! `change_list`: one tool for every change to the list itself, so that several are made together or not at all.
 
-use crate::store::Edit;
+use crate::project::Edit;
 use serde_json::{Value, json};
 
 type Res<T> = Result<T, String>;

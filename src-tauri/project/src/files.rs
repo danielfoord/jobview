@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 #[cfg(feature = "write")]
 mod write;
 #[cfg(feature = "write")]
-pub use write::{lock, new_key};
+pub use write::lock;
 
 type Res<T> = Result<T, String>;
 

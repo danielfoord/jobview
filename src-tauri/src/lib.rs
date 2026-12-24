@@ -8,6 +8,7 @@ mod mcp;
 mod menu;
 mod process;
 pub mod settings;
+pub mod spreadsheets;
 pub mod stepview;
 pub mod store;
 mod theme;
@@ -16,11 +17,12 @@ mod updates;
 /// The files, states and rules, which StepView and BoardView read with too.
 pub use jobview_project as project;
 
+use project::{Change, State};
 use serde::Serialize;
 use settings::Settings;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
-use store::{Change, State, Store};
+use store::Store;
 use tauri::{Emitter, Manager};
 
 /// As in tauri.conf.json. Names the folder with the data.
@@ -204,7 +206,7 @@ fn show_board(shared: tauri::State<Shared>, of: store::BoardOf) -> Result<(), St
 /// Writes a list as a CSV file, where the user chose in the save dialog.
 #[tauri::command]
 fn export(shared: tauri::State<Shared>, what: String, path: String) -> Result<(), String> {
-    let text = store::export(&shared.with(|s| s.state())?, &what)?;
+    let text = spreadsheets::export(&shared.with(|s| s.state())?, &what)?;
     // The mark at the start makes Excel read £ and × correctly.
     std::fs::write(&path, format!("\u{feff}{text}")).map_err(|e| format!("Can't write {path}: {e}"))
 }
