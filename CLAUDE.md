@@ -4,8 +4,10 @@ Read [README.md](README.md) first.
 
 - Tools come from Devbox: `devbox run test`, `dev`, `build`, `browser`.
 - Run `CI=true devbox run test` before committing.
-- All rules live in `src-tauri/src/store.rs`. The pages only show what it sends.
-- A project is a folder of TOML files: README, "The files". `project.rs` reads and writes them.
+- What the words mean, and which rules hold, is in [docs/domain-model.md](docs/domain-model.md).
+- The files, the states and what is wrong with a list are in the library `src-tauri/project`. StepView and BoardView read with it too, so it stays without Tauri and without the model loader, and writes only with the feature `write`.
+- Which changes are allowed is in `src-tauri/src/store.rs`. The pages only show what it sends.
+- A project is a folder of TOML files: README, "The files". `src-tauri/project/src/files.rs` reads them, and `files/write.rs` writes them.
 - Try things on a copy, with `JOBVIEW_PROJECT` and `JOBVIEW_DATA` set. Never run a development build on the user's own project.
 - Never change a migration in `import.rs`: it reads databases that people still have.
 - Never invent a price. Leave it out, and the app counts it as unknown.

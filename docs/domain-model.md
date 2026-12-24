@@ -2,7 +2,7 @@
 
 What JobView, [StepView](https://github.com/danielfoord/stepview) and [BoardView](https://github.com/danielfoord/boardview) mean by a part, a print, a board and a works order, and which rules hold.
 
-**Status: a proposal.** What isn't built yet is marked *new*.
+What isn't built yet is marked *new*. [The epic](https://github.com/danielfoord/jobview/issues/50) has the work.
 
 ## Things
 
@@ -58,7 +58,7 @@ The kind of a made part is never stored: it follows from the works order. So the
 | `assemble` | An assembly | Any parts |
 | `check` | Nothing | Nothing |
 
-An order without a kind still works, and only the rules for every order apply to it. That is also the place for work that none of these fit, such as sawing.
+An order without a kind still works, and only the rules for every order apply to it. That is also the place for work that none of these fit, such as sawing: there is no kind for work by hand until a project needs one.
 
 ## State
 
@@ -70,7 +70,7 @@ Worked out by JobView, the same in all three programs.
 
 ## Rules
 
-JobView refuses a change that breaks a rule marked **must**. For the others it says what is wrong and goes on working, since a list is often unfinished. The same goes for a file that was edited by hand.
+JobView refuses a change that breaks a rule marked **must**. For the others, such as a print that takes a screw, it says what is wrong and goes on working, since a list is often unfinished. The same goes for a file that was edited by hand.
 
 **Every order and part**
 
@@ -103,8 +103,8 @@ Each program knows its own names. A design file connects them to a part.
 
 | Program | What you click | How it finds the part |
 |---|---|---|
-| StepView | A body with a name, in a STEP file | The part whose design file is this file and names this body. If a print and an assembly both do, the print: the smallest wins |
-| BoardView | A component such as `U3`, on a KiCad board | Its `MPN` field is the `mpn` of a part. *New:* a component without one, such as a resistor, goes by value and footprint, which the part lists under `fits` |
+| StepView | A body with a name, in a STEP file | The part whose design file is this file and names this body. If a print and an assembly both do, the print: the smallest wins. Between others, the one with the longer name |
+| BoardView | A component such as `U3`, on a KiCad board | Its `MPN` field is the `mpn` of a part. *New:* a component without one, such as a resistor, goes by value and footprint, which the part lists under `fits`. Who made a resistor doesn't matter |
 | Printer | A print file | The order whose `file` it is |
 
 ## Who does what
@@ -112,14 +112,8 @@ Each program knows its own names. A design file connects them to a part.
 - **JobView** is the only program that writes. It holds the data, checks the rules and works out the states.
 - **StepView and BoardView** read. *New:* for what you click they show the part, its state and the order that makes or takes it, and open it in JobView with a `jobview://` link. They find the project as JobView does: in the repository that the file is in.
 - Without a project, both work as they do now.
-- The names, the format of the files and the rules are written once, in a library in this repository. *New:* the others use it at a fixed commit, as JobView does with StepView's model loader.
+- The names, the format of the files and what they come to are written once, in [a library in this repository](../src-tauri/project/src/lib.rs). Reading and writing are apart, and only JobView takes the writing. *New:* the others use it at a fixed commit, as JobView does with StepView's model loader.
 
 ## Not in the model yet
 
 Printers, spools and what is left on them, and the result of a print. They belong to [taking a print order to a printer](https://github.com/danielfoord/jobview/issues/41).
-
-## To decide
-
-1. **`fits` for resistors and capacitors**, or give every component in KiCad an MPN? Suggested: `fits`, since the maker of a resistor doesn't matter.
-2. **Should a wrong print be refused, or only pointed out?** Suggested: pointed out, so that an unfinished order can be saved.
-3. **Is a kind needed for work by hand**, such as sawing or drilling? Suggested: not until a project needs it.
