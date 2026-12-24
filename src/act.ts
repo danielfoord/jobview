@@ -1,0 +1,117 @@
+// What the user can do on more than one page: change the project, and go somewhere else.
+
+import * as api from "./api.ts";
+import * as changes from "./changes.ts";
+import { detail, main, message } from "./dom.ts";
+import { draw, drawDetail, drawMain } from "./draw.ts";
+import { today } from "./format.ts";
+import { drawNav, drawStatus } from "./frame.ts";
+import { partOf, project, take } from "./project.ts";
+import type { Change } from "./types.ts";
+import { chosen, past, ui } from "./ui.ts";
+
+/** Reads how the project stands in git. Nobody waits for it. */
+export async function lookAtGit(): Promise<void> {
+  try {
+    if (!(await changes.look(ui.page === "commits"))) return;
+    drawNav();
+    if (ui.page === "commits" && !main.contains(document.activeElement)) drawMain();
+    else drawStatus();
+  } catch (e) {
+    api.log(`Git can't be asked. ${e}`);
+  }
+}
+
+export async function gitDo(what: "init" | "commit" | "push" | "remote"): Promise<void> {
+  say("");
+  const draw = () => {
+    drawNav();
+    drawMain();
+  };
+  await changes.act(what, draw).then((text) => text && say(text), (e) => say(String(e), true));
+}
+
+export function say(text: string, bad = false): void {
+  message.textContent = text;
+  message.classList.toggle("bad", bad);
+  message.hidden = !text;
+}
+
+/** False if it was refused. */
+export async function apply(change: Change, redraw = true): Promise<boolean> {
+  say("");
+  try {
+    take(await api.change(change));
+    void lookAtGit();
+  } catch (e) {
+    say(String(e), true);
+    if (redraw) draw();
+    return false;
+  }
+  if (redraw) {
+    // Drawing again would lose the place of someone using the keyboard.
+    const at = document.activeElement as HTMLElement | null;
+    const { step, of } = at?.dataset ?? {};
+    draw();
+    if (step) main.querySelector<HTMLElement>(`[data-step="${step}"][data-of="${of}"]`)?.focus();
+  }
+  return true;
+}
+
+export function select(key: string | null, where: string | null = null): void {
+  [ui.selected, ui.spot, ui.removing] = [key, where, null];
+  drawMain();
+  drawDetail();
+  detail.scrollTop = 0;
+}
+
+/** Shows another page or order. Back returns to this one. */
+export function go(to: { page?: string; openOrder?: string | null; selected?: string | null }, remember = true): void {
+  if (remember) past.push({ page: ui.page, openOrder: ui.openOrder, selected: ui.selected });
+  if (to.page && to.page !== ui.page) ui.search = "";
+  ui.page = to.page ?? ui.page;
+  ui.openOrder = to.openOrder === undefined ? ui.openOrder : to.openOrder;
+  [ui.selected, ui.spot, ui.removing] = [to.selected ?? null, null, null];
+  draw();
+  if (remember) [main, ...main.querySelectorAll(".col")].forEach((e) => (e.scrollTop = 0));
+  document.querySelector("#list .on, #main tr.on")?.scrollIntoView({ block: "nearest" });
+}
+
+export const goTo = (order: string, remember = true) => go({ page: "orders", openOrder: order }, remember);
+
+export function back(): void {
+  const to = past.pop();
+  if (to) go(to, false);
+}
+
+export async function addModel(part: string, path: string | null): Promise<void> {
+  if (!path) return;
+  if (!(await apply({ do: "add_model", part, path }, false))) return;
+  const name = path.split(/[\\/]/).pop();
+  chosen.set(part, Math.max(partOf(part).models.findIndex((m) => m.id !== null && m.name === name), 0));
+  draw();
+  say("Added. The project has its own copy.");
+}
+
+export async function exportList(): Promise<void> {
+  if (ui.page === "next" || ui.page === "commits") return say("Open the list that you want to save.");
+  try {
+    if (await api.exportList(ui.page, `${project.state.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-")}-${ui.page}-${today()}.csv`)) say("Saved.");
+  } catch (e) {
+    say(String(e), true);
+  }
+}
+
+export async function openInStepView(part: string, n: number): Promise<void> {
+  say("");
+  await api.showInStepView(part, n).catch((e) => say(String(e), true));
+}
+
+export async function openInBoardView(of: Parameters<typeof api.showInBoardView>[0]): Promise<void> {
+  say("");
+  await api.showInBoardView(of).catch((e) => say(String(e), true));
+}
+
+export const chooseModel = async (part: string) => addModel(part, await api.pickModel(`A model of ${partOf(part).name}`));
+
+export const openLog = () => api.showLog().catch((e) => say(String(e)));
