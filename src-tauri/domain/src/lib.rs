@@ -23,7 +23,7 @@ pub use changes::{Bought, Change, Changed, Comments, Edit, ModelRef, Need, NewOr
 pub use costs::{Cost, Money};
 pub use design::{DesignFile, Disk, ModelFile, ModelView, OnDisk, is_kicad, is_model, is_step};
 pub use order::{Kind, Order, OrderView, Progress, Status, Step, Wait, number_of, order_key};
-pub use part::{ItemView, Part, PartState, Search};
+pub use part::{Part, PartState, PartView, Search};
 pub use project::{About, Project};
 pub use purchase::Purchase;
 pub use rules::{CORRECT_IT, Problem};

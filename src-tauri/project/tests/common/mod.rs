@@ -59,11 +59,11 @@ impl Repository {
     }
 
     pub fn part_of(&self, file: &str, name: &str) -> Option<String> {
-        self.state().part_of(&self.0.join(file), name).map(|i| i.item.key.clone())
+        self.state().part_of(&self.0.join(file), name).map(|i| i.part.key.clone())
     }
 
     pub fn progress(&self, part: &str) -> Option<PartState> {
         let state = self.state();
-        state.progress(state.items.iter().find(|i| i.item.key == part).unwrap())
+        state.progress(state.parts.iter().find(|i| i.part.key == part).unwrap())
     }
 }

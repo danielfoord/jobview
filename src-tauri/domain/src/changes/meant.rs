@@ -4,7 +4,7 @@
 
 use super::Res;
 use crate::order::{Order, OrderView};
-use crate::part::{ItemView, Part};
+use crate::part::{Part, PartView};
 use crate::{Project, State};
 
 pub fn number(o: &OrderView) -> String {
@@ -30,23 +30,23 @@ pub fn find_order<'a>(s: &'a State, asked: &str) -> Res<&'a OrderView> {
 }
 
 /// Of the parts that `fits` lets through, which `kind` names.
-pub fn find_part<'a>(s: &'a State, asked: &str, kind: &str, fits: impl Fn(&ItemView) -> bool) -> Res<&'a ItemView> {
+pub fn find_part<'a>(s: &'a State, asked: &str, kind: &str, fits: impl Fn(&PartView) -> bool) -> Res<&'a PartView> {
     let low = asked.trim().to_lowercase();
-    let all = || s.items.iter().filter(|i| fits(i));
-    all().find(|i| i.item.key == asked).or_else(|| all().find(|i| i.item.name.to_lowercase() == low)).ok_or_else(|| {
-        let near: Vec<_> = all().filter(|i| !low.is_empty() && i.item.name.to_lowercase().contains(&low)).take(8).map(|i| i.item.name.as_str()).collect();
+    let all = || s.parts.iter().filter(|i| fits(i));
+    all().find(|i| i.part.key == asked).or_else(|| all().find(|i| i.part.name.to_lowercase() == low)).ok_or_else(|| {
+        let near: Vec<_> = all().filter(|i| !low.is_empty() && i.part.name.to_lowercase().contains(&low)).take(8).map(|i| i.part.name.as_str()).collect();
         if near.is_empty() { format!("There is no {kind} {asked}.") } else { format!("Which one: {}?", near.join("; ")) }
     })
 }
 
-pub(crate) fn any_part<'a>(s: &'a State, asked: &str) -> Res<&'a ItemView> {
+pub(crate) fn any_part<'a>(s: &'a State, asked: &str) -> Res<&'a PartView> {
     find_part(s, asked, "part", |_| true)
 }
 
 /// For something that is to use it from now on.
-pub(crate) fn live_part<'a>(s: &'a State, asked: &str) -> Res<&'a ItemView> {
+pub(crate) fn live_part<'a>(s: &'a State, asked: &str) -> Res<&'a PartView> {
     let i = any_part(s, asked)?;
-    if i.item.retired { Err(format!("{} is retired. Bring it back first.", i.item.name)) } else { Ok(i) }
+    if i.part.retired { Err(format!("{} is retired. Bring it back first.", i.part.name)) } else { Ok(i) }
 }
 
 /// One whose parts and place in the order of work can still change.
@@ -86,7 +86,7 @@ pub(crate) fn above_zero(v: f64, what: &str) -> Res<f64> {
 /// As the others are written, if there is one like it.
 pub(crate) fn category(s: &State, given: &str) -> Res<String> {
     let given = given.trim();
-    let mut all: Vec<_> = s.items.iter().filter(|i| !i.item.made).map(|i| &i.item.category).collect();
+    let mut all: Vec<_> = s.parts.iter().filter(|i| !i.part.made).map(|i| &i.part.category).collect();
     all.sort();
     all.dedup();
     if given.is_empty() {
@@ -98,8 +98,8 @@ pub(crate) fn category(s: &State, given: &str) -> Res<String> {
 /// `but`: the part that is to have the name.
 pub(crate) fn free_name(s: &State, name: &str, but: &str) -> Res<String> {
     let name = filled(name, "The name")?;
-    match s.items.iter().find(|i| i.item.key != but && i.item.name.to_lowercase() == name.to_lowercase()) {
-        Some(i) if i.item.retired => Err(format!("{name} is there already, but retired. Bring it back instead.")),
+    match s.parts.iter().find(|i| i.part.key != but && i.part.name.to_lowercase() == name.to_lowercase()) {
+        Some(i) if i.part.retired => Err(format!("{name} is there already, but retired. Bring it back instead.")),
         Some(_) => Err(format!("There is already a part called {name}.")),
         None => Ok(name),
     }

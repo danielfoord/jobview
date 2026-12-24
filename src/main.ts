@@ -7,7 +7,7 @@ import { about, lookUp, screen } from "./screen.ts";
 import * as begin from "./start.ts";
 import { themeButton } from "./theme.ts";
 import { after, fillThumbs } from "./thumbs.ts";
-import type { Change, Claude, Item, Kind, Order, Source, State, Status } from "./types.ts";
+import type { Change, Claude, Part, Kind, Order, Source, State, Status } from "./types.ts";
 import { offerUpdates } from "./updates.ts";
 import { Viewer } from "./viewer.ts";
 import { KIND, STATUS, isForeign, mainAction, nextSteps, priced, shopping, stateText, tickedTotal, total, unknowns, unpricedOf } from "./work.ts";
@@ -20,9 +20,9 @@ const claudeBox = $<HTMLDialogElement>("claude");
 const problemsBox = $<HTMLDialogElement>("problems");
 
 let state!: State;
-let items = new Map<string, Item>();
+let parts = new Map<string, Part>();
 let orders = new Map<string, Order>();
-const itemOf = (key: string) => lookUp(items, "part", key);
+const partOf = (key: string) => lookUp(parts, "part", key);
 const orderOf = (key: string) => lookUp(orders, "works order", key);
 let page = "next";
 /** The works order that is showing. */
@@ -44,7 +44,7 @@ const basket = new Set<string>();
 /** Which of its model files each part shows. */
 const chosen = new Map<string, number>();
 /** Which of a part's sources is in the form, or a new one. The first if none was chosen. */
-let editing: { item: string; source: number | "new" } | null = null;
+let editing: { part: string; source: number | "new" } | null = null;
 /** The part that gets a note on what was searched. */
 let searching: string | null = null;
 /** The comments that are being written, and what they were. */
@@ -65,17 +65,17 @@ const ICONS: Record<string, string> = {
 
 const badge = (s: Status) => html`<span class="badge ${s}">${STATUS[s]}</span>`;
 const orderLink = (o: Order) => html`<button class="link" data-order="${o.key}"><span class="number">${orderNumber(o.number)}</span> ${o.name}</button>`;
-const itemLink = (i: Item) => html`<button class="link" data-item="${i.key}">${i.name}</button>`;
-const thumb = (i: Item | undefined) => html`<span class="thumb" ${i?.models.some((m) => m.path && !m.flat) && html`data-thumb="${i.key}"`}></span>`;
+const partLink = (i: Part) => html`<button class="link" data-part="${i.key}">${i.name}</button>`;
+const thumb = (i: Part | undefined) => html`<span class="thumb" ${i?.models.some((m) => m.path && !m.flat) && html`data-thumb="${i.key}"`}></span>`;
 const card = (title: string, body: Value, more: Value = "") => html`<section class="card"><div class="head"><span>${title}</span>${more}</div>${body}</section>`;
 const none = (text: string) => html`<p class="pad muted">${text}</p>`;
 const and = (...of: Value[]) => of.filter(Boolean).flatMap((v, n) => (n ? [", ", v] : [v]));
 /** Text with `code` in it. */
 const prose = (text: string) => text.split("`").map((t, n) => (n % 2 ? html`<code>${t}</code>` : html`${t}`));
 const makers = (key: string) => [...orders.values()].filter((o) => o.makes === key);
-const coming = (i: Item) => (i.made ? 0 : i.bought - i.arrived);
+const coming = (i: Part) => (i.made ? 0 : i.bought - i.arrived);
 
-function costText(i: Item, times = 1): Html {
+function costText(i: Part, times = 1): Html {
   const { known, unpriced, foreign } = i.cost;
   const rest = unknowns(i.cost);
   if (!known && rest) return html`<span class="muted">${i.made ? (unpriced || foreign ? rest : "not designed yet") : isForeign(i) ? quote(i.sources[0]!) + (i.pack === 1 ? "" : ` for ${amount(i.pack, i.unit)}`) : "no price"}</span>`;
@@ -92,11 +92,11 @@ function commentsCard(of: { order: string } | { part: string }, text: string): H
 }
 
 /** Marks a part that nobody knows where to buy. */
-const sourceBadge = (i: Item) => i.no_source && html`<span class="badge started" title="${i.searched ? `Searched on ${day(i.searched.on)}. ${i.searched.note}` : "There is no shop and no link for it yet"}">${i.searched ? "nothing found" : "no source"}</span>`;
+const sourceBadge = (i: Part) => i.no_source && html`<span class="badge started" title="${i.searched ? `Searched on ${day(i.searched.on)}. ${i.searched.note}` : "There is no shop and no link for it yet"}">${i.searched ? "nothing found" : "no source"}</span>`;
 
 /** What an order still lacks: to be bought, on its way, or to be made. */
 function lacks(o: Order) {
-  const parts = o.waits.flatMap((w) => (w.kind === "part" ? [{ i: itemOf(w.item), short: w.short, buy: w.short - w.coming }] : []));
+  const parts = o.waits.flatMap((w) => (w.kind === "part" ? [{ i: partOf(w.part), short: w.short, buy: w.short - w.coming }] : []));
   const buy = parts.filter((p) => !p.i.made && p.buy > 1e-6).map((p) => ({ ...p, packs: Math.ceil(p.buy / p.i.pack - 1e-6) }));
   return {
     buy,
@@ -126,10 +126,10 @@ function next(): Html {
       : [];
   });
   const buy = shopping(waiting);
-  const named = (of: Item[]) => (of.length > 2 ? plural(of.length, "part") : of.map((i) => i.name).join(" and "));
+  const named = (of: Part[]) => (of.length > 2 ? plural(of.length, "part") : of.map((i) => i.name).join(" and "));
   const holds = is("waiting").filter((o) => o.hold);
   const { spent, to_spend, unpriced, foreign, undesigned, paid_unknown } = state.money;
-  const made = (o: Order) => (o.makes ? items.get(o.makes) : undefined);
+  const made = (o: Order) => (o.makes ? parts.get(o.makes) : undefined);
   const row = (o: Order, more: Value) => html`<li data-order="${o.key}">${thumb(made(o))}<span class="grow">${orderLink(o)}</span><span class="muted">${more}</span></li>`;
   return html`
     <dl class="totals">
@@ -152,7 +152,7 @@ function next(): Html {
 }
 
 /** A part to buy, and the works orders that wait for it. */
-const buyRow = ({ i, packs: n, for: of }: { i: Item; packs: number; for: Order[] }) => html`<li data-item="${i.key}">${thumb(i)}<span class="grow">${itemLink(i)} ${sourceBadge(i)}<br /><span class="muted">For ${and(...of.slice(0, 6).map((o) => html`<button class="link number" data-order="${o.key}" title="${o.name}">${orderNumber(o.number)}</button>`), of.length > 6 && `${of.length - 6} more`)}</span></span><span class="muted">${packs(i, n)}, ${isForeign(i) ? quote(i.sources[0]!) + (n > 1 ? " each" : "") : i.price === null ? "no price" : money(i.price * n)}${i.packs_to_buy > n && html`<br />${packs(i, i.packs_to_buy)} for the whole build`}</span></li>`;
+const buyRow = ({ i, packs: n, for: of }: { i: Part; packs: number; for: Order[] }) => html`<li data-part="${i.key}">${thumb(i)}<span class="grow">${partLink(i)} ${sourceBadge(i)}<br /><span class="muted">For ${and(...of.slice(0, 6).map((o) => html`<button class="link number" data-order="${o.key}" title="${o.name}">${orderNumber(o.number)}</button>`), of.length > 6 && `${of.length - 6} more`)}</span></span><span class="muted">${packs(i, n)}, ${isForeign(i) ? quote(i.sources[0]!) + (n > 1 ? " each" : "") : i.price === null ? "no price" : money(i.price * n)}${i.packs_to_buy > n && html`<br />${packs(i, i.packs_to_buy)} for the whole build`}</span></li>`;
 
 /** A step to tick. */
 const stepRow = (o: Order, n: number) => html`<li><label><input type="checkbox" data-step="${n}" data-of="${o.key}" ${o.steps[n]!.done && html`checked`} ${o.status !== "started" && html`disabled`} /><span>${prose(o.steps[n]!.text)}</span></label></li>`;
@@ -163,10 +163,10 @@ const atLeast = html`<small>at least </small>`;
 /** What is on its way, by shop and day. */
 function deliveries(): Html[] {
   const by = Map.groupBy(state.purchases.filter((p) => !p.arrived_on), (p) => `${p.shop}\n${p.ordered_on}`);
-  return [...by.values()].map((of) => about(items.get(of[0]!.part)?.name ?? of[0]!.part) ?? card(`On its way: ${of[0]!.shop || "shop not noted"}, ${day(of[0]!.ordered_on)}`, html`<ul class="rows">${of.map((p) => {
-    const i = items.get(p.part);
+  return [...by.values()].map((of) => about(parts.get(of[0]!.part)?.name ?? of[0]!.part) ?? card(`On its way: ${of[0]!.shop || "shop not noted"}, ${day(of[0]!.ordered_on)}`, html`<ul class="rows">${of.map((p) => {
+    const i = parts.get(p.part);
     if (!i) return html`<li><span class="grow bad">${p.part}: not in the parts list</span></li>`;
-    return html`<li data-item="${i.key}">${thumb(i)}<span class="grow">${itemLink(i)}</span><span class="muted">${amount(p.quantity, i.unit)}</span><button class="small" data-arrive="${p.id}">Arrived</button></li>`;
+    return html`<li data-part="${i.key}">${thumb(i)}<span class="grow">${partLink(i)}</span><span class="muted">${amount(p.quantity, i.unit)}</span><button class="small" data-arrive="${p.id}">Arrived</button></li>`;
   })}</ul>`, of.length > 1 && html`<button class="small" data-arrive="${of.map((p) => p.id).join(" ")}">All ${of.length} arrived</button>`));
 }
 
@@ -208,8 +208,8 @@ function ordersList(): Html {
   })}`;
 }
 
-function shownItems(): Item[] {
-  const pick: Record<string, (i: Item) => boolean> = {
+function shownParts(): Part[] {
+  const pick: Record<string, (i: Part) => boolean> = {
     buy: (i) => i.packs_to_buy > 0,
     ticked: (i) => basket.has(i.key),
     way: (i) => coming(i) > 0,
@@ -218,75 +218,75 @@ function shownItems(): Item[] {
     unsourced: (i) => i.no_source,
     all: () => true,
   };
-  return state.items.filter((i) => !i.made && pick[filter.buying!]!(i) && found(i.name, i.mpn, i.supplier, i.category));
+  return state.parts.filter((i) => !i.made && pick[filter.buying!]!(i) && found(i.name, i.mpn, i.shop, i.category));
 }
 
 /** Under the list while something is ticked, whichever parts it shows. */
-const tickedBar = () => basket.size > 0 && html`<div class="ticked-bar" role="group" aria-label="Ticked parts"><span>${plural(basket.size, "part")} ticked</span><span class="amount grow">${tickedTotal([...basket].map((k) => itemOf(k)))}</span><button data-untick>Clear</button><button class="primary" data-record>Record…</button></div>`;
+const tickedBar = () => basket.size > 0 && html`<div class="ticked-bar" role="group" aria-label="Ticked parts"><span>${plural(basket.size, "part")} ticked</span><span class="amount grow">${tickedTotal([...basket].map((k) => partOf(k)))}</span><button data-untick>Clear</button><button class="primary" data-record>Record…</button></div>`;
 
 function buyingPage(): Html {
   const view = filter.buying!;
-  const shown = shownItems();
+  const shown = shownParts();
   if (view === "way") return html`<div class="col">${shown.length ? deliveries() : none("Nothing is on its way.")}</div>`;
   if (!shown.length) return none(view === "ticked" ? "Nothing is ticked. Tick what you bought to record it together." : "None.");
   const dash = html`<span class="muted">–</span>`;
-  const row = (i: Item) => about(i.name) ?? html`<tr data-item="${i.key}" class="${selected === i.key && "on"} ${basket.has(i.key) && "ticked"}" aria-selected="${String(selected === i.key)}">
+  const row = (i: Part) => about(i.name) ?? html`<tr data-part="${i.key}" class="${selected === i.key && "on"} ${basket.has(i.key) && "ticked"}" aria-selected="${String(selected === i.key)}">
     <td class="tick"><input type="checkbox" data-tick="${i.key}" tabindex="-1" aria-label="Tick ${i.name}" ${basket.has(i.key) && html`checked`} /></td>
     <td><div class="named">${thumb(i)}<span class="name" title="${i.name}">${i.name}</span>${i.retired ? html`<span class="badge">${retiredText(i)}</span>` : !i.released && i.packs_to_buy > 0 && html`<span class="badge started" title="Don't order it before this is done">after ${gateName(i)}</span>`}${sourceBadge(i)}</div></td>
-    <td class="muted name">${byShop ? i.category : i.supplier}</td>
+    <td class="muted name">${byShop ? i.category : i.shop}</td>
     <td class="n">${amount(i.needed, i.unit)}</td><td class="n">${i.arrived ? amount(i.arrived, i.unit) : dash}</td>
     <td class="n">${i.packs_to_buy ? packs(i, i.packs_to_buy) : dash}</td>
     <td class="n">${view === "unpriced" ? html`<input data-price="${i.key}" inputmode="decimal" placeholder="${i.pack === 1 ? "each" : `for ${amount(i.pack, i.unit)}`}" aria-label="Price of ${i.name}, £" />` : isForeign(i) ? html`<span title="Not in pounds, so not in the totals">${quote(i.sources[0]!)}</span>` : i.price === null ? dash : money(i.price)}</td>
     <td class="n">${i.price !== null && i.packs_to_buy > 0 && money(i.price * i.packs_to_buy)}</td></tr>`;
-  const groups = [...Map.groupBy(shown, (i) => (byShop ? i.supplier || "Shop not chosen" : i.category))];
+  const groups = [...Map.groupBy(shown, (i) => (byShop ? i.shop || "Shop not chosen" : i.category))];
   return html`<table class="pick"><thead><tr><th class="tick"></th><th>Part</th><th class="shop">${byShop ? "Kind" : "Shop"}</th><th class="n q">Needed</th><th class="n q">Here</th><th class="n q">To buy</th><th class="n p">Price</th><th class="n p">Cost</th></tr></thead>
     ${groups.map(([name, of]) => html`<tbody><tr class="part-head"><td class="tick"><input type="checkbox" data-tick-all="${of.map((i) => i.key).join("\n")}" tabindex="-1" aria-label="Tick all of ${name}" ${of.every((i) => basket.has(i.key)) && html`checked`} /></td><td colspan="2">${name}</td><td colspan="5" class="n">${total(of)}</td></tr>${of.map(row)}</tbody>`)}</table>`;
 }
 
 /** The order that must be done before a part is bought. */
-function gateName(i: Item): string {
+function gateName(i: Part): string {
   const gate = orders.get(i.do_not_order_before!);
   return gate ? orderNumber(gate.number) : `${i.do_not_order_before}, which isn't there`;
 }
 
-const retiredText = (i: Item) => (i.replaced_by ? "replaced" : "not needed");
-const packs = (i: Item, n: number) => (i.pack === 1 ? amount(n, i.unit) : `${amount(n)} × ${amount(i.pack, i.unit)}`);
+const retiredText = (i: Part) => (i.replaced_by ? "replaced" : "not needed");
+const packs = (i: Part, n: number) => (i.pack === 1 ? amount(n, i.unit) : `${amount(n)} × ${amount(i.pack, i.unit)}`);
 
 function bomPage(): Html {
   const children = Map.groupBy(state.lines, (l) => l.parent);
   // A search opens the way to what it finds.
   const hits = new Map<string, boolean>();
   const hit = (key: string): boolean => {
-    if (!hits.has(key)) hits.set(key, found(items.get(key)?.name ?? key, items.get(key)?.mpn ?? "") || (children.get(key) ?? []).some((l) => hit(l.child)));
+    if (!hits.has(key)) hits.set(key, found(parts.get(key)?.name ?? key, parts.get(key)?.mpn ?? "") || (children.get(key) ?? []).some((l) => hit(l.child)));
     return hits.get(key)!;
   };
-  const rows = (key: string, qty: number, all: number, level: number, path: string): Html[] => {
+  const rows = (key: string, quantity: number, all: number, level: number, path: string): Html[] => {
     if (search && !hit(key)) return [];
-    const i = items.get(key);
+    const i = parts.get(key);
     // Named here too, and not only at the top: this is where it is missing.
-    if (!i) return [html`<tr><td style="padding-left:${level * 18 + 6}px"><div class="named"><span class="twist"></span><span class="name bad">${key}: not in the parts list</span></div></td><td class="n">${amount(qty)}</td><td class="n">${amount(all)}</td><td class="n cost muted">unknown</td></tr>`];
+    if (!i) return [html`<tr><td style="padding-left:${level * 18 + 6}px"><div class="named"><span class="twist"></span><span class="name bad">${key}: not in the parts list</span></div></td><td class="n">${amount(quantity)}</td><td class="n">${amount(all)}</td><td class="n cost muted">unknown</td></tr>`];
     about(i.name);
     const inside = children.get(key) ?? [];
     const here = `${path}/${key}`;
     const wide = search ? !shut.has(here) : open.has(here);
     return [
-      html`<tr data-item="${key}" data-spot="${here}" class="${(spot ? spot === here : selected === key) && "on"}"><td style="padding-left:${level * 18 + 6}px"><div class="named">${inside.length ? html`<button class="twist" tabindex="-1" data-open="${here}" aria-expanded="${String(wide)}" aria-label="Parts of ${i.name}"></button>` : html`<span class="twist"></span>`}${thumb(i)}<span class="name" title="${i.name}">${i.name}</span></div></td><td class="n">${amount(qty, i.unit)}</td><td class="n">${amount(all, i.unit)}</td><td class="n cost">${costText(i, all)}</td></tr>`,
-      ...(wide ? inside.flatMap((l) => rows(l.child, l.qty, all * l.qty, level + 1, here)) : []),
+      html`<tr data-part="${key}" data-spot="${here}" class="${(spot ? spot === here : selected === key) && "on"}"><td style="padding-left:${level * 18 + 6}px"><div class="named">${inside.length ? html`<button class="twist" tabindex="-1" data-open="${here}" aria-expanded="${String(wide)}" aria-label="Parts of ${i.name}"></button>` : html`<span class="twist"></span>`}${thumb(i)}<span class="name" title="${i.name}">${i.name}</span></div></td><td class="n">${amount(quantity, i.unit)}</td><td class="n">${amount(all, i.unit)}</td><td class="n cost">${costText(i, all)}</td></tr>`,
+      ...(wide ? inside.flatMap((l) => rows(l.child, l.quantity, all * l.quantity, level + 1, here)) : []),
     ];
   };
-  const part = (name: string, of: string[]) => {
+  const section = (name: string, of: string[]) => {
     const body = of.flatMap((k) => rows(k, 1, 1, 0, ""));
     return body.length > 0 && html`<tbody><tr class="part-head"><td colspan="4">${name}</td></tr>${body}</tbody>`;
   };
-  const parts = [part(state.name, [state.root]), part("Trial pieces", state.items.filter((i) => i.trial).map((i) => i.key))];
-  if (!parts.some(Boolean)) return none("None.");
-  return html`<table class="pick bom"><thead><tr><th>Part</th><th class="n q">Quantity</th><th class="n q">In all</th><th class="n c">Cost</th></tr></thead>${parts}</table>`;
+  const sections = [section(state.name, [state.root]), section("Trial pieces", state.parts.filter((i) => i.trial).map((i) => i.key))];
+  if (!sections.some(Boolean)) return none("None.");
+  return html`<table class="pick bom"><thead><tr><th>Part</th><th class="n q">Quantity</th><th class="n q">In all</th><th class="n c">Cost</th></tr></thead>${sections}</table>`;
 }
 
 // ------------------------------------------------------------------ details
 
 /** The 3D view of a part, and the files it can show. */
-function modelCard(i: Item): Html {
+function modelCard(i: Part): Html {
   const n = Math.min(chosen.get(i.key) ?? Math.max(i.models.findIndex((m) => m.path), 0), i.models.length - 1);
   const m = i.models[n];
   const add = html`<button class="small" data-add-model="${i.key}">Add a file…</button>`;
@@ -308,7 +308,7 @@ function missing(o: Order): Value {
   if (!o.waits.length) return "";
   const l = lacks(o);
   const line = (what: Value, more: Value) => html`<p><span>${what}</span><span class="muted">${more}</span></p>`;
-  const list = (of: { i: Item; short: number }[]) => html`<ul class="rows">${of.map(({ i, short }) => html`<li>${thumb(i)}<span class="grow">${itemLink(i)} ${sourceBadge(i)}</span><span class="muted">${amount(short, i.unit)} short</span></li>`)}</ul>`;
+  const list = (of: { i: Part; short: number }[]) => html`<ul class="rows">${of.map(({ i, short }) => html`<li>${thumb(i)}<span class="grow">${partLink(i)} ${sourceBadge(i)}</span><span class="muted">${amount(short, i.unit)} short</span></li>`)}</ul>`;
   const parts = [...l.make, ...l.buy, ...l.coming];
   return card("Waits for", html`<div class="pad missing">
       ${l.gone.map((k) => html`<p class="bad">${k}: not in the list</p>`)}
@@ -325,13 +325,13 @@ const opened = new Set<string>();
 
 function orderPage(o: Order): Html {
   about(`${orderNumber(o.number)} ${o.name}`);
-  const parts = [...Object.entries(o.parts).map(([k, q]) => [k, q, true] as const), ...Object.entries(o.needs).map(([k, q]) => [k, q, false] as const)];
+  const takes = [...Object.entries(o.parts).map(([k, q]) => [k, q, true] as const), ...Object.entries(o.needs).map(([k, q]) => [k, q, false] as const)];
   const later = [...orders.values()].filter((l) => l.after.includes(o.key) || (o.makes && l.parts[o.makes]));
-  const gates = state.items.filter((i) => i.do_not_order_before === o.key);
+  const gates = state.parts.filter((i) => i.do_not_order_before === o.key);
   const taken = o.status === "started" || o.status === "done";
   const left = o.steps.filter((s) => !s.done).length;
   const next = mainAction(o.status, lacks(o));
-  const item = o.makes && items.get(o.makes);
+  const part = o.makes && parts.get(o.makes);
   return html`
     <header class="doc"><div class="grow"><h1><span class="number">${orderNumber(o.number)}</span> ${o.name}</h1><span class="badge ${o.status}" title="${stateText(o, lacks(o))}">${stateText(o, lacks(o), true)}</span><p class="muted">${o.stage}${o.kind && ` · ${KIND[o.kind]}`}${o.started_on && ` · started ${day(o.started_on)}`}${o.done_on && ` · done ${day(o.done_on)}`}</p></div>
       <div class="actions">${taken && html`<button data-do="reopen">Back to not started</button>`}
@@ -344,17 +344,17 @@ function orderPage(o: Order): Html {
         ${problemsOf("order", o.key)}
         ${card("Steps", html`<ol class="steps">${o.steps.map((_, n) => stepRow(o, n))}</ol>`, html`<span class="plain">${taken ? `${o.steps.length - left} of ${o.steps.length}` : "Start the order to tick them"}</span>`)}
         ${commentsCard({ order: o.key }, o.comments)}
-        ${(later.length > 0 || gates.length > 0) && card("Opens the way to", html`<ul class="rows">${later.map((l) => html`<li><span class="grow">${orderLink(l)}</span>${badge(l.status)}</li>`)}${gates.length > 6 ? html`<li>Buying ${plural(gates.length, "part")}</li>` : gates.map((i) => html`<li><span>Buying: ${itemLink(i)}</span></li>`)}</ul>`)}
+        ${(later.length > 0 || gates.length > 0) && card("Opens the way to", html`<ul class="rows">${later.map((l) => html`<li><span class="grow">${orderLink(l)}</span>${badge(l.status)}</li>`)}${gates.length > 6 ? html`<li>Buying ${plural(gates.length, "part")}</li>` : gates.map((i) => html`<li><span>Buying: ${partLink(i)}</span></li>`)}</ul>`)}
         ${o.file && html`<p class="muted foot">File: <code>${o.file}</code> ${o.board && html`<button class="small" data-board-of="${o.key}" title="${o.board}"><svg aria-hidden="true"><use href="#boardview"/></svg>Open in BoardView</button>`}</p>`}
       </div>
       <div class="col">
-        ${item && modelCard(item)}
+        ${part && modelCard(part)}
         ${missing(o)}
-        ${(parts.length > 0 || !taken) && card("Parts", !parts.length ? none("It takes none.") : html`<table><thead><tr><th>Part</th><th class="n">Needs</th><th class="n">${taken ? "" : "Here"}</th></tr></thead><tbody>${parts.map(([k, q, used]) => {
-          const i = items.get(k);
+        ${(takes.length > 0 || !taken) && card("Parts", !takes.length ? none("It takes none.") : html`<table><thead><tr><th>Part</th><th class="n">Needs</th><th class="n">${taken ? "" : "Here"}</th></tr></thead><tbody>${takes.map(([k, q, used]) => {
+          const i = parts.get(k);
           if (!i) return html`<tr><td class="bad">${k}: not in the parts list</td><td class="n">${amount(q)}</td><td></td></tr>`;
           const here = used ? i.free : i.arrived;
-          return html`<tr><td><div class="named">${thumb(i)}<span>${itemLink(i)}${!used && html` <span class="muted">not used up</span>`} ${!taken && sourceBadge(i)}</span></div></td><td class="n">${amount(q, i.unit)}</td><td class="n ${!taken && here < q - 1e-6 && "bad"}">${!taken && amount(here, i.unit)}</td></tr>`;
+          return html`<tr><td><div class="named">${thumb(i)}<span>${partLink(i)}${!used && html` <span class="muted">not used up</span>`} ${!taken && sourceBadge(i)}</span></div></td><td class="n">${amount(q, i.unit)}</td><td class="n ${!taken && here < q - 1e-6 && "bad"}">${!taken && amount(here, i.unit)}</td></tr>`;
         })}</tbody></table>`, !taken && html`<button class="small" data-edit-parts="${o.key}">Change…</button>`)}
       </div>
     </div>`;
@@ -362,15 +362,15 @@ function orderPage(o: Order): Html {
 
 const nothing = html`<div class="head"><span>Details</span></div><p class="pad muted">Click a part to see it.</p>`;
 
-function itemDetail(i: Item): Html {
+function partDetail(i: Part): Html {
   about(i.name);
   const uses = [...orders.values()].filter((o) => o.parts[i.key] || o.needs[i.key]);
   const bought = state.purchases.filter((p) => p.part === i.key);
   return html`
     <header><div><p class="muted">${i.category}</p><h2>${i.name}</h2></div>${!docked() && html`<button class="icon" data-close aria-label="Close">✕</button>`}</header>
     ${modelCard(i)}
-    ${problemsOf("item", i.key)}
-    ${i.retired && html`<p class="note">${i.replaced_by && items.has(i.replaced_by) ? html`Replaced by ${itemLink(items.get(i.replaced_by)!)}.` : "Not needed any more."}${i.bought > 0 && " What you bought of it stays recorded."}</p>`}
+    ${problemsOf("part", i.key)}
+    ${i.retired && html`<p class="note">${i.replaced_by && parts.has(i.replaced_by) ? html`Replaced by ${partLink(parts.get(i.replaced_by)!)}.` : "Not needed any more."}${i.bought > 0 && " What you bought of it stays recorded."}</p>`}
     <div class="actions edits"><button class="small" data-edit-part="${i.key}">Change…</button>${i.key !== state.root && html`<button class="small" data-retire="${i.key}">${i.retired ? "Bring back…" : "Retire…"}</button>`}</div>
     <dl class="facts">
       ${i.mpn && html`<div><dt>Part number</dt><dd>${i.mpn}</dd></div>`}
@@ -401,8 +401,8 @@ function itemDetail(i: Item): Html {
 const CURRENCIES = ["GBP", "EUR", "USD", "AUD", "CAD", "CHF", "CNY", "JPY"];
 
 /** Where to buy a part: its sources, and one of them in a form. */
-function sourcesSection(i: Item): Html {
-  const at = editing?.item === i.key ? editing.source : undefined;
+function sourcesSection(i: Part): Html {
+  const at = editing?.part === i.key ? editing.source : undefined;
   const now = at === "new" ? undefined : (i.sources.find((s) => s.id === at) ?? i.sources[0]);
   const first = i.sources[0];
   const { shop = "", url = "", price = null, currency = "GBP", checked_on = "" } = now ?? {};
@@ -434,8 +434,8 @@ function sourcesSection(i: Item): Html {
 
 function openRecord(): void {
   if (!basket.size) return say("Tick what you bought first, in Buying.");
-  const shops = Map.groupBy([...basket].map((k) => itemOf(k)), (i) => i.supplier);
-  const early = [...basket].filter((k) => !itemOf(k).released).length;
+  const shops = Map.groupBy([...basket].map((k) => partOf(k)), (i) => i.shop);
+  const early = [...basket].filter((k) => !partOf(k).released).length;
   record.innerHTML = html`<form id="record-form"><h2 id="record-title">Record purchases</h2><p class="muted">This only notes what you bought. It orders nothing.</p>
     ${early > 0 && html`<p class="note warn">${plural(early, "part")} should wait for another works order.</p>`}
     ${[...shops].map(([shop, of], n) => html`<h3>${shop || "Shop not chosen"}</h3>${!shop && html`<label>Shop <input name="shop-${n}" /></label>`}
@@ -451,7 +451,7 @@ function openRecord(): void {
 
 const lines = () => [...record.querySelectorAll<HTMLElement>("[data-line]")].map((row) => {
   const field = (name: string) => row.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
-  return { row, item: row.dataset.line!, packs: field("packs"), paid: field("paid") };
+  return { row, part: row.dataset.line!, packs: field("packs"), paid: field("paid") };
 });
 
 function sumRecord(): void {
@@ -463,10 +463,10 @@ function sumRecord(): void {
 async function saveRecord(form: HTMLFormElement): Promise<void> {
   const data = new FormData(form);
   const bought = lines().map((l) => ({
-    item: l.item,
+    part: l.part,
     packs: Number(l.packs.value),
     paid: readMoney(l.paid.value),
-    supplier: l.row.dataset.shop ? String(data.get(l.row.dataset.shop) ?? "").trim() : itemOf(l.item).supplier,
+    shop: l.row.dataset.shop ? String(data.get(l.row.dataset.shop) ?? "").trim() : partOf(l.part).shop,
   }));
   const wrong = lines().find((l) => Number.isNaN(readMoney(l.paid.value)));
   if (wrong) {
@@ -493,7 +493,7 @@ async function saveRecord(form: HTMLFormElement): Promise<void> {
 const docked = () => page === "buying" || page === "bom";
 
 function draw(): void {
-  for (const k of basket) if (!items.has(k)) basket.delete(k);
+  for (const k of basket) if (!parts.has(k)) basket.delete(k);
   if (openOrder && !orders.has(openOrder)) openOrder = null;
   if (page === "orders") openOrder ??= (shownOrders().find((o) => o.status === "started") ?? shownOrders().find((o) => o.status === "ready") ?? shownOrders()[0])?.key ?? null;
   drawNav();
@@ -516,7 +516,7 @@ function drawTools(): void {
 
 function drawNav(): void {
   const all = [...orders.values()];
-  const count: Record<string, number> = { orders: all.filter((o) => o.status === "ready" || o.status === "started").length, buying: state.items.filter((i) => i.packs_to_buy > 0).length, commits: changes.uncommitted() };
+  const count: Record<string, number> = { orders: all.filter((o) => o.status === "ready" || o.status === "started").length, buying: state.parts.filter((i) => i.packs_to_buy > 0).length, commits: changes.uncommitted() };
   nav.innerHTML = drawn("The list of pages", () => html`<div class="head"><span>${state.name}</span></div>
     <ul>${PAGES.map(([k, name]) => html`<li><button data-page="${k}" title="${name}" ${page === k && html`aria-current="page"`}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[k]}"/></svg><span class="grow">${name}</span>${count[k] ? html`<span class="count">${count[k]}</span>` : ""}</button></li>`)}</ul>
     <div class="head"><span>Progress</span></div>
@@ -547,7 +547,7 @@ function drawMain(): void {
   fill(main, html`${problemsNotice()}${drawn(pageName(), what)}`);
   try {
     place(main);
-    fillThumbs(items);
+    fillThumbs(parts);
   } catch (e) {
     // The pictures: the page is there without them.
     api.log(`The pictures can't be shown. ${e}`);
@@ -561,7 +561,7 @@ function drawMain(): void {
 }
 
 /** What is wrong with one part or works order, on its own page. */
-const problemsOf = (what: "item" | "order", key: string) => state.problems.filter((p) => p[what] === key).map((p) => html`<p class="note ${p.soft ? "" : "warn"} problem">${prose(p.text)}<br /><span class="muted">${p.todo}</span></p>`);
+const problemsOf = (what: "part" | "order", key: string) => state.problems.filter((p) => p[what] === key).map((p) => html`<p class="note ${p.soft ? "" : "warn"} problem">${prose(p.text)}<br /><span class="muted">${p.todo}</span></p>`);
 
 /** On every page, since the figures on any of them may be wrong. */
 function problemsNotice(): Value {
@@ -579,8 +579,8 @@ function drawStatus(): void {
     next: () => "",
     orders: () => `${plural(shownOrders().length, "works order")}, ${all.filter((o) => o.status === "done").length} of ${all.length} done`,
     buying: () => {
-      const shown = shownItems();
-      const ticked = [...basket].map((k) => itemOf(k));
+      const shown = shownParts();
+      const ticked = [...basket].map((k) => partOf(k));
       const cost = (all: string) => all && `: ${all}`;
       return `${plural(shown.length, "part")}${cost(total(shown))}${ticked.length ? `  ·  ${ticked.length} ticked${cost(tickedTotal(ticked))}` : ""}${filter.buying === "unpriced" ? "  ·  Write a price and press Tab for the next one" : ""}`;
     },
@@ -654,10 +654,10 @@ claudeBox.addEventListener("click", async (event) => {
 });
 
 function drawDetail(): void {
-  const it = selected ? items.get(selected) : undefined;
+  const it = selected ? parts.get(selected) : undefined;
   if (!it) selected = null;
   detail.hidden = !it && !docked();
-  fill(detail, it ? drawn(it.name, () => itemDetail(it)) : nothing);
+  fill(detail, it ? drawn(it.name, () => partDetail(it)) : nothing);
   try {
     place(detail);
   } catch (e) {
@@ -669,10 +669,10 @@ function drawDetail(): void {
 // ------------------------------------------------------------------ what is wrong
 
 function openProblems(): void {
-  const link = (key: string | null, of: ReadonlyMap<string, { name: string }>, what: "item" | "order") => key !== null && of.has(key) && html`<button type="button" class="small" data-show-${new Html(what)}="${key}">Show</button>`;
+  const link = (key: string | null, of: ReadonlyMap<string, { name: string }>, what: "part" | "order") => key !== null && of.has(key) && html`<button type="button" class="small" data-show-${new Html(what)}="${key}">Show</button>`;
   problemsBox.innerHTML = html`<form><h2 id="problems-title">${state.problems[0]?.soft ? `${plural(state.problems.length, "gap")} in the list` : `${plural(state.problems.length, "problem")} with the list`}</h2>
     <p class="muted">${state.problems[0]?.soft ? "Everything works. Fill these in when you can." : "Everything else works. Figures that these touch may be wrong."}</p>
-    <div class="scroll"><ul class="history">${state.problems.map((p) => html`<li><div class="grow"><p>${prose(p.text)}</p><p class="muted">${p.todo}</p></div>${link(p.order, orders, "order") || link(p.item, items, "item")}</li>`)}</ul></div>
+    <div class="scroll"><ul class="history">${state.problems.map((p) => html`<li><div class="grow"><p>${prose(p.text)}</p><p class="muted">${p.todo}</p></div>${link(p.order, orders, "order") || link(p.part, parts, "part")}</li>`)}</ul></div>
     <div class="actions"><button type="button" data-dialog-close>Close</button></div></form>`.text;
   if (!problemsBox.open) problemsBox.showModal();
 }
@@ -682,14 +682,14 @@ problemsBox.addEventListener("click", (event) => {
 });
 
 problemsBox.addEventListener("click", (event) => {
-  const d = (event.target as Element).closest<HTMLElement>("[data-show-item], [data-show-order]")?.dataset;
+  const d = (event.target as Element).closest<HTMLElement>("[data-show-part], [data-show-order]")?.dataset;
   if (!d) return;
   problemsBox.close();
   if (d.showOrder) goTo(d.showOrder);
-  else if (itemOf(d.showItem!).made) go({ page: "bom", selected: d.showItem! });
+  else if (partOf(d.showPart!).made) go({ page: "bom", selected: d.showPart! });
   else {
     filter.buying = "all";
-    go({ page: "buying", selected: d.showItem! });
+    go({ page: "buying", selected: d.showPart! });
   }
 });
 
@@ -699,8 +699,8 @@ const views = new Map<HTMLElement, { viewer: Viewer; shows: string }>();
 function place(where: HTMLElement): void {
   const slot = where.querySelector<HTMLElement>("[data-view]");
   if (!slot) return;
-  const [item, n] = [slot.dataset.view!, Number(slot.dataset.n)];
-  const m = itemOf(item).models[n]!;
+  const [part, n] = [slot.dataset.view!, Number(slot.dataset.n)];
+  const m = partOf(part).models[n]!;
   let view = views.get(where);
   if (!view) views.set(where, (view = { viewer: new Viewer(), shows: "" }));
   const { viewer } = view;
@@ -717,7 +717,7 @@ function place(where: HTMLElement): void {
   };
   tell("Loading…");
   // Not for each part that the arrow keys pass by.
-  const loading = new Promise((r) => setTimeout(r, 120)).then(() => (view.shows === shows ? api.model(item, n, m) : Promise.reject("")));
+  const loading = new Promise((r) => setTimeout(r, 120)).then(() => (view.shows === shows ? api.model(part, n, m) : Promise.reject("")));
   after(loading);
   loading.then(
     (model) => {
@@ -735,7 +735,7 @@ function place(where: HTMLElement): void {
 
 function take(s: State): void {
   state = s;
-  items = new Map(s.items.map((i) => [i.key, i]));
+  parts = new Map(s.parts.map((i) => [i.key, i]));
   orders = new Map(s.orders.map((o) => [o.key, o]));
 }
 
@@ -792,11 +792,11 @@ function back(): void {
   if (to) go(to, false);
 }
 
-async function addModel(item: string, path: string | null): Promise<void> {
+async function addModel(part: string, path: string | null): Promise<void> {
   if (!path) return;
-  if (!(await apply({ do: "add_model", item, path }, false))) return;
+  if (!(await apply({ do: "add_model", part, path }, false))) return;
   const name = path.split(/[\\/]/).pop();
-  chosen.set(item, Math.max(itemOf(item).models.findIndex((m) => m.id !== null && m.name === name), 0));
+  chosen.set(part, Math.max(partOf(part).models.findIndex((m) => m.id !== null && m.name === name), 0));
   draw();
   say("Added. The project has its own copy.");
 }
@@ -812,7 +812,7 @@ document.addEventListener("click", async (event) => {
     event.preventDefault();
     return api.openLink(link.href);
   }
-  const at = target.closest<HTMLElement>("button, [data-order], [data-item]");
+  const at = target.closest<HTMLElement>("button, [data-order], [data-part]");
   if (!at) return;
   const d = at.dataset;
   if (d.page) {
@@ -848,21 +848,21 @@ document.addEventListener("click", async (event) => {
   } else if (d.do) {
     await apply({ do: d.do as "start" | "finish" | "reopen", order: openOrder! });
   } else if (d.source) {
-    editing = { item: selected!, source: d.source === "new" ? "new" : Number(d.source) };
+    editing = { part: selected!, source: d.source === "new" ? "new" : Number(d.source) };
     drawDetail();
     detail.querySelector<HTMLInputElement>('#source [name="shop"]')?.focus();
   } else if (d.prefer) {
     editing = null;
-    await apply({ do: "prefer_source", item: selected!, id: Number(d.prefer) });
+    await apply({ do: "prefer_source", part: selected!, id: Number(d.prefer) });
   } else if (d.removeSource) {
     editing = null;
-    if (await apply({ do: "remove_source", item: selected!, id: Number(d.removeSource) })) say("Source removed.");
+    if (await apply({ do: "remove_source", part: selected!, id: Number(d.removeSource) })) say("Source removed.");
   } else if ("searched" in d) {
     searching = d.searched || null;
     drawDetail();
     detail.querySelector<HTMLInputElement>('#searched [name="note"]')?.focus();
   } else if ("searchAgain" in d) {
-    await apply({ do: "searched", item: selected!, note: null });
+    await apply({ do: "searched", part: selected!, note: null });
   } else if (d.arrive) {
     await apply({ do: "arrive", ids: d.arrive.split(" ").map(Number), date: today() });
   } else if (d.unbuy) {
@@ -888,7 +888,7 @@ document.addEventListener("click", async (event) => {
     record.close();
   } else if ("fill" in d) {
     for (const l of lines()) {
-      const { price } = itemOf(l.item);
+      const { price } = partOf(l.part);
       if (price !== null && !l.paid.value) l.paid.value = (price * Number(l.packs.value)).toFixed(2);
     }
     sumRecord();
@@ -909,7 +909,7 @@ document.addEventListener("click", async (event) => {
     if (d.comments === "cancel") commenting = null;
     else {
       const of = JSON.parse(d.comments) as { order: string } | { part: string };
-      const { comments } = "order" in of ? orderOf(of.order) : itemOf(of.part);
+      const { comments } = "order" in of ? orderOf(of.order) : partOf(of.part);
       commenting = { of, was: comments, text: comments };
     }
     drawMain();
@@ -928,7 +928,7 @@ document.addEventListener("click", async (event) => {
   } else if (d.stepview) {
     await openInStepView(d.stepview, Number(d.n));
   } else if (d.boardview) {
-    await openInBoardView({ item: d.boardview, n: Number(d.n) });
+    await openInBoardView({ part: d.boardview, n: Number(d.n) });
   } else if (d.boardOf) {
     await openInBoardView({ order: d.boardOf });
   } else if ("fit" in d) {
@@ -946,7 +946,7 @@ document.addEventListener("click", async (event) => {
   } else if ("waiting" in d) {
     await edit.openWaiting();
   } else if (d.replaceModel) {
-    const { id, name } = items.get(d.replaceModel)!.models[Number(d.n)]!;
+    const { id, name } = parts.get(d.replaceModel)!.models[Number(d.n)]!;
     const path = await api.pickModel(`Another model in place of ${name}`);
     if (path && await apply({ do: "edit", edits: [{ do: "replace_model", part: d.replaceModel, model: id ?? name, path }] })) {
       chosen.delete(d.replaceModel);
@@ -956,7 +956,7 @@ document.addEventListener("click", async (event) => {
   } else if (d.addModel) {
     await chooseModel(d.addModel);
   } else if (d.removeModel) {
-    const { id, name } = items.get(d.removeModel)!.models[Number(d.n)]!;
+    const { id, name } = parts.get(d.removeModel)!.models[Number(d.n)]!;
     const which = `${d.removeModel}\n${id ?? name}`;
     if (removing === which) {
       chosen.delete(d.removeModel);
@@ -968,10 +968,10 @@ document.addEventListener("click", async (event) => {
       drawDetail();
     }
   } else {
-    const row = at.closest<HTMLElement>("[data-order], [data-item]");
+    const row = at.closest<HTMLElement>("[data-order], [data-part]");
     if (row?.dataset.order && row.dataset.order !== openOrder) goTo(row.dataset.order);
     else if (row?.dataset.order) go({ page: "orders" }, page !== "orders");
-    else if (row?.dataset.item) select(row.dataset.item, row.dataset.spot);
+    else if (row?.dataset.part) select(row.dataset.part, row.dataset.spot);
   }
 });
 
@@ -983,9 +983,9 @@ document.addEventListener("toggle", (event) => {
 
 // A model file dropped on the window goes to the part that is showing.
 api.onDrop(async (paths) => {
-  const item = current();
-  if (!item) return say("Choose a part first, then drop its model file.", true);
-  for (const path of paths) await addModel(item, path);
+  const part = current();
+  if (!part) return say("Choose a part first, then drop its model file.", true);
+  for (const path of paths) await addModel(part, path);
 });
 
 document.addEventListener("input", (event) => {
@@ -1005,11 +1005,11 @@ document.addEventListener("change", async (event) => {
   const at = event.target as HTMLInputElement;
   if (at.dataset.price) {
     const price = readMoney(at.value);
-    const i = itemOf(at.dataset.price);
+    const i = partOf(at.dataset.price);
     if (Number.isNaN(price)) return say("Write the amount like 12.50.", true);
     // Not drawn again: the row would go, and with it the place of someone filling in several.
     if (price === null && !i.sources.length) return;
-    if (await apply({ do: "price", item: i.key, price, supplier: i.supplier, url: i.url }, false)) say(price === null ? "Price removed." : `${i.name}: ${money(price)}.`);
+    if (await apply({ do: "price", part: i.key, price, shop: i.shop, url: i.url }, false)) say(price === null ? "Price removed." : `${i.name}: ${money(price)}.`);
   } else if (at.dataset.tick || at.dataset.tickAll) {
     for (const k of (at.dataset.tick ?? at.dataset.tickAll!).split("\n")) basket[at.checked ? "add" : "delete"](k);
     if (!basket.size && filter.buying === "ticked") filter.buying = "buy";
@@ -1040,28 +1040,28 @@ document.addEventListener("submit", async (event) => {
     return draw();
   }
   const text = (name: string) => String(new FormData(form).get(name) ?? "").trim();
-  const item = selected!;
+  const part = selected!;
   if (form.id === "source") {
     const currency = text("currency");
     const price = readMoney(text("price"), currency);
     if (Number.isNaN(price)) return say("Write the amount like 12.50.", true);
     const id = form.dataset.id ? Number(form.dataset.id) : null;
-    const was = items.get(item)!.sources.map((s) => s.id);
-    if (!(await apply({ do: "source", item, id, quote: { shop: text("shop"), url: text("url"), price, currency } }, false))) return;
+    const was = parts.get(part)!.sources.map((s) => s.id);
+    if (!(await apply({ do: "source", part, id, quote: { shop: text("shop"), url: text("url"), price, currency } }, false))) return;
     // The one just saved stays in the form: the one that wasn't there before.
-    const now = items.get(item)!.sources;
+    const now = parts.get(part)!.sources;
     const saved = now.find((s) => !was.includes(s.id)) ?? now.find((s) => s.id === id);
-    editing = saved ? { item, source: saved.id } : null;
+    editing = saved ? { part, source: saved.id } : null;
     draw();
     say(id === null ? "Source added." : "Source saved.");
   } else if (form.id === "searched") {
     searching = null;
-    if (await apply({ do: "searched", item, note: text("note") })) say("Noted, with today's date.");
+    if (await apply({ do: "searched", part, note: text("note") })) say("Noted, with today's date.");
   } else if (form.id === "buy") {
     const pounds = readMoney(text("paid"));
     if (Number.isNaN(pounds)) return say("Write the amount like 12.50.", true);
     const arrived = text("arrived") === "on";
-    if (await apply({ do: "buy", lines: [{ item, packs: Number(text("packs")), paid: pounds, supplier: itemOf(item).supplier }], date: text("date"), arrived })) say("Purchase recorded.");
+    if (await apply({ do: "buy", lines: [{ part, packs: Number(text("packs")), paid: pounds, shop: partOf(part).shop }], date: text("date"), arrived })) say("Purchase recorded.");
   }
 });
 
@@ -1077,9 +1077,9 @@ async function exportList(): Promise<void> {
   }
 }
 
-async function openInStepView(item: string, n: number): Promise<void> {
+async function openInStepView(part: string, n: number): Promise<void> {
   say("");
-  await api.showInStepView(item, n).catch((e) => say(String(e), true));
+  await api.showInStepView(part, n).catch((e) => say(String(e), true));
 }
 
 async function openInBoardView(of: Parameters<typeof api.showInBoardView>[0]): Promise<void> {
@@ -1087,7 +1087,7 @@ async function openInBoardView(of: Parameters<typeof api.showInBoardView>[0]): P
   await api.showInBoardView(of).catch((e) => say(String(e), true));
 }
 
-const chooseModel = async (item: string) => addModel(item, await api.pickModel(`A model of ${itemOf(item).name}`));
+const chooseModel = async (part: string) => addModel(part, await api.pickModel(`A model of ${partOf(part).name}`));
 
 const openLog = () => api.showLog().catch((e) => say(String(e)));
 
@@ -1097,7 +1097,7 @@ async function command(id: string): Promise<void> {
   if (document.querySelector("dialog[open]")) return;
   if (id === "new-project" || id === "open-project") return startAt(id.slice(0, -8));
   if (!state) return;
-  const item = current();
+  const part = current();
   if (PAGES.some(([k]) => k === id)) {
     if (id !== page) go({ page: id });
     if (id === "commits") void lookAtGit();
@@ -1118,13 +1118,13 @@ async function command(id: string): Promise<void> {
   }
   else if (id === "claude") await openClaude();
   else if (id === "updates") await checkForUpdates();
-  else if (!item) say("Choose a part first.");
-  else if (id === "change-part") edit.openPart(item);
-  else if (id === "retire-part") edit.openRetire(item);
-  else if (id === "add-model") await chooseModel(item);
+  else if (!part) say("Choose a part first.");
+  else if (id === "change-part") edit.openPart(part);
+  else if (id === "retire-part") edit.openRetire(part);
+  else if (id === "add-model") await chooseModel(part);
   else if (id === "stepview") {
-    const shown = document.querySelector<HTMLElement>(`[data-stepview="${CSS.escape(item)}"]`);
-    if (shown) await openInStepView(item, Number(shown.dataset.n));
+    const shown = document.querySelector<HTMLElement>(`[data-stepview="${CSS.escape(part)}"]`);
+    if (shown) await openInStepView(part, Number(shown.dataset.n));
     else say("That part has no file for StepView.");
   }
 }
@@ -1161,7 +1161,7 @@ document.addEventListener("keydown", (event) => {
 function moveTo(key: string): boolean {
   if (page === "next" || page === "commits") return false;
   const pane = page === "orders" ? list : main;
-  const rows = [...pane.querySelectorAll<HTMLElement>("li[data-order], tr[data-item]")];
+  const rows = [...pane.querySelectorAll<HTMLElement>("li[data-order], tr[data-part]")];
   const at = rows.findIndex((r) => r.classList.contains("on"));
   const row = rows[at];
   if (page === "buying" && key === " " && row) {
@@ -1177,9 +1177,9 @@ function moveTo(key: string): boolean {
   const last = rows.length - 1;
   const to = { ArrowDown: Math.min(at + 1, last), ArrowUp: Math.max(at - 1, 0), Home: 0, End: last }[key];
   if (to === undefined || last < 0) return false;
-  const { order, item, spot } = rows[to]!.dataset;
+  const { order, part, spot } = rows[to]!.dataset;
   if (order) goTo(order, false);
-  else select(item!, spot);
+  else select(part!, spot);
   pane.querySelector(".on")?.scrollIntoView({ block: "nearest" });
   return true;
 }

@@ -11,16 +11,16 @@ impl List<'_> {
     pub(super) fn missing(&self) -> Vec<Problem> {
         let mut all = Vec::new();
         let gone = |key: &str| !self.by_key.contains_key(key);
-        let about = |key: &str| self.by_key.get(key).map(|i| i.item.key.clone());
+        let about = |key: &str| self.by_key.get(key).map(|i| i.part.key.clone());
         if gone(&self.about.root) {
             all.push(Problem::new(format!("The whole build, `{}`, isn't in the parts list.", self.about.root)));
         }
         for l in self.lines {
             if gone(&l.child) {
-                all.push(Problem { item: about(&l.parent), ..Problem::new(format!("{} contains `{}`, which isn't in the parts list.", self.item(&l.parent), l.child)) });
+                all.push(Problem { part: about(&l.parent), ..Problem::new(format!("{} contains `{}`, which isn't in the parts list.", self.part(&l.parent), l.child)) });
             }
             if gone(&l.parent) {
-                all.push(Problem { item: about(&l.child), ..Problem::new(format!("{} goes into `{}`, which isn't in the parts list.", self.item(&l.child), l.parent)) });
+                all.push(Problem { part: about(&l.child), ..Problem::new(format!("{} goes into `{}`, which isn't in the parts list.", self.part(&l.child), l.parent)) });
             }
         }
         let known: HashSet<&str> = self.orders.iter().map(|o| o.order.key.as_str()).collect();
@@ -29,13 +29,13 @@ impl List<'_> {
             for k in o.order.parts.keys().chain(o.order.needs.keys()).filter(|k| gone(k)) {
                 all.push(about(format!("{} needs `{k}`, which isn't in the parts list.", o.title())));
             }
-            if let Some(k) = o.order.item.as_ref().filter(|k| gone(k)) {
+            if let Some(k) = o.order.makes.as_ref().filter(|k| gone(k)) {
                 all.push(about(format!("{} makes `{k}`, which isn't in the parts list.", o.title())));
             }
-            let retired = |k: &&String| self.by_key.get(k.as_str()).is_some_and(|i| i.item.retired);
+            let retired = |k: &&String| self.by_key.get(k.as_str()).is_some_and(|i| i.part.retired);
             if !o.has_begun() {
                 for k in o.order.parts.keys().chain(o.order.needs.keys()).filter(retired) {
-                    all.push(about(format!("{} takes {}, which is retired.", o.title(), self.item(k))));
+                    all.push(about(format!("{} takes {}, which is retired.", o.title(), self.part(k))));
                 }
             }
             if !self.about.stages.contains(&o.order.stage) {
@@ -45,21 +45,21 @@ impl List<'_> {
                 all.push(about(format!("{} waits for the works order `{k}`, which isn't there.", o.title())));
             }
         }
-        for i in self.items.iter().filter(|i| i.item.gate.as_deref().is_some_and(|g| !known.contains(g))) {
-            let gate = i.item.gate.as_deref().unwrap_or_default();
-            all.push(Problem { item: Some(i.item.key.clone()), ..Problem::new(format!("{} can only be bought after the works order `{gate}`, which isn't there.", i.item.name)) });
+        for i in self.parts.iter().filter(|i| i.part.do_not_order_before.as_deref().is_some_and(|g| !known.contains(g))) {
+            let gate = i.part.do_not_order_before.as_deref().unwrap_or_default();
+            all.push(Problem { part: Some(i.part.key.clone()), ..Problem::new(format!("{} can only be bought after the works order `{gate}`, which isn't there.", i.part.name)) });
         }
-        let bought: std::collections::BTreeSet<&str> = self.purchases.iter().map(|p| p.item.as_str()).filter(|k| gone(k)).collect();
+        let bought: std::collections::BTreeSet<&str> = self.purchases.iter().map(|p| p.part.as_str()).filter(|k| gone(k)).collect();
         all.extend(bought.iter().map(|k| Problem::new(format!("You bought `{k}`, which isn't in the parts list."))));
         // From here on in the same order each time.
-        all.sort_by(|a, b| (&a.order, &a.item, &a.text).cmp(&(&b.order, &b.item, &b.text)));
+        all.sort_by(|a, b| (&a.order, &a.part, &a.text).cmp(&(&b.order, &b.part, &b.text)));
         all
     }
 
     pub(super) fn part_of_itself(&self, circle: &[String]) -> Problem {
-        let way: Vec<_> = circle.iter().map(|k| self.item(k)).collect();
+        let way: Vec<_> = circle.iter().map(|k| self.part(k)).collect();
         let text = format!("{} is part of itself: {}. The last step is left out, so its cost is too low.", way[0], way.join(" ▸ "));
-        Problem { item: circle.first().filter(|k| self.by_key.contains_key(k.as_str())).cloned(), ..Problem::new(text) }
+        Problem { part: circle.first().filter(|k| self.by_key.contains_key(k.as_str())).cloned(), ..Problem::new(text) }
     }
 
     /// Orders that can never start, even with everything bought: they wait for each other, or too little is made.
@@ -70,12 +70,12 @@ impl List<'_> {
         let mut done: HashSet<&str> = self.orders.iter().filter(begun).map(|o| o.order.key.as_str()).collect();
         let mut left: Vec<&OrderView> = self.orders.iter().filter(|o| !begun(o)).collect();
         // What is free now, and what was ever there: things that aren't used up only have to have been made.
-        let made = || self.items.iter().filter(|i| i.item.made).map(|i| i.item.key.as_str());
+        let made = || self.parts.iter().filter(|i| i.part.made).map(|i| i.part.key.as_str());
         let mut stock: HashMap<&str, f64> = made().map(|k| (k, self.by_key[k].free)).collect();
         let mut ever: HashMap<&str, f64> = made().map(|k| (k, self.by_key[k].arrived)).collect();
         fn finish<'a>(o: &'a OrderView, stock: &mut HashMap<&'a str, f64>, ever: &mut HashMap<&'a str, f64>) {
             for all in [stock, ever] {
-                *all.entry(o.order.item.as_deref().unwrap_or_default()).or_default() += o.order.qty;
+                *all.entry(o.order.makes.as_deref().unwrap_or_default()).or_default() += o.order.quantity;
             }
         }
         for o in self.orders.iter().filter(|o| o.status == Status::Started) {
@@ -91,10 +91,10 @@ impl List<'_> {
                 for (k, q, have) in o.order.parts.iter().map(|(k, q)| (k, q, stock)).chain(o.order.needs.iter().map(|(k, q)| (k, q, ever))) {
                     let Some(i) = self.by_key.get(k.as_str()) else { continue };
                     let have = have.get(k.as_str()).copied().unwrap_or(0.0);
-                    if !i.item.made {
-                        by.extend(i.item.gate.iter().filter(|g| open(g)).cloned());
+                    if !i.part.made {
+                        by.extend(i.part.do_not_order_before.iter().filter(|g| open(g)).cloned());
                     } else if have < q - NEAR {
-                        let makers: Vec<_> = left.iter().filter(|m| m.order.item.as_ref() == Some(k)).map(|m| m.order.key.clone()).collect();
+                        let makers: Vec<_> = left.iter().filter(|m| m.order.makes.as_ref() == Some(k)).map(|m| m.order.key.clone()).collect();
                         if makers.is_empty() {
                             short.push((k.clone(), *q, have));
                         }
@@ -128,7 +128,7 @@ impl List<'_> {
                 let (by, short) = blocked(last, &left, &done, &stock, &ever);
                 let next = by.first().and_then(|k| left.iter().find(|o| o.order.key == *k));
                 let Some(&next) = next else {
-                    let text = short.iter().map(|(k, q, have)| format!("{q} of {}, but the works orders leave {}", self.item(k), have.max(0.0))).collect::<Vec<_>>().join("; ");
+                    let text = short.iter().map(|(k, q, have)| format!("{q} of {}, but the works orders leave {}", self.part(k), have.max(0.0))).collect::<Vec<_>>().join("; ");
                     all.push(Problem { order: Some(last.order.key.clone()), soft: true, ..Problem::new(format!("{} can never start: it needs {text}.", last.title())) });
                     break vec![last];
                 };

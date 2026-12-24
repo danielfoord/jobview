@@ -1,6 +1,6 @@
 //! The lists as CSV, for a spreadsheet.
 
-use crate::project::{ItemView, POUNDS, Source, State, Wait, quoted};
+use crate::project::{POUNDS, PartView, Source, State, Wait, quoted};
 use std::collections::HashMap;
 
 pub fn export(state: &State, what: &str) -> Result<String, String> {
@@ -8,7 +8,7 @@ pub fn export(state: &State, what: &str) -> Result<String, String> {
     let bad = |e: csv::Error| e.to_string();
     let money = |v: f64| format!("{v:.2}");
     let number = |key: &str| state.orders.iter().find(|o| o.order.key == key).map(|o| format!("WO-{:03}", o.number)).unwrap_or_default();
-    let names: HashMap<&str, &ItemView> = state.items.iter().map(|i| (i.item.key.as_str(), i)).collect();
+    let names: HashMap<&str, &PartView> = state.parts.iter().map(|i| (i.part.key.as_str(), i)).collect();
     match what {
         "buying" => {
             out.write_record([
@@ -33,8 +33,8 @@ pub fn export(state: &State, what: &str) -> Result<String, String> {
                 "Other sources",
             ])
             .map_err(bad)?;
-            for v in state.items.iter().filter(|v| !v.item.made) {
-                let i = &v.item;
+            for v in state.parts.iter().filter(|v| !v.part.made) {
+                let i = &v.part;
                 let price = v.price.map(|p| if p < 1.0 { format!("{p:.4}") } else { money(p) }).unwrap_or_default();
                 out.write_record([
                     &i.name,
@@ -48,10 +48,10 @@ pub fn export(state: &State, what: &str) -> Result<String, String> {
                     &i.pack.to_string(),
                     &price,
                     &v.price.map(|p| money(p * v.packs_to_buy)).unwrap_or_default(),
-                    &v.supplier,
+                    &v.shop,
                     &v.url,
                     &v.price_date,
-                    &i.gate.as_deref().filter(|_| !v.released).map(number).unwrap_or_default(),
+                    &i.do_not_order_before.as_deref().filter(|_| !v.released).map(number).unwrap_or_default(),
                     &i.comments,
                     &v.sourcing_text(),
                     &v.sources.first().filter(|s| s.currency != POUNDS).and_then(|s| s.price.map(|p| quoted(p, &s.currency))).unwrap_or_default(),
@@ -74,28 +74,28 @@ pub fn export(state: &State, what: &str) -> Result<String, String> {
                 "Not designed yet",
             ])
             .map_err(bad)?;
-            let mut stack: Vec<(usize, &str, f64, f64)> = state.items.iter().rev().filter(|i| i.item.trial).map(|i| (0, i.item.key.as_str(), 1.0, 1.0)).collect();
+            let mut stack: Vec<(usize, &str, f64, f64)> = state.parts.iter().rev().filter(|i| i.part.trial).map(|i| (0, i.part.key.as_str(), 1.0, 1.0)).collect();
             stack.push((0, &state.root, 1.0, 1.0));
-            while let Some((level, key, qty, all)) = stack.pop() {
+            while let Some((level, key, quantity, all)) = stack.pop() {
                 let Some(v) = names.get(key) else {
                     let text = format!("{key} (not in the parts list)");
-                    out.write_record([&level.to_string(), &text, "", &qty.to_string(), &all.to_string(), "", "", "1", "0", "0"]).map_err(bad)?;
+                    out.write_record([&level.to_string(), &text, "", &quantity.to_string(), &all.to_string(), "", "", "1", "0", "0"]).map_err(bad)?;
                     continue;
                 };
                 out.write_record([
                     level.to_string(),
-                    v.item.name.clone(),
-                    v.item.mpn.clone(),
-                    qty.to_string(),
+                    v.part.name.clone(),
+                    v.part.mpn.clone(),
+                    quantity.to_string(),
                     all.to_string(),
-                    v.item.unit.clone(),
+                    v.part.unit.clone(),
                     format!("{:.4}", v.cost.known),
                     v.cost.unpriced.to_string(),
                     v.cost.foreign.to_string(),
                     v.cost.undesigned.to_string(),
                 ])
                 .map_err(bad)?;
-                stack.extend(state.lines.iter().rev().filter(|l| l.parent == key).map(|l| (level + 1, l.child.as_str(), l.qty, all * l.qty)));
+                stack.extend(state.lines.iter().rev().filter(|l| l.parent == key).map(|l| (level + 1, l.child.as_str(), l.quantity, all * l.quantity)));
             }
         }
         "orders" => {
@@ -107,7 +107,7 @@ pub fn export(state: &State, what: &str) -> Result<String, String> {
                     .map(|w| match w {
                         Wait::Order { order } => number(order),
                         Wait::Hold { text } => text.clone(),
-                        Wait::Part { item, short, .. } => format!("{short} × {}", names[item.as_str()].item.name),
+                        Wait::Part { part, short, .. } => format!("{short} × {}", names[part.as_str()].part.name),
                         Wait::Missing { key } => format!("{key} (not in the list)"),
                     })
                     .collect();
@@ -116,12 +116,12 @@ pub fn export(state: &State, what: &str) -> Result<String, String> {
                     format!("WO-{:03}", o.number),
                     o.order.name.clone(),
                     o.order.stage.clone(),
-                    o.order.qty.to_string(),
+                    o.order.quantity.to_string(),
                     format!("{:?}", o.status),
                     waits.join("; "),
                     o.order.started_on.clone().unwrap_or_default(),
                     o.order.done_on.clone().unwrap_or_default(),
-                    o.order.source.clone(),
+                    o.order.file.clone(),
                     steps.join("\n"),
                     o.order.comments.clone(),
                     o.order.kind.map(|k| k.to_string()).unwrap_or_default(),

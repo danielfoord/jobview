@@ -6,11 +6,11 @@ export type Kind = "decide" | "design" | "print" | "solder" | "assemble" | "chec
 
 export type Wait =
   | { kind: "order"; order: string }
-  | { kind: "part"; item: string; short: number; coming: number }
+  | { kind: "part"; part: string; short: number; coming: number }
   | { kind: "hold"; text: string }
   | { kind: "missing"; key: string };
 
-export interface Item {
+export interface Part {
   key: string;
   name: string;
   made: boolean;
@@ -26,7 +26,7 @@ export interface Item {
   pack: number;
   price: number | null;
   price_date: string;
-  supplier: string;
+  shop: string;
   url: string;
   /** In Markdown. */
   comments: string;
@@ -125,8 +125,8 @@ export interface State {
   /** Where the design's files are: the repository that the project is in. */
   design: string;
   stages: string[];
-  items: Item[];
-  lines: { parent: string; child: string; qty: number }[];
+  parts: Part[];
+  lines: { parent: string; child: string; quantity: number }[];
   orders: Order[];
   purchases: Purchase[];
   /** Parts still to buy without a source. */
@@ -141,7 +141,7 @@ export interface Problem {
   todo: string;
   /** The list is only unfinished, or breaks a rule that it may break. */
   soft: boolean;
-  item: string | null;
+  part: string | null;
   order: string | null;
 }
 
@@ -196,24 +196,24 @@ export interface Commit {
 }
 
 export interface Bought {
-  item: string;
+  part: string;
   packs: number;
   paid: number | null;
-  supplier: string;
+  shop: string;
 }
 
 export type Change =
   | { do: "start" | "finish" | "reopen"; order: string }
   | { do: "step"; order: string; step: string; done: boolean }
-  | { do: "price"; item: string; price: number | null; supplier: string; url: string }
-  | { do: "source"; item: string; id: number | null; quote: Quote; first?: boolean }
-  | { do: "remove_source" | "prefer_source"; item: string; id: number }
-  | { do: "searched"; item: string; note: string | null }
+  | { do: "price"; part: string; price: number | null; shop: string; url: string }
+  | { do: "source"; part: string; id: number | null; quote: Quote; first?: boolean }
+  | { do: "remove_source" | "prefer_source"; part: string; id: number }
+  | { do: "searched"; part: string; note: string | null }
   | { do: "buy"; lines: Bought[]; date: string; arrived: boolean }
   | { do: "arrive"; ids: number[]; date: string }
   | { do: "unbuy"; id: number }
   | { do: "folder"; path: string }
-  | { do: "add_model"; item: string; path: string }
+  | { do: "add_model"; part: string; path: string }
   | { do: "remove_model"; id: number }
   | { do: "edit"; edits: Edit[] };
 

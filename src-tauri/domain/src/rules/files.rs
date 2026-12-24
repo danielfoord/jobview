@@ -8,13 +8,13 @@ pub(super) fn missing_files(list: &List) -> Vec<Problem> {
     let todo = format!("Files of the design are looked for in {}. Bring them there, or take them off their parts and works orders.", list.disk.design);
     let new = |name: &str, of: &str| Problem { todo: todo.clone(), ..Problem::new(format!("The file {name} of {of} isn't there.")) };
     let mut gone: Vec<(&str, Problem)> = Vec::new();
-    for i in list.items {
-        gone.extend(i.models.iter().filter(|m| m.path.is_none()).map(|m| (m.name.as_str(), Problem { item: Some(i.item.key.clone()), ..new(&m.name, &i.item.name) })));
+    for i in list.parts {
+        gone.extend(i.models.iter().filter(|m| m.path.is_none()).map(|m| (m.name.as_str(), Problem { part: Some(i.part.key.clone()), ..new(&m.name, &i.part.name) })));
     }
     // A print file is named with the part that it makes.
-    let known: HashSet<&str> = list.items.iter().flat_map(|i| &i.models).map(|m| m.name.as_str()).collect();
+    let known: HashSet<&str> = list.parts.iter().flat_map(|i| &i.models).map(|m| m.name.as_str()).collect();
     for o in list.orders {
-        let file = o.order.source.as_str();
+        let file = o.order.file.as_str();
         if !file.is_empty() && !known.contains(file) && !list.disk.order_files.contains_key(file) {
             gone.push((file, Problem { order: Some(o.order.key.clone()), ..new(file, &o.title()) }));
         }

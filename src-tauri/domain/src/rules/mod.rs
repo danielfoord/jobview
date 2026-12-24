@@ -12,7 +12,7 @@ use crate::Project;
 use crate::bill::Line;
 use crate::design::Disk;
 use crate::order::OrderView;
-use crate::part::ItemView;
+use crate::part::PartView;
 use crate::project::About;
 use crate::purchase::Purchase;
 use serde::Serialize;
@@ -24,7 +24,7 @@ pub struct Problem {
     /// What to do about it.
     pub todo: String,
     /// The part or works order to look at, if it is there.
-    pub item: Option<String>,
+    pub part: Option<String>,
     pub order: Option<String>,
     /// The list is only unfinished, or breaks a rule that it may break. It doesn't stop a change.
     pub soft: bool,
@@ -35,7 +35,7 @@ pub const CORRECT_IT: &str = "Correct the list, or go back to an earlier version
 
 impl Problem {
     fn new(text: String) -> Self {
-        Self { text, todo: CORRECT_IT.into(), item: None, order: None, soft: false }
+        Self { text, todo: CORRECT_IT.into(), part: None, order: None, soft: false }
     }
 
     pub(crate) fn soft(text: String, todo: &str) -> Self {
@@ -45,8 +45,8 @@ impl Problem {
 
 /// All that a rule looks at.
 struct List<'a> {
-    by_key: HashMap<&'a str, &'a ItemView>,
-    items: &'a [ItemView],
+    by_key: HashMap<&'a str, &'a PartView>,
+    parts: &'a [PartView],
     orders: &'a [OrderView],
     lines: &'a [Line],
     purchases: &'a [Purchase],
@@ -55,15 +55,15 @@ struct List<'a> {
 }
 
 impl List<'_> {
-    fn item(&self, key: &str) -> String {
-        self.by_key.get(key).map_or(format!("`{key}`"), |i| i.item.name.clone())
+    fn part(&self, key: &str) -> String {
+        self.by_key.get(key).map_or(format!("`{key}`"), |i| i.part.name.clone())
     }
 }
 
 /// The worst first.
-pub(crate) fn problems(p: &Project, disk: &Disk, items: &[ItemView], orders: &[OrderView], lines: &[Line], circles: &[Vec<String>]) -> Vec<Problem> {
-    let by_key = items.iter().map(|i| (i.item.key.as_str(), i)).collect();
-    let list = List { by_key, items, orders, lines, purchases: &p.purchases, about: &p.about, disk };
+pub(crate) fn problems(p: &Project, disk: &Disk, parts: &[PartView], orders: &[OrderView], lines: &[Line], circles: &[Vec<String>]) -> Vec<Problem> {
+    let by_key = parts.iter().map(|i| (i.part.key.as_str(), i)).collect();
+    let list = List { by_key, parts, orders, lines, purchases: &p.purchases, about: &p.about, disk };
     let mut all = list.missing();
     let strays = p.models.keys().filter(|k| !list.by_key.contains_key(k.as_str()));
     all.extend(strays.map(|k| Problem::new(format!("The folder models/{k} is for a part that isn't in the parts list."))));

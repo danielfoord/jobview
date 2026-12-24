@@ -60,8 +60,8 @@ pub(crate) fn add_order(p: &mut Project, now: &State, new: NewOrder) -> Res<Stri
         return Err(format!("{} is already called {name}.", number(o)));
     }
     let made = new.makes.map(|m| live_part(now, &m)).transpose()?;
-    if let Some(i) = made.filter(|i| !i.item.made) {
-        return Err(format!("{} is bought, not made.", i.item.name));
+    if let Some(i) = made.filter(|i| !i.part.made) {
+        return Err(format!("{} is bought, not made.", i.part.name));
     }
     if new.quantity.is_some() && made.is_none() {
         return Err("A quantity is for an order that makes something. Say what with `makes`.".into());
@@ -71,14 +71,14 @@ pub(crate) fn add_order(p: &mut Project, now: &State, new: NewOrder) -> Res<Stri
     p.about.last_order = n;
     let order = Order {
         key: order_key(n),
-        item: made.map(|i| i.item.key.clone()),
-        qty: above_zero(new.quantity.unwrap_or(1.0), "The quantity")?,
+        makes: made.map(|i| i.part.key.clone()),
+        quantity: above_zero(new.quantity.unwrap_or(1.0), "The quantity")?,
         name: name.clone(),
         stage: stage(now, &new.stage)?,
         kind: new.kind,
         hold: new.hold.trim().into(),
         comments: text(&new.comments),
-        source: new.file.trim().into(),
+        file: new.file.trim().into(),
         after: orders_of(now, &new.after)?,
         steps: steps(&new.steps, &[])?,
         ..Default::default()
@@ -89,7 +89,7 @@ pub(crate) fn add_order(p: &mut Project, now: &State, new: NewOrder) -> Res<Stri
         said += &format!(", kind {kind}");
     }
     if let Some(i) = made {
-        said += &format!(", makes {} × {}", order.qty, i.item.name);
+        said += &format!(", makes {} × {}", order.quantity, i.part.name);
     }
     if !new.parts.is_empty() {
         said += &format!("; {}", set_parts(p, now, &order, &new.parts)?);
@@ -124,8 +124,8 @@ pub(crate) fn change_order(p: &mut Project, now: &State, change: OrderChange) ->
         said.push(if to.hold.is_empty() { "nothing holds it up any more".into() } else { format!("held up: {}", to.hold) });
     }
     if let Some(file) = change.file {
-        to.source = file.trim().into();
-        said.push(format!("file {}", or_none(&to.source)));
+        to.file = file.trim().into();
+        said.push(format!("file {}", or_none(&to.file)));
     }
     if let Some(after) = change.after {
         to.after = orders_of(now, &after)?;
@@ -143,14 +143,14 @@ pub(crate) fn change_order(p: &mut Project, now: &State, change: OrderChange) ->
             n => format!("{} steps; {n} that was ticked is gone or worded differently, so that tick is gone", to.steps.len()),
         });
     }
-    if let Some(qty) = change.quantity.filter(|q| *q != to.qty) {
-        if to.item.is_none() {
+    if let Some(quantity) = change.quantity.filter(|q| *q != to.quantity) {
+        if to.makes.is_none() {
             return Err(format!("{} makes nothing, so it has no quantity.", number(o)));
         }
-        let times = above_zero(qty, "The quantity")? / to.qty;
+        let times = above_zero(quantity, "The quantity")? / to.quantity;
         to.parts.values_mut().for_each(|q| *q *= times);
-        said.push(format!("makes {qty}, was {}, and takes parts for that many", to.qty));
-        to.qty = qty;
+        said.push(format!("makes {quantity}, was {}, and takes parts for that many", to.quantity));
+        to.quantity = quantity;
     }
     if to == o.order {
         return Err(format!("Nothing would change about {}.", o.title()));
@@ -163,10 +163,10 @@ pub(crate) fn change_order(p: &mut Project, now: &State, change: OrderChange) ->
 
 pub(crate) fn take_off(p: &mut Project, now: &State, order: &str) -> Res<String> {
     let o = open_order(now, order)?;
-    if let Some(made) = o.order.item.as_ref().and_then(|k| now.items.iter().find(|i| i.item.key == *k)).filter(|i| !i.item.retired)
-        && !now.orders.iter().any(|x| x.order.key != o.order.key && x.order.item == o.order.item)
+    if let Some(made) = o.order.makes.as_ref().and_then(|k| now.parts.iter().find(|i| i.part.key == *k)).filter(|i| !i.part.retired)
+        && !now.orders.iter().any(|x| x.order.key != o.order.key && x.order.makes == o.order.makes)
     {
-        return Err(format!("{} is the only one that makes {}. Retire that part instead: the order goes with it.", number(o), made.item.name));
+        return Err(format!("{} is the only one that makes {}. Retire that part instead: the order goes with it.", number(o), made.part.name));
     }
     remove_order(p, now, o)?;
     Ok(format!("{} is off the list", o.title()))
@@ -180,8 +180,8 @@ pub(crate) fn remove_order(p: &mut Project, now: &State, o: &OrderView) -> Res<(
         let x = find_order(now, &x.key)?;
         return Err(format!("{} waits for {}. Change that first.", x.title(), number(o)));
     }
-    if let Some(i) = now.items.iter().find(|i| i.item.gate.as_ref() == Some(key) && !i.item.retired) {
-        return Err(format!("{} isn't to be ordered before {}. Change that first.", i.item.name, number(o)));
+    if let Some(i) = now.parts.iter().find(|i| i.part.do_not_order_before.as_ref() == Some(key) && !i.part.retired) {
+        return Err(format!("{} isn't to be ordered before {}. Change that first.", i.part.name, number(o)));
     }
     // Also of one that was removed by hand, or that another copy of the project had.
     p.about.last_order = p.about.last_order.max(o.number);
@@ -202,35 +202,35 @@ fn set_parts(p: &mut Project, now: &State, order: &Order, parts: &[Need]) -> Res
     let mut said = Vec::new();
     for n in parts {
         let i = if n.quantity == 0.0 { any_part(now, &n.part)? } else { live_part(now, &n.part)? };
-        if order.item.as_ref() == Some(&i.item.key) {
-            return Err(format!("{} can't be a part of itself.", i.item.name));
+        if order.makes.as_ref() == Some(&i.part.key) {
+            return Err(format!("{} can't be a part of itself.", i.part.name));
         }
-        put(p, &order.key, &i.item, n.quantity, n.used_up)?;
-        let was = order.parts.get(&i.item.key).or(order.needs.get(&i.item.key));
+        put(p, &order.key, &i.part, n.quantity, n.used_up)?;
+        let was = order.parts.get(&i.part.key).or(order.needs.get(&i.part.key));
         said.push(match was {
-            _ if n.quantity == 0.0 => format!("no {}", i.item.name),
-            Some(was) if *was != n.quantity => format!("{} × {}, was {was}", n.quantity, i.item.name),
-            _ => format!("{} × {}", n.quantity, i.item.name),
+            _ if n.quantity == 0.0 => format!("no {}", i.part.name),
+            Some(was) if *was != n.quantity => format!("{} × {}, was {was}", n.quantity, i.part.name),
+            _ => format!("{} × {}", n.quantity, i.part.name),
         });
     }
     Ok(said.join("; "))
 }
 
 /// Sets how many an order takes. 0 takes the part out.
-pub(crate) fn put(p: &mut Project, order: &str, part: &Part, qty: f64, used_up: Option<bool>) -> Res<()> {
-    if !(qty.is_finite() && qty >= 0.0) {
+pub(crate) fn put(p: &mut Project, order: &str, part: &Part, quantity: f64, used_up: Option<bool>) -> Res<()> {
+    if !(quantity.is_finite() && quantity >= 0.0) {
         return Err(format!("That isn't a quantity of {}.", part.name));
     }
     let o = order_mut(p, order)?;
     let was = if o.parts.contains_key(&part.key) { Some(true) } else { o.needs.contains_key(&part.key).then_some(false) };
-    if qty == 0.0 && was.is_none() {
+    if quantity == 0.0 && was.is_none() {
         return Err(format!("{} doesn't use {}.", o.name, part.name));
     }
     let used_up = used_up.or(was).unwrap_or(!part.shared);
     let (into, out_of) = if used_up { (&mut o.parts, &mut o.needs) } else { (&mut o.needs, &mut o.parts) };
     out_of.shift_remove(&part.key);
-    if qty > 0.0 {
-        into.insert(part.key.clone(), qty);
+    if quantity > 0.0 {
+        into.insert(part.key.clone(), quantity);
     } else {
         into.shift_remove(&part.key);
     }

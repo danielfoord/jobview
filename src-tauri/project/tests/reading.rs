@@ -76,7 +76,7 @@ fn a_made_part_is_as_far_as_its_works_orders() {
 #[test]
 fn a_bought_part_is_to_buy_until_all_of_it_is_bought() {
     let r = Repository::new();
-    let needed = r.state().items.iter().find(|i| i.item.key == "screen").unwrap().needed;
+    let needed = r.state().parts.iter().find(|i| i.part.key == "screen").unwrap().needed;
     assert_eq!(r.progress("screen"), Some(PartState::ToBuy));
     let buy = |came: &str| r.write("work/purchases.toml", &format!("[[purchases]]\npart = \"screen\"\nquantity = {needed}\nordered_on = \"2026-12-01\"\n{came}"));
     buy("");

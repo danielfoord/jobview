@@ -5,7 +5,7 @@ use crate::bill::{Line, lines_of, without_circles};
 use crate::costs::{Money, costs};
 use crate::design::{Disk, ModelView};
 use crate::order::{OrderView, Status, in_order_of_work, settle};
-use crate::part::{ItemView, PartState};
+use crate::part::{PartState, PartView};
 use crate::purchase::{Purchase, numbered};
 use crate::rules::{self, Problem};
 use crate::stock::Stock;
@@ -22,7 +22,7 @@ pub struct State {
     /// Where the design's files are: the repository that the project is in.
     pub design: String,
     pub stages: Vec<String>,
-    pub items: Vec<ItemView>,
+    pub parts: Vec<PartView>,
     pub lines: Vec<Line>,
     pub orders: Vec<OrderView>,
     pub purchases: Vec<Purchase>,
@@ -38,12 +38,12 @@ impl State {
         let purchases = numbered(&p.purchases);
         let mut orders: Vec<_> = in_order_of_work(p).into_iter().map(|o| OrderView::of(o, disk)).collect();
         let stock = Stock::of(&orders, &purchases);
-        let mut items: Vec<_> = p.parts.iter().map(|part| ItemView::of(part, p, disk, &stock)).collect();
-        settle(&mut orders, &items, &stock);
+        let mut parts: Vec<_> = p.parts.iter().map(|part| PartView::of(part, p, disk, &stock)).collect();
+        settle(&mut orders, &parts, &stock);
         let lines = lines_of(p);
-        let costs = costs(&items, &lines, &orders);
-        for i in &mut items {
-            i.cost = costs[&i.item.key];
+        let costs = costs(&parts, &lines, &orders);
+        for i in &mut parts {
+            i.cost = costs[&i.part.key];
         }
         let (lines, circles) = without_circles(lines);
         Self {
@@ -52,10 +52,10 @@ impl State {
             project: disk.project.clone(),
             design: disk.design.clone(),
             stages: p.about.stages.clone(),
-            money: Money::of(&items, &orders, &purchases),
-            no_source: items.iter().filter(|i| i.no_source).count(),
-            problems: rules::problems(p, disk, &items, &orders, &lines, &circles),
-            items,
+            money: Money::of(&parts, &orders, &purchases),
+            no_source: parts.iter().filter(|i| i.no_source).count(),
+            problems: rules::problems(p, disk, &parts, &orders, &lines, &circles),
+            parts,
             lines,
             orders,
             purchases,
@@ -75,12 +75,12 @@ fn closeness(model: &ModelView, name: &str) -> Option<usize> {
 impl State {
     /// The part that a name in a file is, such as a body in a STEP file. If several are, the smallest: a print rather
     /// than the assembly it goes into. `is_it`: whether a model is that file.
-    pub fn part_called(&self, name: &str, is_it: impl Fn(&ModelView) -> bool) -> Option<&ItemView> {
-        let close = |i: &ItemView| i.models.iter().filter(|m| is_it(m)).filter_map(|m| closeness(m, name)).max();
-        let all: Vec<_> = self.items.iter().filter(|i| !i.item.retired).filter_map(|i| Some((i, close(i)?))).collect();
+    pub fn part_called(&self, name: &str, is_it: impl Fn(&ModelView) -> bool) -> Option<&PartView> {
+        let close = |i: &PartView| i.models.iter().filter(|m| is_it(m)).filter_map(|m| closeness(m, name)).max();
+        let all: Vec<_> = self.parts.iter().filter(|i| !i.part.retired).filter_map(|i| Some((i, close(i)?))).collect();
         let smallest = all.iter().filter(|(i, _)| {
-            let inside = self.all_in(&i.item.key);
-            !all.iter().any(|(other, _)| inside.contains(other.item.key.as_str()))
+            let inside = self.all_in(&i.part.key);
+            !all.iter().any(|(other, _)| inside.contains(other.part.key.as_str()))
         });
         // The first of those that are equally close.
         smallest.min_by_key(|(_, close)| std::cmp::Reverse(*close)).map(|(i, _)| *i)
@@ -88,13 +88,13 @@ impl State {
 
     /// The works orders that make a part, in the order of work.
     pub fn makers<'a>(&'a self, part: &'a str) -> impl Iterator<Item = &'a OrderView> {
-        self.orders.iter().filter(move |o| o.order.item.as_deref() == Some(part))
+        self.orders.iter().filter(move |o| o.order.makes.as_deref() == Some(part))
     }
 
     /// How far a part is. None if nothing takes it and nobody bought it, or if it is made but by no works order.
-    pub fn progress(&self, part: &ItemView) -> Option<PartState> {
-        if part.item.made {
-            let all: Vec<_> = self.makers(&part.item.key).map(|o| o.status).collect();
+    pub fn progress(&self, part: &PartView) -> Option<PartState> {
+        if part.part.made {
+            let all: Vec<_> = self.makers(&part.part.key).map(|o| o.status).collect();
             return match () {
                 () if all.is_empty() => None,
                 () if all.iter().all(|s| *s == Status::Done) => Some(PartState::Made),

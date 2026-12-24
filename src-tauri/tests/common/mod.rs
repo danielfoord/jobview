@@ -2,7 +2,7 @@
 #![allow(dead_code)]
 
 use jobview_lib::project::{Folder, Project};
-use jobview_lib::project::{ItemView, State};
+use jobview_lib::project::{PartView, State};
 use jobview_lib::store::Store;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -44,6 +44,6 @@ pub fn wo(name: &str) -> String {
     project().orders.iter().find(|o| o.name == name).unwrap_or_else(|| panic!("no {name}")).key.clone()
 }
 
-pub fn item<'a>(s: &'a State, key: &str) -> &'a ItemView {
-    s.items.iter().find(|i| i.item.key == key).unwrap_or_else(|| panic!("no {key}"))
+pub fn part<'a>(s: &'a State, key: &str) -> &'a PartView {
+    s.parts.iter().find(|i| i.part.key == key).unwrap_or_else(|| panic!("no {key}"))
 }

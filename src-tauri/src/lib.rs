@@ -184,17 +184,17 @@ async fn set_claude(on: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || claude::Claude::find()?.set(on)).await.map_err(|e| e.to_string())?
 }
 
-/// The shapes in one of an item's model files, for `src/viewer.ts`.
+/// The shapes in one of a part's model files, for `src/viewer.ts`.
 #[tauri::command]
-async fn mesh(shared: tauri::State<'_, Shared>, item: String, n: usize) -> Result<tauri::ipc::Response, String> {
-    let model = shared.with(|s| s.model(&item, n))?;
+async fn mesh(shared: tauri::State<'_, Shared>, part: String, n: usize) -> Result<tauri::ipc::Response, String> {
+    let model = shared.with(|s| s.model(&part, n))?;
     let bytes = tauri::async_runtime::spawn_blocking(move || stepview::mesh(&model)).await.map_err(|e| format!("Can't read that file: {e}"))?;
     bytes.map(tauri::ipc::Response::new)
 }
 
 #[tauri::command]
-fn show(shared: tauri::State<Shared>, item: String, n: usize) -> Result<(), String> {
-    stepview::show(&shared.with(|s| s.model(&item, n))?)
+fn show(shared: tauri::State<Shared>, part: String, n: usize) -> Result<(), String> {
+    stepview::show(&shared.with(|s| s.model(&part, n))?)
 }
 
 /// Opens a circuit board in BoardView.

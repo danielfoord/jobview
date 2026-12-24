@@ -2,7 +2,7 @@
 //!
 //! The first source of a part is the one it is bought from: its price goes into the totals, if it is in pounds.
 
-use crate::part::{ItemView, Part, Search};
+use crate::part::{Part, PartView, Search};
 use crate::values::{POUNDS, currency, ids, link, maybe_amount, maybe_date, pounds};
 use serde::{Deserialize, Serialize};
 
@@ -53,7 +53,7 @@ pub enum Sourcing {
     NothingFound,
 }
 
-impl ItemView {
+impl PartView {
     /// For a spreadsheet: what is missing about where to buy it.
     pub fn sourcing_text(&self) -> String {
         match (self.sourcing, &self.searched) {
@@ -66,10 +66,10 @@ impl ItemView {
 }
 
 /// What the pages and the MCP server show of a part's sources. The part itself is left without them.
-pub(crate) fn of(item: &mut Part) -> (Vec<Source>, Option<Sourcing>, Option<Search>) {
-    let kept = std::mem::take(&mut item.sources);
-    let searched = item.searched.take();
-    if item.made {
+pub(crate) fn of(part: &mut Part) -> (Vec<Source>, Option<Sourcing>, Option<Search>) {
+    let kept = std::mem::take(&mut part.sources);
+    let searched = part.searched.take();
+    if part.made {
         return (vec![], None, None);
     }
     let sources: Vec<_> = ids("source", &kept).into_iter().zip(kept).map(|(id, s)| Source { id, ..s }).collect();

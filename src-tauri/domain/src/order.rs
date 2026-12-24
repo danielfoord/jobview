@@ -2,7 +2,7 @@
 
 use crate::Project;
 use crate::design::Disk;
-use crate::part::ItemView;
+use crate::part::PartView;
 use crate::stock::Stock;
 use crate::values::{NEAR, Quantities, above_zero, one, quantities, some_date};
 use serde::de::Error as _;
@@ -22,13 +22,13 @@ pub struct Order {
     #[serde(default)]
     pub kind: Option<Kind>,
     /// The part it makes. A check or a decision makes nothing.
-    #[serde(default, rename = "makes")]
-    pub item: Option<String>,
-    #[serde(default = "one", rename = "quantity", deserialize_with = "above_zero")]
-    pub qty: f64,
+    #[serde(default)]
+    pub makes: Option<String>,
+    #[serde(default = "one", deserialize_with = "above_zero")]
+    pub quantity: f64,
     /// The design's file that it is about.
-    #[serde(default, rename = "file")]
-    pub source: String,
+    #[serde(default)]
+    pub file: String,
     /// Why it can't be done yet.
     #[serde(default)]
     pub hold: String,
@@ -153,7 +153,7 @@ pub enum Wait {
         order: String,
     },
     Part {
-        item: String,
+        part: String,
         short: f64,
         coming: f64,
     },
@@ -175,7 +175,7 @@ impl OrderView {
             Some(Progress::Started) => Status::Started,
             None => Status::Waiting,
         };
-        let board = disk.order_files.get(&o.source).cloned().flatten();
+        let board = disk.order_files.get(&o.file).cloned().flatten();
         Self { number: number_of(&o.key).unwrap_or_default(), order, status, waits: vec![], no_source: vec![], board }
     }
 
@@ -192,7 +192,7 @@ pub(crate) fn in_order_of_work(p: &Project) -> Vec<&Order> {
         if !seen.insert(&o.key) {
             return;
         }
-        let makes = |x: &Order| x.item.as_ref().is_some_and(|i| o.parts.contains_key(i) || o.needs.contains_key(i));
+        let makes = |x: &Order| x.makes.as_ref().is_some_and(|i| o.parts.contains_key(i) || o.needs.contains_key(i));
         let mut first: Vec<_> = p.orders.iter().filter(|x| x.stage == o.stage && (o.after.contains(&x.key) || makes(x))).collect();
         first.sort_by_key(|a| number_of(&a.key));
         first.into_iter().for_each(|a| visit(a, p, seen, all));
@@ -205,8 +205,8 @@ pub(crate) fn in_order_of_work(p: &Project) -> Vec<&Order> {
 }
 
 /// Says of each that hasn't begun what it waits for, and which can start.
-pub(crate) fn settle(orders: &mut [OrderView], items: &[ItemView], stock: &Stock) {
-    let by_key: HashMap<&str, &ItemView> = items.iter().map(|i| (i.item.key.as_str(), i)).collect();
+pub(crate) fn settle(orders: &mut [OrderView], parts: &[PartView], stock: &Stock) {
+    let by_key: HashMap<&str, &PartView> = parts.iter().map(|i| (i.part.key.as_str(), i)).collect();
     let known: HashSet<String> = orders.iter().map(|o| o.order.key.clone()).collect();
     for o in orders.iter_mut().filter(|o| o.status == Status::Waiting) {
         let hold = (!o.order.hold.is_empty()).then(|| Wait::Hold { text: o.order.hold.clone() });
@@ -214,8 +214,8 @@ pub(crate) fn settle(orders: &mut [OrderView], items: &[ItemView], stock: &Stock
         let after = after.map(|a| if known.contains(a) { Wait::Order { order: a.clone() } } else { Wait::Missing { key: a.clone() } });
         let gone = o.order.parts.keys().chain(o.order.needs.keys()).filter(|k| !by_key.contains_key(k.as_str())).map(|k| Wait::Missing { key: k.clone() });
         let short = |k: &String, q: f64, have: f64| {
-            let arrived = if by_key[k.as_str()].item.made { 0.0 } else { stock.arrived(k) };
-            (have < q - NEAR).then(|| Wait::Part { item: k.clone(), short: q - have, coming: stock.bought(k) - arrived })
+            let arrived = if by_key[k.as_str()].part.made { 0.0 } else { stock.arrived(k) };
+            (have < q - NEAR).then(|| Wait::Part { part: k.clone(), short: q - have, coming: stock.bought(k) - arrived })
         };
         // What isn't used up only has to have arrived once.
         let parts = o.order.parts.iter().filter_map(|(k, q)| short(k, *q, by_key.get(k.as_str())?.free));

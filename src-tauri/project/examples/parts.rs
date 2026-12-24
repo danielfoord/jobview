@@ -16,12 +16,12 @@ fn main() -> Result<(), String> {
     let how_far = |part| state.progress(part).map_or("not needed".into(), |p| p.to_string());
     if let Some(name) = args.next() {
         let part = state.part_of(Path::new(&path), &name).ok_or("No part is that.")?;
-        println!("{}: {}", part.item.name, how_far(part));
-        state.makers(&part.item.key).for_each(|o| println!("  {}: {:?}", o.title(), o.status));
+        println!("{}: {}", part.part.name, how_far(part));
+        state.makers(&part.part.key).for_each(|o| println!("  {}: {:?}", o.title(), o.status));
         return Ok(());
     }
     println!("{}, in {}", state.name, state.project);
-    state.items.iter().for_each(|i| println!("  {:<12}{}", how_far(i), i.item.name));
+    state.parts.iter().for_each(|i| println!("  {:<12}{}", how_far(i), i.part.name));
     state.orders.iter().for_each(|o| println!("  {:<12}{}", format!("{:?}", o.status).to_lowercase(), o.title()));
     state.problems.iter().for_each(|p| println!("  problem     {}", p.text));
     Ok(())

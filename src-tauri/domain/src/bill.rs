@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 pub struct Line {
     pub parent: String,
     pub child: String,
-    pub qty: f64,
+    pub quantity: f64,
 }
 
 /// How many of each part go into one of each made part, with what is made before what is bought: what the works orders that make it take together, for each. A
@@ -19,9 +19,9 @@ pub(crate) fn lines_of(p: &Project) -> Vec<Line> {
     let shared: HashSet<&str> = p.parts.iter().filter(|i| i.shared).map(|i| i.key.as_str()).collect();
     let mut all = Vec::new();
     for parent in &p.parts {
-        let makers: Vec<_> = p.orders.iter().filter(|o| o.item.as_ref() == Some(&parent.key)).collect();
-        let count: f64 = makers.iter().map(|o| o.qty).sum();
-        let mut line = |child: &String, qty: f64| all.push(Line { parent: parent.key.clone(), child: child.clone(), qty });
+        let makers: Vec<_> = p.orders.iter().filter(|o| o.makes.as_ref() == Some(&parent.key)).collect();
+        let count: f64 = makers.iter().map(|o| o.quantity).sum();
+        let mut line = |child: &String, quantity: f64| all.push(Line { parent: parent.key.clone(), child: child.clone(), quantity });
         let mut seen = HashSet::new();
         for child in makers.iter().flat_map(|o| o.parts.keys()).filter(|c| seen.insert(c.as_str())).collect::<Vec<_>>() {
             line(child, makers.iter().filter_map(|o| o.parts.get(child)).sum::<f64>() / count);

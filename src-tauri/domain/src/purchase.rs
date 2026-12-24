@@ -9,16 +9,16 @@ pub struct Purchase {
     /// Worked out from the rest, for the pages. Not in the file.
     #[serde(default, skip_deserializing)]
     pub id: i64,
-    #[serde(rename = "part", deserialize_with = "key")]
-    pub item: String,
+    #[serde(deserialize_with = "key")]
+    pub part: String,
     /// Of the parts, not of the packs.
-    #[serde(default = "one", rename = "quantity", deserialize_with = "above_zero")]
-    pub qty: f64,
+    #[serde(default = "one", deserialize_with = "above_zero")]
+    pub quantity: f64,
     /// Pounds, for all of them together. None means unknown.
     #[serde(default, deserialize_with = "maybe_amount")]
     pub paid: Option<f64>,
-    #[serde(default, rename = "shop")]
-    pub supplier: String,
+    #[serde(default)]
+    pub shop: String,
     #[serde(deserialize_with = "date")]
     pub ordered_on: String,
     #[serde(default, deserialize_with = "some_date")]

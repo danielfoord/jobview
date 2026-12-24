@@ -31,7 +31,7 @@ box.addEventListener("close", () => host.changed());
 const list = () => draft ?? host.state();
 const orderName = (o: Order) => `${orderNumber(o.number)} ${o.name}`;
 const orderCalled = (key: string | null) => list().orders.filter((o) => o.key === key).map(orderName)[0] ?? "";
-const partCalled = (key: string) => list().items.find((i) => i.key === key)?.name ?? key;
+const partCalled = (key: string) => list().parts.find((i) => i.key === key)?.name ?? key;
 const isOpenOrder = (o: Order) => o.status === "waiting" || o.status === "ready";
 
 // ------------------------------------------------------------------ pieces of the forms
@@ -40,7 +40,7 @@ const field = (label: string, name: string, value: Value = "", more: Value = "")
 const wide = (label: string, name: string, value: Value = "", more: Value = "") => html`<label class="wide">${label} <input name="${name}" value="${value}" ${more} /></label>`;
 const options = (id: string, of: string[]) => html`<datalist id="${id}">${of.map((v) => html`<option value="${v}"></option>`)}</datalist>`;
 const orderOptions = (open = false) => options("edit-orders", list().orders.filter((o) => !open || isOpenOrder(o)).map(orderName));
-const partOptions = () => options("edit-parts", list().items.filter((i) => !i.retired).map((i) => i.name));
+const partOptions = () => options("edit-parts", list().parts.filter((i) => !i.retired).map((i) => i.name));
 const stages = (now: string) => html`<label>Stage <select name="stage">${list().stages.map((s) => html`<option ${s === now && html`selected`}>${s}</option>`)}</select></label>`;
 
 /** Sawing, for one, is none of them. */
@@ -203,17 +203,17 @@ export async function openWaiting(): Promise<void> {
 // ------------------------------------------------------------------ the forms
 
 export function openPart(key: string | null): void {
-  const i = key ? list().items.find((x) => x.key === key) : undefined;
+  const i = key ? list().parts.find((x) => x.key === key) : undefined;
   if (key && !i) return;
-  const { items } = list();
-  const kinds = [...new Set(items.filter((x) => !x.made).map((x) => x.category))].sort();
+  const { parts } = list();
+  const kinds = [...new Set(parts.filter((x) => !x.made).map((x) => x.category))].sort();
   const gate = orderCalled(i?.do_not_order_before ?? null);
   const bought = html`${field("Part number", "mpn", i?.mpn)}${field("Unit", "unit", i?.unit, html`placeholder="pieces"`)}${field("Pack size", "pack", i?.pack ?? 1, html`inputmode="decimal"`)}${field("Material, of filament", "material", i?.material, html`list="edit-materials" placeholder="not filament"`)}`;
   show(i ? `Change ${i.name}` : "Add a part to buy", html`
     ${wide("Name", "name", i?.name, html`required`)}
     ${i?.made ? stagesAs(i.category) : html`${field("Kind", "category", i?.category, html`list="edit-kinds" required`)}${bought}`}
     ${!i?.made && field("Don't order before", "gate", gate, html`list="edit-orders" placeholder="any time"`)}
-    ${!i?.made && html`<label class="check wide"><input type="checkbox" name="bare_board" ${i?.bare_board && html`checked`} /> It is a bare circuit board, without its components</label>${options("edit-materials", [...new Set(["PLA", "PETG", ...items.map((x) => x.material).filter(Boolean)])])}`}
+    ${!i?.made && html`<label class="check wide"><input type="checkbox" name="bare_board" ${i?.bare_board && html`checked`} /> It is a bare circuit board, without its components</label>${options("edit-materials", [...new Set(["PLA", "PETG", ...parts.map((x) => x.material).filter(Boolean)])])}`}
     ${!i && html`${field("Price of a pack, £", "price", "", html`inputmode="decimal" placeholder="unknown"`)}${field("Shop", "shop")}${wide("Link", "url", "", html`placeholder="https://"`)}
       ${rows("use", "Works orders that take it", ["Works order", "Quantity"], [useRow()])}${comments}`}
     ${options("edit-kinds", kinds)}${orderOptions(!i)}`,
@@ -227,7 +227,7 @@ const comments = html`<label class="wide">Comments, in Markdown <textarea name="
 const stagesAs = (now: string) => html`<label>Stage <select name="category">${list().stages.map((s) => html`<option ${s === now && html`selected`}>${s}</option>`)}</select></label>`;
 
 export function openRetire(key: string): void {
-  const i = list().items.find((x) => x.key === key);
+  const i = list().parts.find((x) => x.key === key);
   if (!i) return;
   if (i.retired) return show(`Bring back ${i.name}`, html``, () => [{ do: "bring_back_part", part: key }]);
   show(`Retire ${i.name}`, html`
@@ -258,7 +258,7 @@ export function openOrder(key: string | null): void {
     ${wide("Name", "name", o?.name, html`required`)}
     ${stages(o?.stage ?? list().stages[0]!)}${kinds(o?.kind)}
     ${!o && html`${field("Makes", "makes", "", html`list="edit-made" placeholder="nothing"`)}${field("How many", "quantity", 1, html`inputmode="decimal"`)}
-      <label class="check wide"><input type="checkbox" name="fresh" /> That is a new part, not on the list yet</label>${options("edit-made", list().items.filter((i) => i.made && !i.retired).map((i) => i.name))}`}
+      <label class="check wide"><input type="checkbox" name="fresh" /> That is a new part, not on the list yet</label>${options("edit-made", list().parts.filter((i) => i.made && !i.retired).map((i) => i.name))}`}
     ${o?.makes && free && field("How many it makes", "quantity", o.quantity, html`inputmode="decimal"`)}
     ${field("File", "file", o?.file)}
     ${free && wide("Held up by", "hold", o?.hold, html`placeholder="nothing"`)}

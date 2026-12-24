@@ -297,7 +297,7 @@ impl Old {
         }
         old.searched = rows(&db, "SELECT item, note, searched_on FROM searched", |r| Ok((r.get(0)?, Search { note: r.get(1)?, on: r.get(2)? })))?.into_iter().collect();
         old.purchases = rows(&db, "SELECT item, qty, paid, supplier, ordered_on, arrived_on FROM purchase ORDER BY ordered_on, id", |r| {
-            Ok(Purchase { id: 0, item: r.get(0)?, qty: r.get(1)?, paid: r.get(2)?, supplier: r.get(3)?, ordered_on: r.get(4)?, arrived_on: r.get(5)? })
+            Ok(Purchase { id: 0, part: r.get(0)?, quantity: r.get(1)?, paid: r.get(2)?, shop: r.get(3)?, ordered_on: r.get(4)?, arrived_on: r.get(5)? })
         })?;
         let known: HashSet<String> = old.plan.items.iter().map(|i| i.key.clone()).collect();
         for (id, item, name, extension) in rows(&db, "SELECT id, item, name, extension FROM model ORDER BY id DESC", |r| {
@@ -348,7 +348,7 @@ impl Old {
 
     fn project(&self) -> Res<Project> {
         let keys = new_keys(
-            self.plan.items.iter().map(|i| &i.key).chain(self.purchases.iter().map(|p| &p.item)).chain(self.plan.orders.iter().flat_map(|o| o.parts.keys().chain(o.needs.keys()))),
+            self.plan.items.iter().map(|i| &i.key).chain(self.purchases.iter().map(|p| &p.part)).chain(self.plan.orders.iter().flat_map(|o| o.parts.keys().chain(o.needs.keys()))),
         );
         let key = |old: &String| keys[old].clone();
         let mut p = Project {
@@ -374,7 +374,7 @@ impl Old {
                 mpn: i.mpn.clone(),
                 unit: i.unit.clone(),
                 pack: if i.pack > 0.0 { i.pack } else { 1.0 },
-                gate: i.gate.as_ref().map(|g| self.number(g)).transpose()?,
+                do_not_order_before: i.gate.as_ref().map(|g| self.number(g)).transpose()?,
                 retired: self.is_retired(i),
                 replaced_by: i.replaced_by.as_ref().map(|k| keys.get(k).unwrap_or(k).clone()),
                 comments: comments(&[&i.note], i.issue, &self.plan.tracker),
@@ -391,9 +391,9 @@ impl Old {
                 name: o.name.clone(),
                 stage: o.stage.clone(),
                 kind: None,
-                item: o.item.as_ref().map(|k| keys.get(k).unwrap_or(k).clone()),
-                qty: if o.qty > 0.0 { o.qty } else { 1.0 },
-                source: o.source.clone(),
+                makes: o.item.as_ref().map(|k| keys.get(k).unwrap_or(k).clone()),
+                quantity: if o.qty > 0.0 { o.qty } else { 1.0 },
+                file: o.source.clone(),
                 hold: o.hold.clone(),
                 after: o.after.iter().map(|a| self.number(a)).collect::<Res<_>>()?,
                 status: s.status,
@@ -407,7 +407,7 @@ impl Old {
             });
         }
         p.orders.sort_by_key(|o| crate::project::number_of(&o.key));
-        p.purchases = self.purchases.iter().map(|b| Purchase { item: key(&b.item), ..b.clone() }).collect();
+        p.purchases = self.purchases.iter().map(|b| Purchase { part: key(&b.part), ..b.clone() }).collect();
         for (item, name, path) in &self.models {
             let files = p.models.entry(key(item)).or_default();
             let meta = std::fs::metadata(path).map_err(|e| format!("Can't read {}: {e}", path.display()))?;
@@ -525,7 +525,7 @@ pub fn import(database: &Path, to: &Path, data: &Path) -> Res<(Store, Report)> {
     let store = Store::create(to, data, &project)?;
     let differs = store.state().and_then(|now| {
         let (now, differs) = (&now, compare(&old, &now));
-        if differs.is_empty() { Ok(now.items.len()) } else { Err(format!("What was written isn't the same as the old list, so it was taken away again: {}", differs.join("; "))) }
+        if differs.is_empty() { Ok(now.parts.len()) } else { Err(format!("What was written isn't the same as the old list, so it was taken away again: {}", differs.join("; "))) }
     });
     if let Err(e) = differs {
         // All of it was made just now, in a folder that was empty.
@@ -555,29 +555,29 @@ fn compare(old: &Old, now: &State) -> Vec<String> {
     let near = |a: f64, b: f64| (a - b).abs() < 1e-9 * a.abs().max(1.0);
     let plan = &old.plan;
     let keys =
-        new_keys(plan.items.iter().map(|i| &i.key).chain(old.purchases.iter().map(|p| &p.item)).chain(plan.orders.iter().flat_map(|o| o.parts.keys().chain(o.needs.keys()))));
+        new_keys(plan.items.iter().map(|i| &i.key).chain(old.purchases.iter().map(|p| &p.part)).chain(plan.orders.iter().flat_map(|o| o.parts.keys().chain(o.needs.keys()))));
     fn known<'a>(keys: &'a HashMap<String, String>, k: &'a String) -> &'a String {
         keys.get(k).unwrap_or(k)
     }
     check((&now.name, known(&keys, &plan.root), &now.stages) == (&plan.name, &now.root, &plan.stages), "the project's name, root or stages");
-    check(now.items.iter().map(|i| &i.item.key).eq(plan.items.iter().map(|i| known(&keys, &i.key))), "which parts there are, or their order");
+    check(now.parts.iter().map(|i| &i.part.key).eq(plan.items.iter().map(|i| known(&keys, &i.key))), "which parts there are, or their order");
     let has = |comments: &str, note: &str| words(&shown(comments)).contains(&words(note));
     let issue = |comments: &str, issue: Option<u32>| {
         issue.is_none_or(|n| comments.contains(&format!("#{n}")) && (plan.tracker.is_empty() || comments.contains(&format!("({}{n})", plan.tracker))))
     };
-    for (i, v) in plan.items.iter().zip(&now.items) {
-        let (n, what) = (&v.item, |part: &str| format!("{part} of {}", i.name));
+    for (i, v) in plan.items.iter().zip(&now.parts) {
+        let (n, what) = (&v.part, |part: &str| format!("{part} of {}", i.name));
         check(
             (&n.name, n.made, n.trial, n.shared, &n.category, &n.mpn, &n.unit) == (&i.name, i.made, i.trial, i.shared, &i.category, &i.mpn, &i.unit),
             &what("the name, kind, part number or unit"),
         );
         check(near(n.pack, i.pack) || i.pack == 0.0, &what("the pack size"));
         check((n.retired, n.replaced_by.as_ref()) == (old.is_retired(i), i.replaced_by.as_ref().map(|k| known(&keys, k))), &what("whether it is needed"));
-        check(n.gate == i.gate.as_ref().map(|g| order_key(old.stands[g].number)), &what("what it waits for"));
+        check(n.do_not_order_before == i.gate.as_ref().map(|g| order_key(old.stands[g].number)), &what("what it waits for"));
         check(has(&n.comments, &i.note) && issue(&n.comments, i.issue), &what("the note or issue"));
         check(v.sources.iter().map(|s| Source { id: 0, ..s.clone() }).eq(old.sources_of(i)), &what("the shops and prices"));
         check(v.searched == old.searched_of(i), &what("the search"));
-        let bought = |here: bool| old.purchases.iter().filter(|p| p.item == i.key && (!here || p.arrived_on.is_some())).map(|p| p.qty).sum::<f64>();
+        let bought = |here: bool| old.purchases.iter().filter(|p| p.part == i.key && (!here || p.arrived_on.is_some())).map(|p| p.quantity).sum::<f64>();
         let made: f64 = plan.orders.iter().filter(|o| o.item.as_ref() == Some(&i.key) && old.stands[&o.key].status == Some(Progress::Done)).map(|o| o.qty).sum();
         check(near(v.bought, bought(false)) && near(v.arrived, bought(true) + made), &what("how many were bought or are here"));
         let used: f64 = plan.orders.iter().filter_map(|o| o.parts.get(&i.key)).sum();
@@ -599,10 +599,10 @@ fn compare(old: &Old, now: &State) -> Vec<String> {
         };
         let (n, what) = (&v.order, |part: &str| format!("{part} of {}", order_key(s.number)));
         check(
-            (&n.name, &n.stage, &n.source, &n.hold, n.item.as_ref()) == (&o.name, &o.stage, &o.source, &o.hold, o.item.as_ref().map(|k| known(&keys, k))),
+            (&n.name, &n.stage, &n.file, &n.hold, n.makes.as_ref()) == (&o.name, &o.stage, &o.source, &o.hold, o.item.as_ref().map(|k| known(&keys, k))),
             &what("the name, stage, file, hold or product"),
         );
-        check(near(n.qty, o.qty) || o.qty == 0.0, &what("the quantity"));
+        check(near(n.quantity, o.qty) || o.qty == 0.0, &what("the quantity"));
         check(n.after.iter().eq(o.after.iter().map(|a| order_key(old.stands[a].number)).collect::<Vec<_>>().iter()), &what("what it waits for"));
         let same = |a: &Quantities, b: &Quantities| a.len() == b.len() && b.iter().all(|(k, q)| a.get(known(&keys, k)).is_some_and(|x| near(*x, *q)));
         check(same(&n.parts, &o.parts) && same(&n.needs, &o.needs), &what("the parts"));
@@ -615,15 +615,15 @@ fn compare(old: &Old, now: &State) -> Vec<String> {
         check((status, &n.started_on, &n.done_on) == (s.status, &s.started_on, &s.done_on), &what("the status or dates"));
         check(has(&n.comments, &o.note) && has(&n.comments, &s.notes) && issue(&n.comments, o.issue), &what("the notes or issue"));
     }
-    let bought = |p: &Purchase| (p.qty, p.paid, p.supplier.clone(), p.ordered_on.clone(), p.arrived_on.clone());
+    let bought = |p: &Purchase| (p.quantity, p.paid, p.shop.clone(), p.ordered_on.clone(), p.arrived_on.clone());
     check(
-        now.purchases.len() == old.purchases.len() && now.purchases.iter().zip(&old.purchases).all(|(a, b)| a.item == *known(&keys, &b.item) && bought(a) == bought(b)),
+        now.purchases.len() == old.purchases.len() && now.purchases.iter().zip(&old.purchases).all(|(a, b)| a.part == *known(&keys, &b.part) && bought(a) == bought(b)),
         "the purchases",
     );
     check(near(now.money.spent, old.purchases.iter().filter_map(|p| p.paid).sum()), "what was spent");
-    let to_spend = plan.items.iter().zip(&now.items).filter(|(i, _)| !i.made).map(|(i, v)| {
+    let to_spend = plan.items.iter().zip(&now.parts).filter(|(i, _)| !i.made).map(|(i, v)| {
         let price = old.sources_of(i).first().filter(|s| s.currency == POUNDS).and_then(|s| s.price);
-        price.unwrap_or(0.0) * ((v.needed - v.bought) / v.item.pack - 1e-6).ceil().max(0.0)
+        price.unwrap_or(0.0) * ((v.needed - v.bought) / v.part.pack - 1e-6).ceil().max(0.0)
     });
     check(near(now.money.to_spend, to_spend.sum()), "what is still to be spent");
     // What goes into what was kept apart. Orders that had left the plan didn't count in it.
@@ -631,7 +631,7 @@ fn compare(old: &Old, now: &State) -> Vec<String> {
     let count = |k: &String| !gone.contains(k);
     let lines: HashMap<_, _> = plan.lines.iter().map(|l| ((known(&keys, &l.parent), known(&keys, &l.child)), l.qty)).filter(|((parent, _), _)| count(parent)).collect();
     let listed: Vec<_> = now.lines.iter().filter(|l| count(&l.parent)).collect();
-    check(listed.len() == lines.len() && listed.iter().all(|l| lines.get(&(&l.parent, &l.child)).is_some_and(|q| near(*q, l.qty))), "what goes into what");
+    check(listed.len() == lines.len() && listed.iter().all(|l| lines.get(&(&l.parent, &l.child)).is_some_and(|q| near(*q, l.quantity))), "what goes into what");
     wrong
 }
 

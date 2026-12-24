@@ -63,8 +63,8 @@ pub(crate) fn add_part(p: &mut Project, now: &State, new: NewPart, today: &str) 
     }
     let gate = new.do_not_order_before.map(|o| find_order(now, &o).map(|o| o.order.key.clone())).transpose()?;
     // Not one that was ever used, or it would come with another part's purchases.
-    let taken = p.parts.iter().map(|i| &i.key).chain(p.purchases.iter().map(|b| &b.item)).chain(p.models.keys()).map(|k| k.to_lowercase()).collect();
-    let mut item = Part {
+    let taken = p.parts.iter().map(|i| &i.key).chain(p.purchases.iter().map(|b| &b.part)).chain(p.models.keys()).map(|k| k.to_lowercase()).collect();
+    let mut part = Part {
         key: new_key(&name, &taken),
         name: name.clone(),
         made: new.made,
@@ -76,17 +76,17 @@ pub(crate) fn add_part(p: &mut Project, now: &State, new: NewPart, today: &str) 
         material: new.material.trim().into(),
         bare_board: new.bare_board,
         comments: text(&new.comments),
-        gate,
+        do_not_order_before: gate,
         ..Default::default()
     };
     if new.price.is_some() || !new.shop.is_empty() || !new.url.is_empty() {
-        buying::save_source(&mut item, None, Quote { shop: new.shop, url: new.url, price: new.price, currency: POUNDS.into() }, false, today)?;
+        buying::save_source(&mut part, None, Quote { shop: new.shop, url: new.url, price: new.price, currency: POUNDS.into() }, false, today)?;
     }
-    p.parts.push(item.clone());
+    p.parts.push(part.clone());
     let mut uses = Vec::new();
     for u in &new.orders {
         let o = open_order(now, &u.order)?;
-        put(p, &o.order.key, &item, above_zero(u.quantity, "The quantity")?, None)?;
+        put(p, &o.order.key, &part, above_zero(u.quantity, "The quantity")?, None)?;
         uses.push(format!("{} takes {}", number(o), u.quantity));
     }
     Ok(format!("New part {name}{}", if uses.is_empty() { String::new() } else { format!(": {}", uses.join(", ")) }))
@@ -94,7 +94,7 @@ pub(crate) fn add_part(p: &mut Project, now: &State, new: NewPart, today: &str) 
 
 pub(crate) fn change_part(p: &mut Project, now: &State, change: PartChange) -> Res<String> {
     let view = any_part(now, &change.part)?;
-    let i = &view.item;
+    let i = &view.part;
     let to = part_mut(p, &i.key)?;
     let was = to.clone();
     let mut said = Vec::new();
@@ -138,7 +138,7 @@ pub(crate) fn change_part(p: &mut Project, now: &State, change: PartChange) -> R
     }
     if let Some(gate) = change.do_not_order_before {
         let o = gate.map(|g| find_order(now, &g)).transpose()?;
-        to.gate = o.map(|o| o.order.key.clone());
+        to.do_not_order_before = o.map(|o| o.order.key.clone());
         said.push(o.map_or("can be ordered at any time".into(), |o| format!("not to be ordered before {}", number(o))));
     }
     if *to == was {
@@ -149,15 +149,15 @@ pub(crate) fn change_part(p: &mut Project, now: &State, change: PartChange) -> R
 
 pub(crate) fn retire(p: &mut Project, now: &State, part: &str, by: Option<String>, each: Option<f64>) -> Res<String> {
     let v = any_part(now, part)?;
-    let (key, name) = (&v.item.key, &v.item.name);
-    if v.item.retired {
+    let (key, name) = (&v.part.key, &v.part.name);
+    if v.part.retired {
         return Err(format!("{name} is retired already."));
     }
     if *key == now.root {
         return Err(format!("{name} is what the whole list is for."));
     }
     let by = by.map(|b| live_part(now, &b)).transpose()?;
-    if by.is_some_and(|b| b.item.key == *key) {
+    if by.is_some_and(|b| b.part.key == *key) {
         return Err(format!("{name} can't replace itself."));
     }
     if each.is_some() && by.is_none() {
@@ -166,31 +166,31 @@ pub(crate) fn retire(p: &mut Project, now: &State, part: &str, by: Option<String
     let each = above_zero(each.unwrap_or(1.0), "How many take the place of one")?;
     let (mut uses, mut stay) = (Vec::new(), Vec::new());
     for o in now.orders.iter() {
-        let Some(qty) = o.order.parts.get(key).or(o.order.needs.get(key)) else { continue };
+        let Some(quantity) = o.order.parts.get(key).or(o.order.needs.get(key)) else { continue };
         // What has been started took the old part, and keeps it.
         if o.has_begun() {
             stay.push(number(o));
             continue;
         }
         if let Some(b) = by {
-            let more = o.order.parts.get(&b.item.key).or(o.order.needs.get(&b.item.key)).copied().unwrap_or(0.0);
-            put(p, &o.order.key, &b.item, more + qty * each, Some(o.order.parts.contains_key(key)))?;
+            let more = o.order.parts.get(&b.part.key).or(o.order.needs.get(&b.part.key)).copied().unwrap_or(0.0);
+            put(p, &o.order.key, &b.part, more + quantity * each, Some(o.order.parts.contains_key(key)))?;
         }
-        put(p, &o.order.key, &v.item, 0.0, None)?;
+        put(p, &o.order.key, &v.part, 0.0, None)?;
         uses.push(number(o));
     }
     let old = part_mut(p, key)?;
-    (old.retired, old.replaced_by) = (true, by.map(|b| b.item.key.clone()));
+    (old.retired, old.replaced_by) = (true, by.map(|b| b.part.key.clone()));
     let mut said = match by {
-        Some(b) if each != 1.0 => format!("{name} is replaced by {}, {each} for each", b.item.name),
-        Some(b) => format!("{name} is replaced by {}", b.item.name),
+        Some(b) if each != 1.0 => format!("{name} is replaced by {}, {each} for each", b.part.name),
+        Some(b) => format!("{name} is replaced by {}", b.part.name),
         None => format!("{name} is not needed any more"),
     };
     if !uses.is_empty() {
         said += &format!(" in {}", uses.join(", "));
     }
     // Making it is no longer needed either.
-    for o in now.orders.iter().filter(|o| o.order.item.as_ref() == Some(key) && !o.has_begun()) {
+    for o in now.orders.iter().filter(|o| o.order.makes.as_ref() == Some(key) && !o.has_begun()) {
         remove_order(p, now, o)?;
         said += &format!("; {}, which makes it, is off the list", number(o));
     }
@@ -206,10 +206,10 @@ pub(crate) fn retire(p: &mut Project, now: &State, part: &str, by: Option<String
 /// Undoes only the retiring.
 pub(crate) fn bring_back(p: &mut Project, now: &State, part: &str) -> Res<String> {
     let i = any_part(now, part)?;
-    if !i.item.retired {
-        return Err(format!("{} isn't retired.", i.item.name));
+    if !i.part.retired {
+        return Err(format!("{} isn't retired.", i.part.name));
     }
-    let part = part_mut(p, &i.item.key)?;
+    let part = part_mut(p, &i.part.key)?;
     (part.retired, part.replaced_by) = (false, None);
-    Ok(format!("{} is back on the list", i.item.name))
+    Ok(format!("{} is back on the list", i.part.name))
 }
