@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Lacking, lastOpened, mainAction, nextSteps, stateText, tickedTotal, total } from "./work.ts";
+import { type Lacking, lastOpened, mainAction, nextSteps, shopping, stateText, tickedTotal, total } from "./work.ts";
 import type { Item, Source, Status } from "./types.ts";
 
 const steps = (ticks: string) => [...ticks].map((t, n) => ({ text: `${n}`, done: t === "x" }));
@@ -63,6 +63,27 @@ test("the total of ticked parts says what it lacks", () => {
   // Not needed any more, and ticked all the same: Record begins with one of it.
   assert.equal(tickedTotal([part(4, 0), part(null, 0)]), "at least £4.00 + 1 without a price");
   assert.equal(total([part(4, 0), part(null, 0)]), "");
+});
+
+test("what to buy is each part once, with the packs for all the orders that lack it", () => {
+  const stock = (key: string, pack: number, free = 0, bought = free, arrived = free) => ({ key, pack, free, bought, arrived });
+  const job = (name: string, parts: Record<string, number>, needs: Record<string, number> = {}) => ({ name, parts, needs });
+  const bought = (of: Parameters<typeof shopping<ReturnType<typeof stock>, ReturnType<typeof job>>>[0]) => shopping(of).map((b) => [b.i.key, b.packs, b.for.map((o) => o.name).join(" ")]);
+  const [black, white] = [stock("black", 1000), stock("white", 1000)];
+  const [face, caps, big] = [job("face", { black: 300 }), job("caps", { black: 4, white: 4 }), job("big", { black: 900 })];
+  assert.deepEqual(bought([{ o: face, buy: [black] }, { o: caps, buy: [black, white] }]), [["black", 1, "face caps"], ["white", 1, "caps"]], "one roll does for both");
+  assert.deepEqual(bought([{ o: face, buy: [black] }, { o: big, buy: [black] }]), [["black", 2, "face big"]], "together they need more than a roll");
+  // One roll is here with 250 left, and another is on its way.
+  assert.deepEqual(bought([{ o: big, buy: [stock("black", 1000, 250)] }]), [["black", 1, "big"]]);
+  assert.deepEqual(bought([{ o: job("huge", { black: 1400 }), buy: [stock("black", 1000, 250, 2000, 1000)] }]), [["black", 1, "huge"]]);
+  // There is enough for the small one, but not for both.
+  const some = stock("black", 1000, 250);
+  assert.deepEqual(bought([{ o: job("small", { black: 200 }), buy: [] }, { o: job("rest", { black: 1050 }), buy: [some] }]), [["black", 1, "rest"]]);
+  assert.deepEqual(bought([{ o: job("small", { black: 201 }), buy: [] }, { o: job("rest", { black: 1050 }), buy: [some] }]), [["black", 2, "rest"]]);
+  // What isn't used up is bought once.
+  const tape = stock("tape", 1);
+  assert.deepEqual(bought([{ o: job("a", {}, { tape: 1 }), buy: [tape] }, { o: job("b", {}, { tape: 1 }), buy: [tape] }]), [["tape", 1, "a b"]]);
+  assert.deepEqual(bought([]), []);
 });
 
 test("a recent project has its folder and the day", () => {
