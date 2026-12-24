@@ -58,6 +58,9 @@ pub struct NewPart {
     pub mpn: String,
     pub unit: String,
     pub pack: Option<f64>,
+    /// Of filament.
+    pub material: String,
+    pub bare_board: bool,
     /// Markdown.
     pub comments: String,
     pub do_not_order_before: Option<String>,
@@ -107,6 +110,8 @@ pub struct PartChange {
     pub mpn: Option<String>,
     pub unit: Option<String>,
     pub pack: Option<f64>,
+    pub material: Option<String>,
+    pub bare_board: Option<bool>,
     #[serde(deserialize_with = "given")]
     pub do_not_order_before: Option<Option<String>>,
 }
@@ -404,8 +409,8 @@ fn comment(p: &mut Project, now: &State, c: Comments) -> Res<String> {
 
 fn add_part(p: &mut Project, now: &State, new: NewPart) -> Res<String> {
     let name = free_name(now, &new.name, "")?;
-    if new.made && (new.pack.is_some() || new.price.is_some() || !new.shop.is_empty() || !new.url.is_empty()) {
-        return Err(format!("{name} is made, so it has no pack, price or shop."));
+    if new.made && (new.pack.is_some() || new.bare_board || !new.material.is_empty() || new.price.is_some() || !new.shop.is_empty() || !new.url.is_empty()) {
+        return Err(format!("{name} is made, so it has no pack, material, price or shop."));
     }
     let gate = new.do_not_order_before.map(|o| find_order(now, &o).map(|o| o.order.key.clone())).transpose()?;
     // Not one that was ever used, or it would come with another part's purchases.
@@ -419,6 +424,8 @@ fn add_part(p: &mut Project, now: &State, new: NewPart) -> Res<String> {
         mpn: new.mpn.trim().into(),
         unit: new.unit.trim().into(),
         pack: above_zero(new.pack.unwrap_or(1.0), "The pack size")?,
+        material: new.material.trim().into(),
+        bare_board: new.bare_board,
         comments: text(&new.comments),
         gate,
         ..Default::default()
@@ -457,6 +464,17 @@ fn change_part(p: &mut Project, now: &State, change: PartChange) -> Res<String> 
     if let Some(unit) = change.unit {
         to.unit = unit.trim().into();
         said.push(format!("unit {}", or_none(&to.unit)));
+    }
+    if i.made && (change.material.is_some() || change.bare_board == Some(true)) {
+        return Err(format!("{} is made. A material is for filament, and a bare board is bought.", i.name));
+    }
+    if let Some(material) = change.material {
+        to.material = material.trim().into();
+        said.push(format!("material {}", or_none(&to.material)));
+    }
+    if let Some(bare) = change.bare_board {
+        to.bare_board = bare;
+        said.push(if bare { "a bare circuit board" } else { "not a bare circuit board" }.into());
     }
     if let Some(pack) = change.pack.filter(|p| *p != i.pack) {
         if i.made {
@@ -753,7 +771,7 @@ pub(super) fn apply_all(p: &mut Project, now: &State, edits: Vec<Edit>, view: im
 /// Otherwise gives what the changes bring that is worth a second look.
 pub(super) fn judge(before: &State, after: &State) -> Res<Vec<String>> {
     // Missing model files are looked for on the disk, so they are no fault of the change.
-    let faults = |s: &State| s.problems.iter().filter(|p| p.todo == CORRECT_IT && !p.short).map(|p| p.text.clone()).collect::<Vec<_>>();
+    let faults = |s: &State| s.problems.iter().filter(|p| p.todo == CORRECT_IT && !p.soft).map(|p| p.text.clone()).collect::<Vec<_>>();
     let (was, is) = (faults(before), faults(after));
     // By number: one that was there reads differently once a name in it has changed.
     if is.len() > was.len() {
@@ -764,15 +782,11 @@ pub(super) fn judge(before: &State, after: &State) -> Res<Vec<String>> {
 }
 
 fn doubts(s: &State) -> Vec<String> {
-    let mut all: Vec<_> = s.problems.iter().filter(|p| p.short).map(|p| p.text.clone()).collect();
+    let mut all: Vec<_> = s.problems.iter().filter(|p| p.soft).map(|p| p.text.clone()).collect();
     for i in s.items.iter().filter(|i| !i.item.retired && i.item.key != s.root) {
         let name = &i.item.name;
         let made: f64 = s.orders.iter().filter(|o| o.order.item.as_ref() == Some(&i.item.key)).map(|o| o.order.qty).sum();
-        if !i.item.made && i.needed == 0.0 {
-            all.push(format!("No works order takes {name}, so it isn't on the buying list."));
-        } else if i.item.made && made == 0.0 {
-            all.push(format!("No works order makes {name}."));
-        } else if i.item.made && !i.item.trial && made > i.needed + NEAR {
+        if i.item.made && !i.item.trial && i.needed > 0.0 && made > i.needed + NEAR {
             all.push(format!("The works orders make {made} of {name}, but {} are needed.", i.needed));
         }
     }

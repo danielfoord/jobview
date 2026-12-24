@@ -391,6 +391,7 @@ dialog .q { width: 130px; } dialog .p { width: 120px; }
 /* A screen that can't be drawn, and what is wrong with the list */
 .failed { display: grid; justify-items: start; gap: 8px; margin: 12px; padding: 14px 16px; border-radius: var(--radius); background: var(--error); border: 1px solid var(--error-line); overflow-wrap: anywhere; }
 .failed p { user-select: text; -webkit-user-select: text; }
+.col > .problem { margin: 10px 12px; }
 .notice.wrong { background: var(--error); border-color: var(--error-line); }
 
 /* A total that isn't complete */

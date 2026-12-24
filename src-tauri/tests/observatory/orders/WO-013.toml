@@ -5,6 +5,7 @@ stage = "Prints"
 kind = "print"
 makes = "knob"
 quantity = 6
+file = "panel/print-2-knobs.3mf"
 after = ["WO-012"]
 
 [parts]

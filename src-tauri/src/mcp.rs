@@ -463,6 +463,7 @@ fn whole(s: &State, o: &OrderView) -> Value {
     v["after"] = json!(o.order.after.iter().map(|a| s.orders.iter().find(|x| x.order.key == *a).map_or(a.clone(), OrderView::title)).collect::<Vec<_>>());
     v["makes"] = json!(o.order.item.as_ref().map(|i| json!({ "part": name(s, i), "quantity": o.order.qty })));
     v["file"] = json!(o.order.source);
+    v["problems"] = json!(s.problems.iter().filter(|p| p.order.as_ref() == Some(&o.order.key)).map(|p| &p.text).collect::<Vec<_>>());
     v["started_on"] = json!(o.order.started_on);
     v["done_on"] = json!(o.order.done_on);
     v
@@ -491,6 +492,9 @@ fn whole_part(s: &State, i: &ItemView) -> Value {
     v["made_by"] = json!(orders(&|o| o.order.item.as_ref() == Some(&i.item.key)));
     v["maker_part_number"] = json!(i.item.mpn);
     v["comments"] = json!(i.item.comments);
+    v["material"] = json!(i.item.material);
+    v["bare_board"] = json!(i.item.bare_board);
+    v["problems"] = json!(s.problems.iter().filter(|p| p.item.as_ref() == Some(&i.item.key)).map(|p| &p.text).collect::<Vec<_>>());
     v["replaced_by"] = json!(i.item.replaced_by.as_ref().map(|k| name(s, k)));
     v["models"] = json!(
         i.models.iter().map(|m| json!({ "model": m.id.map_or(json!(m.name), |id| json!(id)), "file": m.name, "there": m.path.is_some(), "board": m.board })).collect::<Vec<_>>()

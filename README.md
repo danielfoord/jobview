@@ -115,7 +115,7 @@ Everything is [TOML](https://toml.io). What is empty, false or the usual is left
 
 | Field | |
 |---|---|
-| `format` | `2` once a works order has a `kind`, which JobView 0.5 and older can't read. `1` before that |
+| `format` | `2` once a works order has a `kind` or a part a `material` or `bare_board`, which JobView 0.5 and older can't read. `1` before that |
 | `name`, `stages` | What it is called, and the stages of the work in their order |
 | `root` | The key of the part that the whole project makes |
 | `last_order` | The highest number that a works order ever had, so that none is used again |
@@ -131,6 +131,8 @@ Everything is [TOML](https://toml.io). What is empty, false or the usual is left
 | `do_not_order_before` | A works order that has to be done first |
 | `retired`, `replaced_by` | Not needed any more, and the part that took its place |
 | `trial`, `shared` | A trial piece. One that is enough for every order, like a roll of tape |
+| `material` | Of filament: `"PLA"`, `"PETG"`. All that one print takes has the same |
+| `bare_board` | `true` for a circuit board without its components |
 | `comments` | Markdown |
 | `sources` | `[[parts.sources]]` with `shop`, `url`, `price` of a pack, `currency` if not `GBP`, and `checked_on`. The first is the one you buy from. Leave out a price you don't know |
 | `searched` | `{ on = "2026-12-20", note = "Two shops" }`: looked for, and found nothing |
@@ -181,7 +183,9 @@ text = "Screw it together."
 
 ### If something is wrong
 
-A file that can be read can still contradict another: a part that isn't there, works orders that wait for each other, more needed than is made, a model file that is missing. JobView names each at the top of every page, and the rest goes on working. Help ▸ Open Error Log has the details of anything that failed.
+A file that can be read can still contradict another: a part that isn't there, works orders that wait for each other, more needed than is made, a model file that is missing. JobView names each at the top of every page, and the rest goes on working.
+
+It also points out what is unfinished or breaks a [rule of the model](docs/domain-model.md#rules): a print that takes a screw, a part that no works order takes, a name that isn't in the STEP file. That never stops you. It is named at the top, on the part or works order, and before a change that would bring it about. Help ▸ Open Error Log has the details of anything that failed.
 
 ## Updates
 

@@ -52,11 +52,15 @@ pub(crate) fn made_up() -> Project {
 
 /// The files that the made-up project names in its design.
 pub(crate) fn lay_out(design: &Path) {
-    for file in made_up().parts.iter().flat_map(|p| &p.design_files) {
-        let file = design.join(&file.file);
+    let p = made_up();
+    let boards = ["sensor", "usb", "main"].map(|b| format!("boards/{b}.kicad_pcb"));
+    let files = p.parts.iter().flat_map(|p| &p.design_files).map(|f| &f.file).chain(p.orders.iter().map(|o| &o.source));
+    for file in files.chain(&boards).filter(|f| !f.is_empty()) {
+        let file = design.join(file);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(file, "").unwrap();
     }
+    std::fs::write(design.join("panel/panel.step"), "#1=PRODUCT('face','face','',());#2=PRODUCT('knob','knob','',());").unwrap();
 }
 
 pub(crate) fn store(project: &Project) -> Kept {
@@ -463,7 +467,7 @@ fn a_file_of_the_design_is_looked_for_in_the_repository() {
     p.parts[1].design_files = ["parts/lid.stl", "gone.stl"].map(|f| DesignFile { file: f.into(), parts: vec![] }).into();
     let s = keep(&p);
     let texts = |s: &Store| s.state().unwrap().problems.iter().map(|p| p.text.clone()).collect::<Vec<_>>();
-    let gone = "The model file gone.stl of Lid isn't there.";
+    let gone = "The file gone.stl of Lid isn't there.";
     // In no repository: in the project's own folder.
     std::fs::create_dir_all(s.path().join("parts")).unwrap();
     std::fs::write(s.path().join("parts/lid.stl"), "").unwrap();
@@ -472,7 +476,7 @@ fn a_file_of_the_design_is_looked_for_in_the_repository() {
     // In one: beside the project. In a worktree `.git` is a file.
     let root = s.path().parent().unwrap().to_path_buf();
     std::fs::write(root.join(".git"), "gitdir: elsewhere").unwrap();
-    assert_eq!(texts(&s), ["The model file parts/lid.stl of Lid isn't there.", gone]);
+    assert_eq!(texts(&s), ["The file parts/lid.stl of Lid isn't there.", gone]);
     std::fs::create_dir_all(root.join("parts")).unwrap();
     std::fs::write(root.join("parts/lid.stl"), "").unwrap();
     assert_eq!(texts(&s), [gone]);
@@ -492,7 +496,7 @@ fn a_file_of_the_design_is_looked_for_in_the_repository() {
     let s = observatory();
     assert_eq!(texts(&s), Vec::<String>::new());
     std::fs::remove_dir_all(s.path().parent().unwrap().join(".git")).unwrap();
-    assert_eq!(texts(&s), ["9 model files aren't there, from desk/screen.step to desk/frame.step."], "said once, when the design isn't there at all");
+    assert_eq!(texts(&s), ["13 files of the design aren't there, from desk/screen.step to desk/cut-list.csv."], "said once, when the design isn't there at all");
 }
 
 #[test]
@@ -695,6 +699,25 @@ fn a_kind_makes_the_project_one_for_newer_versions() {
 }
 
 #[test]
+fn a_change_that_breaks_a_rule_is_made_and_said() {
+    let mut s = store(&plan());
+    let filament = json!({ "do": "add_part", "name": "White", "category": "Things", "material": " PLA ", "orders": [{ "order": "WO-003", "quantity": 5 }] });
+    let order = json!({ "do": "add_order", "name": "Print a clip", "stage": "Work", "kind": "print", "hold": "No design", "steps": ["Print it."] });
+    let d = done(&mut s, json!([order, filament]));
+    assert_eq!(d.doubts, ["WO-003 Print a clip is a print, but doesn't say what it makes."]);
+    assert_eq!((part(&d.state, "White").item.material.as_str(), text(&s, "jobview.toml").contains("format = 2")), ("PLA", true));
+    let d = done(&mut s, json!([{ "do": "change_part", "part": "White", "material": "" }]));
+    assert_eq!((d.says.join(""), d.doubts.join("")), ("White: material none".into(), "WO-003 Print a clip is a print, but takes White, which isn't marked as filament.".into()));
+    let d = done(&mut s, json!([{ "do": "change_part", "part": "White", "bare_board": true }]));
+    assert_eq!(
+        (d.says.join(""), part(&d.state, "White").item.bare_board, d.doubts.len()),
+        ("White: a bare circuit board".into(), true, 0),
+        "what was wrong before isn't said again"
+    );
+    assert!(refused(&mut s, json!([{ "do": "change_part", "part": "Box", "material": "PLA" }])).contains("is made"));
+}
+
+#[test]
 fn a_broken_file_is_named_with_its_line_and_never_written_over() {
     let mut s = full();
     let whole = files(&s);
@@ -796,7 +819,7 @@ fn stopping_between_two_files_leaves_something_that_can_be_read() {
         edit::apply_all(&mut to, &s.view(&was), edits, |p| s.view(p)).unwrap();
         let whole = s.folder.write_some(&was, &to, &texts, most).unwrap();
         let now = s.state().unwrap();
-        assert!(now.problems.iter().all(|p| p.text.contains("retired")), "{most}: {:?}", now.problems);
+        assert!(now.problems.iter().all(|p| p.text.contains("retired") || p.text.contains("takes Clip")), "{most}: {:?}", now.problems);
         // Not finished, but left behind.
         write(&s, "orders/.WO-001.toml.jobview-new", "half of i");
         s.state().unwrap();

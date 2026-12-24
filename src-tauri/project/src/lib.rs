@@ -17,8 +17,10 @@
 mod boards;
 mod files;
 mod find;
+mod rules;
 mod sources;
 mod state;
+mod step;
 
 pub use boards::{board_of, is_kicad};
 pub use files::*;

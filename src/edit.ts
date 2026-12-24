@@ -208,11 +208,12 @@ export function openPart(key: string | null): void {
   const { items } = list();
   const kinds = [...new Set(items.filter((x) => !x.made).map((x) => x.category))].sort();
   const gate = orderCalled(i?.do_not_order_before ?? null);
-  const bought = html`${field("Part number", "mpn", i?.mpn)}${field("Unit", "unit", i?.unit, html`placeholder="pieces"`)}${field("Pack size", "pack", i?.pack ?? 1, html`inputmode="decimal"`)}`;
+  const bought = html`${field("Part number", "mpn", i?.mpn)}${field("Unit", "unit", i?.unit, html`placeholder="pieces"`)}${field("Pack size", "pack", i?.pack ?? 1, html`inputmode="decimal"`)}${field("Material, of filament", "material", i?.material, html`list="edit-materials" placeholder="not filament"`)}`;
   show(i ? `Change ${i.name}` : "Add a part to buy", html`
     ${wide("Name", "name", i?.name, html`required`)}
     ${i?.made ? stagesAs(i.category) : html`${field("Kind", "category", i?.category, html`list="edit-kinds" required`)}${bought}`}
     ${!i?.made && field("Don't order before", "gate", gate, html`list="edit-orders" placeholder="any time"`)}
+    ${!i?.made && html`<label class="check wide"><input type="checkbox" name="bare_board" ${i?.bare_board && html`checked`} /> It is a bare circuit board, without its components</label>${options("edit-materials", [...new Set(["PLA", "PETG", ...items.map((x) => x.material).filter(Boolean)])])}`}
     ${!i && html`${field("Price of a pack, £", "price", "", html`inputmode="decimal" placeholder="unknown"`)}${field("Shop", "shop")}${wide("Link", "url", "", html`placeholder="https://"`)}
       ${rows("use", "Works orders that take it", ["Works order", "Quantity"], [useRow()])}${comments}`}
     ${options("edit-kinds", kinds)}${orderOptions(!i)}`,

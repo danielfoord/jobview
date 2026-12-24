@@ -341,6 +341,7 @@ function orderPage(o: Order): Html {
       ${next === "finish" && html`<button class="primary" data-do="finish" ${left > 0 && html`disabled`}>Mark as done</button>`}</div></header>
     <div class="cols order">
       <div class="col">
+        ${problemsOf("order", o.key)}
         ${card("Steps", html`<ol class="steps">${o.steps.map((_, n) => stepRow(o, n))}</ol>`, html`<span class="plain">${taken ? `${o.steps.length - left} of ${o.steps.length}` : "Start the order to tick them"}</span>`)}
         ${commentsCard({ order: o.key }, o.comments)}
         ${(later.length > 0 || gates.length > 0) && card("Opens the way to", html`<ul class="rows">${later.map((l) => html`<li><span class="grow">${orderLink(l)}</span>${badge(l.status)}</li>`)}${gates.length > 6 ? html`<li>Buying ${plural(gates.length, "part")}</li>` : gates.map((i) => html`<li><span>Buying: ${itemLink(i)}</span></li>`)}</ul>`)}
@@ -368,10 +369,13 @@ function itemDetail(i: Item): Html {
   return html`
     <header><div><p class="muted">${i.category}</p><h2>${i.name}</h2></div>${!docked() && html`<button class="icon" data-close aria-label="Close">✕</button>`}</header>
     ${modelCard(i)}
+    ${problemsOf("item", i.key)}
     ${i.retired && html`<p class="note">${i.replaced_by && items.has(i.replaced_by) ? html`Replaced by ${itemLink(items.get(i.replaced_by)!)}.` : "Not needed any more."}${i.bought > 0 && " What you bought of it stays recorded."}</p>`}
     <div class="actions edits"><button class="small" data-edit-part="${i.key}">Change…</button>${i.key !== state.root && html`<button class="small" data-retire="${i.key}">${i.retired ? "Bring back…" : "Retire…"}</button>`}</div>
     <dl class="facts">
       ${i.mpn && html`<div><dt>Part number</dt><dd>${i.mpn}</dd></div>`}
+      ${i.material && html`<div><dt>Material</dt><dd>${i.material}</dd></div>`}
+      ${i.bare_board && html`<div><dt>Bare board</dt><dd>Yes</dd></div>`}
       ${!i.retired && html`<div><dt>Needed</dt><dd>${amount(i.needed || (i.trial || i.key === state.root ? 1 : 0), i.unit)}</dd></div>`}
       <div><dt>${i.made ? "Made and free" : "Here and free"}</dt><dd>${amount(i.free, i.unit)}</dd></div>
       ${coming(i) > 0 && html`<div><dt>On its way</dt><dd>${amount(coming(i), i.unit)}</dd></div>`}
@@ -556,10 +560,16 @@ function drawMain(): void {
   }
 }
 
+/** What is wrong with one part or works order, on its own page. */
+const problemsOf = (what: "item" | "order", key: string) => state.problems.filter((p) => p[what] === key).map((p) => html`<p class="note ${p.soft ? "" : "warn"} problem">${prose(p.text)}<br /><span class="muted">${p.todo}</span></p>`);
+
 /** On every page, since the figures on any of them may be wrong. */
 function problemsNotice(): Value {
   const [first, ...rest] = state.problems;
-  return first && html`<p class="notice wrong" role="alert"><span class="grow">${prose(first.text)}${rest.length > 0 && ` And ${plural(rest.length, "more problem")}.`}</span><button class="small" data-problems>What to do…</button></p>`;
+  if (!first) return "";
+  // Those that only point out what is unfinished come last, and are shown where they belong.
+  const text = first.soft ? `${plural(state.problems.length, "gap")} in the list.` : html`${prose(first.text)}${rest.length > 0 && ` And ${plural(rest.length, "more problem")}.`}`;
+  return html`<p class="notice ${!first.soft && "wrong"}" role="${first.soft ? "status" : "alert"}"><span class="grow">${text}</span><button class="small" data-problems>What to do…</button></p>`;
 }
 
 function drawStatus(): void {
@@ -660,8 +670,8 @@ function drawDetail(): void {
 
 function openProblems(): void {
   const link = (key: string | null, of: ReadonlyMap<string, { name: string }>, what: "item" | "order") => key !== null && of.has(key) && html`<button type="button" class="small" data-show-${new Html(what)}="${key}">Show</button>`;
-  problemsBox.innerHTML = html`<form><h2 id="problems-title">${plural(state.problems.length, "problem")} with the list</h2>
-    <p class="muted">Everything else works. Figures that these touch may be wrong.</p>
+  problemsBox.innerHTML = html`<form><h2 id="problems-title">${state.problems[0]?.soft ? `${plural(state.problems.length, "gap")} in the list` : `${plural(state.problems.length, "problem")} with the list`}</h2>
+    <p class="muted">${state.problems[0]?.soft ? "Everything works. Fill these in when you can." : "Everything else works. Figures that these touch may be wrong."}</p>
     <div class="scroll"><ul class="history">${state.problems.map((p) => html`<li><div class="grow"><p>${prose(p.text)}</p><p class="muted">${p.todo}</p></div>${link(p.order, orders, "order") || link(p.item, items, "item")}</li>`)}</ul></div>
     <div class="actions"><button type="button" data-dialog-close>Close</button></div></form>`.text;
   if (!problemsBox.open) problemsBox.showModal();

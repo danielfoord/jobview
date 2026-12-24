@@ -67,7 +67,7 @@ impl Folder {
             put.extend(files.iter().filter(|f| !old.contains(f)).map(|f| (model(part, &f.name), Content::CopyOf(f.path.clone()))));
         }
         // An older JobView can go on opening the project until something in it is new to that one.
-        let format = if after.orders.iter().any(|o| o.kind.is_some()) { FORMAT } else { 1 };
+        let format = if after.orders.iter().any(|o| o.kind.is_some()) || after.parts.iter().any(|p| p.bare_board || !p.material.is_empty()) { FORMAT } else { 1 };
         let about = About { format: after.about.format.max(format), ..after.about.clone() };
         if before.about != about {
             put.push(text(MAIN, &about)?);
