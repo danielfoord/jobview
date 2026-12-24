@@ -2,7 +2,6 @@
 
 use super::*;
 use jobview_domain::POUNDS;
-use std::collections::HashSet;
 use std::io::Write as _;
 use std::time::{Duration, Instant};
 
@@ -185,14 +184,6 @@ impl Folder {
 
 fn drop_result<T>(result: std::io::Result<T>) -> std::io::Result<()> {
     result.map(drop)
-}
-
-/// A key for something new, from its name.
-pub fn new_key(name: &str, taken: &HashSet<String>) -> String {
-    let words: Vec<_> = name.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).take(6).map(String::from).collect();
-    let slug: String = if words.is_empty() { "part".into() } else { words.join("-").chars().take(60).collect() };
-    let with = |n: usize| if n == 1 { slug.clone() } else { format!("{slug}-{n}") };
-    (1..).map(with).find(|k| is_key(k) && !taken.contains(k)).expect("there is always another number")
 }
 
 /// Holds off the other JobView, such as `jobview mcp`, from reading until writing. Gone when it is dropped.

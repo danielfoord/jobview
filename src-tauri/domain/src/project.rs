@@ -1,11 +1,14 @@
 //! A project: everything needed to make one thing.
 
+use crate::changes::{Res, filled};
 use crate::design::ModelFile;
 use crate::order::Order;
 use crate::part::Part;
 use crate::purchase::Purchase;
+use crate::values::new_key;
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 /// `jobview.toml`
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -32,4 +35,22 @@ pub struct Project {
     pub purchases: Vec<Purchase>,
     /// By part.
     pub models: IndexMap<String, Vec<ModelFile>>,
+}
+
+impl Project {
+    /// One with nothing in it yet but the thing that is to be made.
+    pub fn start(name: &str, stages: &[String]) -> Res<Self> {
+        let name = filled(name, "The name")?;
+        let mut all: Vec<String> = Vec::new();
+        for s in stages.iter().map(|s| s.trim()).filter(|s| !s.is_empty()) {
+            if all.iter().any(|x| x.eq_ignore_ascii_case(s)) {
+                return Err(format!("The stage “{s}” is there twice."));
+            }
+            all.push(s.into());
+        }
+        let last = all.last().ok_or("A project needs at least one stage.")?.clone();
+        let root = Part { key: new_key(&name, &HashSet::new()), name: name.clone(), made: true, category: last, pack: 1.0, ..Default::default() };
+        let about = About { name, root: root.key.clone(), stages: all, ..Default::default() };
+        Ok(Self { about, parts: vec![root], ..Default::default() })
+    }
 }

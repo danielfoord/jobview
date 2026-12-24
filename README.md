@@ -265,9 +265,9 @@ The code has three layers, and each only knows the ones above it:
 
 | Layer | Does |
 |---|---|
-| `src-tauri/domain` | The words and rules of [the model](docs/domain-model.md): parts, works orders, how far each is, what it costs, and what is wrong. No files, no TOML, no window |
+| `src-tauri/domain` | The words and rules of [the model](docs/domain-model.md): parts, works orders, how far each is, what it costs, what is wrong, and which changes are allowed. No files, no TOML, no window |
 | `src-tauri/project` | Reads and writes a project's files, and looks up the design's |
-| `src-tauri/src`, `src` | The app: changes to the list, the MCP server, git, and the pages |
+| `src-tauri/src`, `src` | The app: the window, the MCP server, git, and the pages |
 
 `src-tauri/project`, with the domain in it, reads a project without the app. `devbox run -- cargo run --manifest-path src-tauri/Cargo.toml -p jobview-project --example parts -- /path/to/project` prints all that it comes to. Another program takes it at a fixed commit:
 
@@ -286,14 +286,15 @@ The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (t
 | `src-tauri/project/src/files.rs`, `files/write.rs` | The files of a project: reading, checking and writing |
 | `src-tauri/project/src/disk.rs`, `step.rs` | What is known of the design's files, and the names in a STEP file |
 | `src-tauri/project/src/find.rs` | From a file that is open in another program to its part |
-| `src-tauri/src/store.rs` | Which changes are allowed, and making them |
+| `src-tauri/domain/src/changes/` | Every change, and whether it is allowed: `parts`, `orders`, `work`, `buying`, `models` and `comments` |
+| `src-tauri/src/store.rs` | Locking, reading and writing the project around a change |
+| `src-tauri/src/spreadsheets.rs` | The lists as CSV |
 | `src-tauri/src/git.rs`, `src/changes.ts` | The Changes page: status, commit, push and log |
 | `src-tauri/src/import.rs` | Moving the database of 0.3 and older into a project |
 | `src-tauri/src/settings.rs` | The last project, and the recent ones |
 | `src/work.ts` | What the pages say about works orders, ticked parts and recent projects |
 | `src-tauri/src/log.rs`, `src/screen.ts` | The error log, and what a page shows when it can't be drawn |
-| `src-tauri/src/store/edit.rs` | Changing the list: its parts, what each works order takes, and the works orders |
-| `src-tauri/domain/src/source.rs`, `src-tauri/src/store/sources.rs` | Where to buy a part, and changing that |
+| `src-tauri/domain/src/source.rs` | Where to buy a part |
 | `src-tauri/src/git/run.rs`, `src-tauri/src/process.rs` | Running git and other programs |
 | `src-tauri/src/stepview.rs` | Reading a model, and opening it in StepView |
 | `src-tauri/project/src/boards.rs`, `src-tauri/src/boardview.rs` | Which circuit board belongs to a file, and opening it in BoardView |

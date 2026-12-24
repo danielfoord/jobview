@@ -5,7 +5,8 @@
 use jobview_lib::claude::Claude;
 use jobview_lib::log::Log;
 use jobview_lib::settings::Settings;
-use jobview_lib::store::{Store, export};
+use jobview_lib::spreadsheets::export;
+use jobview_lib::store::Store;
 use jobview_lib::{began, boardview, git, import, open, stepview};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};

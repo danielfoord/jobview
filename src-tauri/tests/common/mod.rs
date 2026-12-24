@@ -2,7 +2,8 @@
 #![allow(dead_code)]
 
 use jobview_lib::project::{Folder, Project};
-use jobview_lib::store::{ItemView, State, Store};
+use jobview_lib::project::{ItemView, State};
+use jobview_lib::store::Store;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 

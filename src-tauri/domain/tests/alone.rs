@@ -15,8 +15,23 @@ fn the_domain_stands_alone() {
             }
             looked += 1;
             for line in std::fs::read_to_string(&entry).unwrap().lines().filter(|l| !l.trim_start().starts_with("//")) {
-                // What asks a path about the disk, as well as what reads and writes.
-                for not in ["std::fs", "std::io", "std::env", "std::process", "canonicalize", ".exists()", ".is_file()", ".is_dir()", ".metadata()", "toml::", "tauri"] {
+                // What asks a path about the disk or a clock for the time, as well as what reads and writes.
+                for not in [
+                    "std::fs",
+                    "std::io",
+                    "std::env",
+                    "std::process",
+                    "canonicalize",
+                    ".exists()",
+                    ".is_file()",
+                    ".is_dir()",
+                    ".metadata()",
+                    "toml::",
+                    "tauri",
+                    "Local::now",
+                    "Utc::now",
+                    "SystemTime",
+                ] {
                     assert!(!line.contains(not), "{} has {not}: {line}", entry.display());
                 }
             }

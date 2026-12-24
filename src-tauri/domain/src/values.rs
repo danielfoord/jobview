@@ -3,7 +3,7 @@
 use indexmap::IndexMap;
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 /// How many of each part, by its key.
@@ -112,4 +112,12 @@ pub fn ids<T: Serialize>(of: &str, all: &[T]) -> Vec<i64> {
             digest(&format!("{text} {n}"))
         })
         .collect()
+}
+
+/// A key for something new, from its name.
+pub fn new_key(name: &str, taken: &HashSet<String>) -> String {
+    let words: Vec<_> = name.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).take(6).map(String::from).collect();
+    let slug: String = if words.is_empty() { "part".into() } else { words.join("-").chars().take(60).collect() };
+    let with = |n: usize| if n == 1 { slug.clone() } else { format!("{slug}-{n}") };
+    (1..).map(with).find(|k| is_key(k) && !taken.contains(k)).expect("there is always another number")
 }

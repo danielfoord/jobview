@@ -1,6 +1,10 @@
 use super::*;
-use crate::project::{DesignFile, is_key};
+use crate::project::{
+    Bought, DesignFile, Edit, ItemView, Kind, Order, OrderView, POUNDS, Part, Progress, Purchase, Search, Source, Status, Step, Wait, find_order, find_part, is_key,
+};
+use crate::spreadsheets::export;
 use serde_json::{Value, json};
+use std::collections::HashSet;
 
 /// A project in a folder of its own, gone again at the end. `.0` is as the MCP server has it.
 pub(crate) struct Kept(pub Res<Store>, PathBuf);
@@ -104,7 +108,7 @@ fn refused(s: &mut Kept, what: Value) -> String {
 }
 
 fn part<'a>(s: &'a State, name: &str) -> &'a ItemView {
-    edit::any_part(s, name).unwrap()
+    find_part(s, name, "part", |_| true).unwrap()
 }
 
 fn order<'a>(s: &'a State, name: &str) -> &'a OrderView {
@@ -814,9 +818,7 @@ fn stopping_between_two_files_leaves_something_that_can_be_read() {
     for most in 0.. {
         let s = store(&plan());
         let (was, texts) = s.folder.read().unwrap();
-        let mut to = was.clone();
-        let Change::Edit { edits } = edits(changes.clone()) else { panic!() };
-        edit::apply_all(&mut to, &s.view(&was), edits, |p| s.view(p)).unwrap();
+        let to = was.changed(edits(changes.clone()), &*s).unwrap().project;
         let whole = s.folder.write_some(&was, &to, &texts, most).unwrap();
         let now = s.state().unwrap();
         assert!(now.problems.iter().all(|p| p.text.contains("retired") || p.text.contains("takes Clip")), "{most}: {:?}", now.problems);

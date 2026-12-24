@@ -224,7 +224,7 @@ export interface Need {
   used_up?: boolean;
 }
 
-/** Changes to the list itself: src-tauri/src/store/edit.rs. What is left out stays as it is. */
+/** Changes to the list itself: src-tauri/domain/src/changes. What is left out stays as it is. */
 export type Edit =
   | {
       do: "add_part"; name: string; made?: boolean; category: string; mpn?: string; unit?: string; pack?: number; material?: string; bare_board?: boolean; comments?: string; do_not_order_before?: string | null;

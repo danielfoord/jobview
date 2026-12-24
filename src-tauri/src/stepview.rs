@@ -1,6 +1,6 @@
 //! What JobView shares with StepView: reading model files, and showing them there.
 
-use crate::store::ModelView;
+use crate::project::ModelView;
 use std::path::Path;
 use stepview_loader::step::{Quality, pack};
 
