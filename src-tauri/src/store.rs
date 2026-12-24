@@ -4,7 +4,7 @@
 //! Nothing is kept in memory. Each look reads the files, and each change reads them again behind a lock, so that the
 //! window, `jobview mcp` and an editor can all be at work on the same project.
 
-use crate::project::{self, Folder, ModelFile, Order, Part, Progress, Project, Purchase, Search, Step, ids, is_date, order_key};
+use crate::project::{self, Folder, Kind, ModelFile, Order, Part, Progress, Project, Purchase, Search, Step, ids, is_date, order_key};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -424,7 +424,7 @@ pub fn export(state: &State, what: &str) -> Res<String> {
             }
         }
         "orders" => {
-            out.write_record(["Number", "Works order", "Stage", "Quantity", "Status", "Waiting for", "Started", "Finished", "File", "Steps", "Comments"]).map_err(bad)?;
+            out.write_record(["Number", "Works order", "Stage", "Quantity", "Status", "Waiting for", "Started", "Finished", "File", "Steps", "Comments", "Kind"]).map_err(bad)?;
             for o in &state.orders {
                 let waits: Vec<_> = o
                     .waits
@@ -449,6 +449,7 @@ pub fn export(state: &State, what: &str) -> Res<String> {
                     o.order.source.clone(),
                     steps.join("\n"),
                     o.order.comments.clone(),
+                    o.order.kind.map(|k| k.to_string()).unwrap_or_default(),
                 ])
                 .map_err(bad)?;
             }

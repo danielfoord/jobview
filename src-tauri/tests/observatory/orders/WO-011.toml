@@ -2,6 +2,7 @@
 
 name = "Faces, two"
 stage = "Prints"
+kind = "print"
 makes = "face"
 quantity = 2
 file = "panel/print-1-face.3mf"

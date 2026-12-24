@@ -2,6 +2,7 @@
 
 name = "Knobs, 2 of 2"
 stage = "Prints"
+kind = "print"
 makes = "knob"
 quantity = 6
 after = ["WO-012"]

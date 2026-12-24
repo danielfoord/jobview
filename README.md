@@ -115,7 +115,7 @@ Everything is [TOML](https://toml.io). What is empty, false or the usual is left
 
 | Field | |
 |---|---|
-| `format` | `1` |
+| `format` | `2` once a works order has a `kind`, which JobView 0.5 and older can't read. `1` before that |
 | `name`, `stages` | What it is called, and the stages of the work in their order |
 | `root` | The key of the part that the whole project makes |
 | `last_order` | The highest number that a works order ever had, so that none is used again |
@@ -141,6 +141,7 @@ Everything is [TOML](https://toml.io). What is empty, false or the usual is left
 | Field | |
 |---|---|
 | `name`, `stage` | |
+| `kind` | `"decide"`, `"design"`, `"print"`, `"solder"`, `"assemble"` or `"check"`: [what they mean](docs/domain-model.md#kinds-of-works-order). Left out if none fits |
 | `makes`, `quantity` | The part it makes, and how many if not 1 |
 | `after` | Works orders that have to be done first: `["WO-001"]` |
 | `hold` | Why it can't start yet |

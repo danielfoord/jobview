@@ -168,6 +168,7 @@ main:focus-visible, .list:focus-visible { outline: none; }
 input, textarea { width: 100%; padding: 0 8px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); }
 input, select { height: 28px; }
 select { width: 100%; padding: 0 6px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); }
+[data-kind] { width: auto; }
 input[type="radio"] { width: 15px; height: 15px; flex: none; margin: 1px 0 0; accent-color: var(--accent-2); }
 textarea { display: block; padding: 6px 8px; resize: vertical; }
 input:focus, textarea:focus { outline: none; border-color: var(--accent); }

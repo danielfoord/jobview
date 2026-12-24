@@ -670,6 +670,31 @@ fn a_small_change_touches_only_its_own_file() {
 }
 
 #[test]
+fn a_kind_makes_the_project_one_for_newer_versions() {
+    let mut s = store(&plan());
+    let kind = |s: &Kept, key: &str| s.state().unwrap().orders.iter().find(|o| o.order.key == key).unwrap().order.kind;
+    let change = |kind: Value| json!([{ "do": "change_order", "order": "WO-001", "kind": kind }]);
+    done(&mut s, json!([{ "do": "add_order", "name": "Look", "stage": "Work", "steps": ["Look."] }]));
+    assert!(text(&s, "jobview.toml").contains("format = 1"), "an older JobView can still open it");
+    assert_eq!(kind(&s, "WO-001"), None);
+
+    let before = files(&s);
+    assert_eq!(done(&mut s, change(json!("print"))).says, ["WO-001 Make box: kind print"]);
+    let mut changed: Vec<_> = files(&s).into_iter().filter(|(n, t)| before.get(n) != Some(t)).map(|(n, _)| n).collect();
+    changed.sort();
+    assert_eq!(changed, ["jobview.toml", "orders/WO-001.toml"]);
+    assert!(text(&s, "jobview.toml").contains("format = 2") && text(&s, "orders/WO-001.toml").contains("kind = \"print\""));
+    assert_eq!(kind(&s, "WO-001"), Some(Kind::Print));
+
+    let new = done(&mut s, json!([{ "do": "add_order", "name": "Test it", "stage": "Work", "kind": "check", "steps": ["Test it."] }]));
+    assert_eq!((new.says.join(""), kind(&s, "WO-004")), ("New works order WO-004 Test it, in Work, kind check".into(), Some(Kind::Check)));
+    assert_eq!(done(&mut s, change(Value::Null)).says, ["WO-001 Make box: no kind"]);
+    assert_eq!(kind(&s, "WO-001"), None);
+    assert!(!text(&s, "orders/WO-001.toml").contains("kind"));
+    assert!(serde_json::from_value::<Vec<Edit>>(change(json!("saw"))).is_err());
+}
+
+#[test]
 fn a_broken_file_is_named_with_its_line_and_never_written_over() {
     let mut s = full();
     let whole = files(&s);
@@ -678,6 +703,7 @@ fn a_broken_file_is_named_with_its_line_and_never_written_over() {
         ("orders/WO-001.toml", "stage = \"Work\"", "stage = \"Work\"\ncolour = \"red\"", 5, "unknown field `colour`"),
         ("orders/WO-001.toml", "stage = \"Work\"", "key = \"WO-002\"\nstage = \"Work\"", 4, "unknown field `key`"),
         ("orders/WO-001.toml", "done_on = \"2028-02-29\"", "done_on = \"2027-02-29\"", 0, "isn't a date"),
+        ("orders/WO-001.toml", "stage = \"Work\"", "stage = \"Work\"\nkind = \"saw\"", 5, "unknown variant `saw`"),
         ("orders/WO-001.toml", "quantity = 2", "quantity = -2", 0, "more than 0"),
         ("orders/WO-001.toml", "stage = \"Work\"", "stage = \"Work\"\nafter = [\"the frame\"]", 5, "`the frame`: that isn't a works order"),
         ("orders/WO-001.toml", "stage = \"Work\"", "<<<<<<< HEAD\nstage = \"Work\"\n=======\nstage = \"Play\"\n>>>>>>> other", 4, "couldn't merge"),
@@ -686,7 +712,7 @@ fn a_broken_file_is_named_with_its_line_and_never_written_over() {
         ("parts.toml", "pack = 0.5", "pack = 0.5\nissue = 7", 0, "unknown field `issue`"),
         ("parts.toml", "key = \"glue\"", "key = \"Lid\"", 0, "another part with the key"),
         ("purchases.toml", "part = \"lid\"", "part = \"lid\"\npart = \"lid\"", 0, "duplicate key"),
-        ("jobview.toml", "format = 1", "format = 2", 0, "newer version"),
+        ("jobview.toml", "format = 1", "format = 3", 0, "newer version"),
     ] {
         let good = text(&s, name);
         assert!(good.contains(from), "{from} in {good}");

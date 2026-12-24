@@ -2,6 +2,7 @@
 
 name = "Computer"
 stage = "Observatory"
+kind = "assemble"
 makes = "pc"
 
 [parts]

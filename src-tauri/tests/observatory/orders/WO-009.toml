@@ -2,6 +2,7 @@
 
 name = "USB boards, five"
 stage = "Circuit boards"
+kind = "solder"
 makes = "usb-board"
 quantity = 5
 

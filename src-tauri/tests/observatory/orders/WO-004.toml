@@ -2,6 +2,7 @@
 
 name = "Design the cover"
 stage = "Decide and measure"
+kind = "design"
 after = ["WO-003"]
 
 [[steps]]

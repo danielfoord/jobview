@@ -2,6 +2,7 @@
 
 name = "Design the shelf"
 stage = "Decide and measure"
+kind = "design"
 
 [[steps]]
 text = "Draw it."

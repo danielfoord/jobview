@@ -387,6 +387,7 @@ impl Old {
                 key: order_key(s.number),
                 name: o.name.clone(),
                 stage: o.stage.clone(),
+                kind: None,
                 item: o.item.as_ref().map(|k| keys.get(k).unwrap_or(k).clone()),
                 qty: if o.qty > 0.0 { o.qty } else { 1.0 },
                 source: o.source.clone(),

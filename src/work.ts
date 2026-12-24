@@ -1,8 +1,10 @@
 // What the pages say about works orders, ticked parts and recent projects, in words. No page is needed for it: see work.test.ts.
 import { day, orderNumber, plural, sum, today } from "./format.ts";
-import type { Item, Order, Recent, Status } from "./types.ts";
+import type { Item, Kind, Order, Recent, Status } from "./types.ts";
 
 export const STATUS: Record<Status, string> = { waiting: "Waiting", ready: "Ready", started: "Started", done: "Done" };
+
+export const KIND: Record<Kind, string> = { decide: "Decide", design: "Design", print: "Print", solder: "Solder", assemble: "Assemble", check: "Check" };
 
 /** The places of the steps to show in short: the last one that is ticked, and the next three. */
 export function nextSteps(steps: Order["steps"]): number[] {

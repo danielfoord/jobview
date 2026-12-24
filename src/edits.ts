@@ -1,4 +1,4 @@
-import type { Edit, Item, Order } from "./types.ts";
+import type { Edit, Item, Kind, Order } from "./types.ts";
 
 // From what is written in a form to the changes it stands for. Only what differs is sent: the rest may have been
 // changed by Claude Code meanwhile.
@@ -65,7 +65,7 @@ export function newOrder(f: Fields, after: string[], rows: PartRow[]): Edit[] {
   if (!f.name?.trim()) return [];
   const makes = f.makes!.trim() || null;
   const order: Edit = {
-    do: "add_order", name: f.name.trim(), stage: f.stage!, makes, quantity: makes ? readNumber(f.quantity || "1", "how many it makes") : null, hold: f.hold!.trim(),
+    do: "add_order", name: f.name.trim(), stage: f.stage!, kind: (f.kind || null) as Kind | null, makes, quantity: makes ? readNumber(f.quantity || "1", "how many it makes") : null, hold: f.hold!.trim(),
     comments: f.comments!.trim(), file: f.file!.trim(), after: after.map((a) => a.trim()).filter(Boolean), steps: lines(f.steps!), parts: readRows(rows),
   };
   // Said by hand, so that a misspelt name doesn't make a new part.
@@ -75,9 +75,9 @@ export function newOrder(f: Fields, after: string[], rows: PartRow[]): Edit[] {
 /** `was`: how the form shows the orders it waits for. */
 export function changedOrder(o: Order, was: string[], f: Fields, after: string[]): Edit[] {
   const change: Record<string, unknown> = differing(
-    { name: o.name, stage: o.stage, hold: o.hold, file: o.file, quantity: o.quantity },
+    { name: o.name, stage: o.stage, kind: o.kind, hold: o.hold, file: o.file, quantity: o.quantity },
     {
-      name: f.name!.trim(), stage: f.stage!, hold: (f.hold ?? o.hold).trim(), file: f.file!.trim(),
+      name: f.name!.trim(), stage: f.stage!, kind: (f.kind === undefined ? o.kind : f.kind || null) as Kind | null, hold: (f.hold ?? o.hold).trim(), file: f.file!.trim(),
       quantity: f.quantity === undefined ? o.quantity : readNumber(f.quantity, "how many it makes"),
     },
   );

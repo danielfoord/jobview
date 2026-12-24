@@ -2,6 +2,7 @@
 
 name = "Garden observatory, complete"
 stage = "Observatory"
+kind = "assemble"
 makes = "observatory"
 
 [parts]

@@ -2,6 +2,7 @@
 
 name = "Control panels, two"
 stage = "Panels"
+kind = "assemble"
 makes = "panel"
 quantity = 2
 

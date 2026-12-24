@@ -5,7 +5,7 @@ import type { Item, Order } from "./types.ts";
 
 const screw = { key: "screw", name: "Screw", category: "Fixings", mpn: "", unit: "", pack: 100, do_not_order_before: null } as unknown as Item;
 const part = { name: "Screw", category: "Fixings", mpn: "", unit: "", pack: "100", gate: "" };
-const job = { key: "job", name: "Job", stage: "Rig", hold: "", file: "", quantity: 2, after: ["a"], parts: { screw: 4 }, needs: { tape: 1 }, steps: [{ text: "Do it.", done: false }] } as unknown as Order;
+const job = { key: "job", name: "Job", stage: "Rig", kind: null, hold: "", file: "", quantity: 2, after: ["a"], parts: { screw: 4 }, needs: { tape: 1 }, steps: [{ text: "Do it.", done: false }] } as unknown as Order;
 const order = { name: "Job", stage: "Rig", hold: "", comments: "", file: "", quantity: "2", steps: "Do it." };
 const row = (part: string, quantity: string, used = true) => ({ part, quantity, used });
 
@@ -44,6 +44,14 @@ test("only what differs in an order is sent", () => {
   assert.deepEqual(changedOrder(job, ["WO-001 A"], { ...order, steps: "Do it.\n\n Check it. ", stage: "Panels" }, []), [
     { do: "change_order", order: "job", stage: "Panels", after: [], steps: ["Do it.", "Check it."] },
   ]);
+});
+
+test("the kind of an order can be set and taken away", () => {
+  const change = (o: Order, kind: string) => changedOrder(o, ["WO-001 A"], { ...order, kind }, ["WO-001 A"]);
+  assert.deepEqual(change(job, ""), []);
+  assert.deepEqual(change(job, "print"), [{ do: "change_order", order: "job", kind: "print" }]);
+  assert.deepEqual(change({ ...job, kind: "print" }, ""), [{ do: "change_order", order: "job", kind: null }]);
+  assert.deepEqual(newOrder({ ...order, makes: "", comments: "", kind: "check" }, [], []).map((e) => "kind" in e && e.kind), ["check"]);
 });
 
 test("a new order makes a new part only when told so", () => {
