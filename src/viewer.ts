@@ -14,7 +14,8 @@ export class Viewer {
   readonly el = document.createElement("div");
   private renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(35, 1, 0.1, 1e6);
+  /** A long lens, as in StepView: at a wider angle, parallel edges visibly run together. */
+  private camera = new THREE.PerspectiveCamera(15, 1, 0.1, 1e6);
   private controls = new OrbitControls(this.camera, this.renderer.domElement);
   private light = new THREE.DirectionalLight(0xffffff, 1.6);
   private group = new THREE.Group();
