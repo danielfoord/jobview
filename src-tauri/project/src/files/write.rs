@@ -66,8 +66,11 @@ impl Folder {
             let old = before.models.get(part).map_or(&[][..], |f| f);
             put.extend(files.iter().filter(|f| !old.contains(f)).map(|f| (model(part, &f.name), Content::CopyOf(f.path.clone()))));
         }
-        if before.about != after.about {
-            put.push(text(MAIN, &after.about)?);
+        // An older JobView can go on opening the project until something in it is new to that one.
+        let format = if after.orders.iter().any(|o| o.kind.is_some()) { FORMAT } else { 1 };
+        let about = About { format: after.about.format.max(format), ..after.about.clone() };
+        if before.about != about {
+            put.push(text(MAIN, &about)?);
         }
         if before.parts != after.parts {
             let parts = Parts { parts: after.parts.clone() };
@@ -172,8 +175,7 @@ impl Folder {
         if let Some(name) = there.into_iter().find(|n| n != ".git" && n != ".DS_Store") {
             return Err(format!("{} isn't empty: there is {} in it. Choose an empty folder, or make a new one.", self.0.display(), name.to_string_lossy()));
         }
-        let about = About { format: FORMAT, ..project.about.clone() };
-        let (mut put, _) = Self::changes(&Project::default(), &Project { about, ..project.clone() })?;
+        let (mut put, _) = Self::changes(&Project::default(), project)?;
         // Last, so that it is no project until all of it is there.
         put.sort_by_key(|(name, _)| name == MAIN);
         self.carry_out(put, vec![], &Texts::new(), usize::MAX)

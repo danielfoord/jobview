@@ -14,6 +14,7 @@ pub fn changes() -> Value {
     let order = text("Its number, such as WO-031, or its name");
     let gate = json!({ "type": ["string", "null"], "description": "The works order that must be finished before it is bought. null for none" });
     let after = json!({ "type": "array", "items": order, "description": "The works orders that must be done first. All of them" });
+    let kind = json!({ "enum": ["decide", "design", "print", "solder", "assemble", "check", null], "description": "What sort of work it is. print: one print file, from filament. solder: components onto a circuit board. assemble: other parts put together. decide, design and check make nothing. null if none of them fits, such as sawing" });
     let steps = json!({ "type": "array", "items": { "type": "string" }, "description": "All of them, in order. A tick stays with a step that is worded the same" });
     let needs = json!({ "type": "array", "minItems": 1, "items": {
         "type": "object", "additionalProperties": false, "required": ["part", "quantity"],
@@ -69,7 +70,7 @@ pub fn changes() -> Value {
             "A new works order.",
             &["name", "stage", "steps"],
             json!({
-                "name": text("What is done"), "stage": text("One of the stages, as list_orders gives them"), "steps": steps, "after": after, "parts": needs, "comments": comments,
+                "name": text("What is done"), "stage": text("One of the stages, as list_orders gives them"), "kind": kind, "steps": steps, "after": after, "parts": needs, "comments": comments,
                 "makes": text("The made part that it makes. Leave it out for a check or a decision"), "quantity": number("How many it makes. 1 if left out"),
                 "hold": text("Why it can't be done yet, such as a design that is missing"), "file": text("The design's file that it is about"),
             })
@@ -78,7 +79,7 @@ pub fn changes() -> Value {
             "change_order",
             "Only what is given changes.",
             &["order"],
-            json!({ "order": order, "name": text("The new name"), "stage": text("One of the stages"), "steps": steps, "after": after, "quantity": number("How many it makes. Its parts go up and down with it"),
+            json!({ "order": order, "name": text("The new name"), "stage": text("One of the stages"), "kind": kind, "steps": steps, "after": after, "quantity": number("How many it makes. Its parts go up and down with it"),
                 "hold": text("Why it can't be done yet. Empty if nothing holds it up"), "file": text("The design's file that it is about") }),
         ),
         one("remove_order", "Takes a works order that hasn't been started off the list.", &["order"], json!({ "order": order })),

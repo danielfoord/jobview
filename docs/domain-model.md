@@ -47,7 +47,7 @@ The kind of a made part is never stored: it follows from the works order. So the
 
 ## Kinds of works order
 
-*New.* Stored with the order, as `kind`.
+Stored with the order, as `kind`.
 
 | Kind | Makes | Takes |
 |---|---|---|

@@ -2,6 +2,7 @@
 
 name = "First light"
 stage = "First light"
+kind = "check"
 
 [needs]
 observatory = 1

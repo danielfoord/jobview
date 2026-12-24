@@ -7,10 +7,10 @@ import { about, lookUp, screen } from "./screen.ts";
 import * as begin from "./start.ts";
 import { themeButton } from "./theme.ts";
 import { after, fillThumbs } from "./thumbs.ts";
-import type { Change, Claude, Item, Order, Source, State, Status } from "./types.ts";
+import type { Change, Claude, Item, Kind, Order, Source, State, Status } from "./types.ts";
 import { offerUpdates } from "./updates.ts";
 import { Viewer } from "./viewer.ts";
-import { STATUS, isForeign, mainAction, nextSteps, priced, shopping, stateText, tickedTotal, total, unknowns, unpricedOf } from "./work.ts";
+import { KIND, STATUS, isForeign, mainAction, nextSteps, priced, shopping, stateText, tickedTotal, total, unknowns, unpricedOf } from "./work.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const [nav, tools, list, main, detail, status, message] = [$("nav"), $("tools"), $("list"), $("main"), $("detail"), $("status"), $("message")];
@@ -34,7 +34,7 @@ let selected: string | null = null;
 /** Which of its rows is meant, if the part is in several places. */
 let spot: string | null = null;
 let search = "";
-const filter: Record<string, string> = { orders: "all", buying: "buy" };
+const filter: Record<string, string> = { orders: "all", kind: "all", buying: "buy" };
 const open = new Set<string>();
 /** Closed by hand during a search, which opens everything it finds. */
 const shut = new Set<string>();
@@ -175,10 +175,20 @@ const found = (...text: string[]) => text.join(" ").toLowerCase().includes(searc
 const choice = (name: string, value: string, options: [string, string][], now: string) =>
   html`<div class="group" role="group" aria-label="${name}">${options.map(([k, text]) => html`<button data-${value}="${k}" aria-pressed="${String(now === k)}">${text}</button>`)}</div>`;
 
+const kindText = (o: Order) => (o.kind ? KIND[o.kind] : "");
+
+/** Only for a list that has kinds. */
+function kindChoice(): Value {
+  const there = new Set([...orders.values()].map((o) => o.kind));
+  if (filter.kind === "all" && ![...there].some(Boolean)) return "";
+  const options: [string, string][] = [["all", "Every kind"], ...(Object.entries(KIND) as [Kind, string][]).filter(([k]) => there.has(k) || filter.kind === k), ...(there.has(null) ? [["none", "No kind"] as [string, string]] : [])];
+  return html`<select data-kind aria-label="Kind">${options.map(([k, name]) => html`<option value="${k}" ${filter.kind === k && html`selected`}>${name}</option>`)}</select>`;
+}
+
 /** What the toolbar has for each page. */
 function toolbar(): Html {
   const save = html`<button data-export title="Save this list as a spreadsheet (⇧⌘E)">Spreadsheet…</button>`;
-  if (page === "orders") return html`${choice("Show", "filter", [["all", "All"], ["ready", "Ready"], ["started", "Started"], ["waiting", "Waiting"], ["done", "Done"]], filter.orders!)}<button data-edit-order="" title="Add a works order (⇧⌘N)">Add…</button>${save}`;
+  if (page === "orders") return html`${choice("Show", "filter", [["all", "All"], ["ready", "Ready"], ["started", "Started"], ["waiting", "Waiting"], ["done", "Done"]], filter.orders!)}${kindChoice()}<button data-edit-order="" title="Add a works order (⇧⌘N)">Add…</button>${save}`;
   if (page === "bom") return save;
   if (page !== "buying") return html``;
   return html`${choice("Show", "filter", [["buy", "To buy"], ["ticked", "Ticked"], ["way", "On its way"], ["here", "Here"], ["unpriced", "No price"], ["unsourced", "No source"], ["all", "All"]], filter.buying!)}
@@ -186,7 +196,7 @@ function toolbar(): Html {
     <button data-edit-part="" title="Add a part to buy (⌘N)">Add…</button>${save}<button data-record ${!basket.size && html`disabled`} title="Record the ticked parts as bought (⌘B)">Record purchases…</button>`;
 }
 
-const shownOrders = () => [...orders.values()].filter((o) => (filter.orders === "all" || o.status === filter.orders) && found(orderNumber(o.number), o.name, o.stage));
+const shownOrders = () => [...orders.values()].filter((o) => (filter.orders === "all" || o.status === filter.orders) && (filter.kind === "all" || (o.kind ?? "none") === filter.kind) && found(orderNumber(o.number), o.name, o.stage, kindText(o)));
 
 function ordersList(): Html {
   const shown = shownOrders();
@@ -194,7 +204,7 @@ function ordersList(): Html {
   return html`${state.stages.map((s, n) => {
     const of = shown.filter((o) => o.stage === s);
     return of.length > 0 && html`<div id="stage-${n}"><div class="head"><span>${s}</span></div><ul class="order-list">${of.map((o) => html`<li data-order="${o.key}" class="${openOrder === o.key && "on"}" aria-current="${String(openOrder === o.key)}">
-      <span class="dot ${o.status}" title="${STATUS[o.status]}"></span><span class="number">${orderNumber(o.number)}</span><span class="grow"><span class="name">${o.name}</span><span class="muted name">${stateText(o, lacks(o))}</span></span></li>`)}</ul></div>`;
+      <span class="dot ${o.status}" title="${STATUS[o.status]}"></span><span class="number">${orderNumber(o.number)}</span><span class="grow"><span class="name">${o.name}</span><span class="muted name">${o.kind && `${KIND[o.kind]} · `}${stateText(o, lacks(o))}</span></span></li>`)}</ul></div>`;
   })}`;
 }
 
@@ -323,7 +333,7 @@ function orderPage(o: Order): Html {
   const next = mainAction(o.status, lacks(o));
   const item = o.makes && items.get(o.makes);
   return html`
-    <header class="doc"><div class="grow"><h1><span class="number">${orderNumber(o.number)}</span> ${o.name}</h1><span class="badge ${o.status}" title="${stateText(o, lacks(o))}">${stateText(o, lacks(o), true)}</span><p class="muted">${o.stage}${o.started_on && ` · started ${day(o.started_on)}`}${o.done_on && ` · done ${day(o.done_on)}`}</p></div>
+    <header class="doc"><div class="grow"><h1><span class="number">${orderNumber(o.number)}</span> ${o.name}</h1><span class="badge ${o.status}" title="${stateText(o, lacks(o))}">${stateText(o, lacks(o), true)}</span><p class="muted">${o.stage}${o.kind && ` · ${KIND[o.kind]}`}${o.started_on && ` · started ${day(o.started_on)}`}${o.done_on && ` · done ${day(o.done_on)}`}</p></div>
       <div class="actions">${taken && html`<button data-do="reopen">Back to not started</button>`}
       <button data-edit-order="${o.key}">Change…</button>${!taken && html`<button data-remove-order="${o.key}">Remove…</button>`}
       ${next === "start" && html`<button class="primary" data-do="start">Start</button>`}
@@ -799,7 +809,7 @@ document.addEventListener("click", async (event) => {
     if (d.page !== page) go({ page: d.page });
     if (d.page === "commits") void lookAtGit();
   } else if (d.stage) {
-    filter.orders = "all";
+    filter.orders = filter.kind = "all";
     const first = [...orders.values()].find((o) => o.stage === d.stage);
     if (first) goTo(first.key);
     $(`stage-${state.stages.indexOf(d.stage)}`).scrollIntoView();
@@ -996,6 +1006,11 @@ document.addEventListener("change", async (event) => {
     drawTools();
     drawMain();
     main.querySelector<HTMLElement>(at.dataset.tick ? `[data-tick="${CSS.escape(at.dataset.tick)}"]` : `[data-tick-all="${CSS.escape(at.dataset.tickAll!)}"]`)?.focus();
+  } else if ("kind" in at.dataset) {
+    filter.kind = at.value;
+    draw();
+    list.scrollTop = 0;
+    tools.querySelector<HTMLElement>("[data-kind]")?.focus();
   } else if (at.dataset.step) {
     const o = orderOf(at.dataset.of!);
     await apply({ do: "step", order: o.key, step: o.steps[Number(at.dataset.step)]!.text, done: at.checked });

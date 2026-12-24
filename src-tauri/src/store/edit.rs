@@ -116,6 +116,7 @@ pub struct PartChange {
 pub struct NewOrder {
     pub name: String,
     pub stage: String,
+    pub kind: Option<Kind>,
     /// The part it makes, if it makes one.
     pub makes: Option<String>,
     /// How many of it. 1 if left out.
@@ -136,6 +137,9 @@ pub struct OrderChange {
     pub order: String,
     pub name: Option<String>,
     pub stage: Option<String>,
+    /// None of them for null.
+    #[serde(deserialize_with = "given")]
+    pub kind: Option<Option<Kind>>,
     /// Its parts go up and down with it.
     pub quantity: Option<f64>,
     pub hold: Option<String>,
@@ -575,6 +579,7 @@ fn add_order(p: &mut Project, now: &State, new: NewOrder) -> Res<String> {
         qty: above_zero(new.quantity.unwrap_or(1.0), "The quantity")?,
         name: name.clone(),
         stage: stage(now, &new.stage)?,
+        kind: new.kind,
         hold: new.hold.trim().into(),
         comments: text(&new.comments),
         source: new.file.trim().into(),
@@ -584,6 +589,9 @@ fn add_order(p: &mut Project, now: &State, new: NewOrder) -> Res<String> {
     };
     p.orders.push(order.clone());
     let mut said = format!("New works order WO-{n:03} {name}, in {}", order.stage);
+    if let Some(kind) = order.kind {
+        said += &format!(", kind {kind}");
+    }
     if let Some(i) = made {
         said += &format!(", makes {} × {}", order.qty, i.item.name);
     }
@@ -610,6 +618,10 @@ fn change_order(p: &mut Project, now: &State, change: OrderChange) -> Res<String
     if let Some(s) = change.stage {
         to.stage = stage(now, &s)?;
         said.push(format!("in {}", to.stage));
+    }
+    if let Some(kind) = change.kind {
+        to.kind = kind;
+        said.push(kind.map_or("no kind".into(), |k| format!("kind {k}")));
     }
     if let Some(hold) = change.hold {
         to.hold = hold.trim().into();

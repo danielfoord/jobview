@@ -3,6 +3,7 @@
 //! One JSON message a line, on standard input and output: https://modelcontextprotocol.io. It works on the same files
 //! and by the same rules as the window, which shows a change within a second.
 
+use crate::project::Kind;
 use crate::store::{Bought, Change, Done, ItemView, OrderView, POUNDS, Quote, Source, State, Status, Store, Wait, find_order, find_part, today};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -112,7 +113,7 @@ fn tools() -> Value {
         tool(
             "list_orders",
             "Works orders in the order they are done, with what each waits for.",
-            json!({ "status": { "enum": ["waiting", "ready", "started", "done"] }, "stage": { "type": "string" } }),
+            json!({ "status": { "enum": ["waiting", "ready", "started", "done"] }, "stage": { "type": "string" }, "kind": { "enum": ["decide", "design", "print", "solder", "assemble", "check"] } }),
             &[],
             true
         ),
@@ -208,7 +209,7 @@ fn tools() -> Value {
 #[serde(tag = "tool", rename_all = "snake_case", deny_unknown_fields)]
 enum Call {
     Overview {},
-    ListOrders { status: Option<Status>, stage: Option<String> },
+    ListOrders { status: Option<Status>, stage: Option<String>, kind: Option<Kind> },
     GetOrder { order: String },
     ListParts { show: Option<Show>, search: Option<String> },
     GetPart { part: String },
@@ -278,8 +279,10 @@ fn call(store: &mut Store, name: &str, mut arguments: Value) -> Res<Value> {
     let s = store.state()?;
     Ok(match call {
         Call::Overview {} => overview(&s),
-        Call::ListOrders { status, stage } => {
-            let fits = |o: &&OrderView| status.is_none_or(|x| x == o.status) && stage.as_ref().is_none_or(|x| x.eq_ignore_ascii_case(&o.order.stage));
+        Call::ListOrders { status, stage, kind } => {
+            let fits = |o: &&OrderView| {
+                status.is_none_or(|x| x == o.status) && kind.is_none_or(|k| o.order.kind == Some(k)) && stage.as_ref().is_none_or(|x| x.eq_ignore_ascii_case(&o.order.stage))
+            };
             json!(s.orders.iter().filter(fits).map(|o| brief(&s, o)).collect::<Vec<_>>())
         }
         Call::GetOrder { order } => whole(&s, find_order(&s, &order)?),
@@ -425,7 +428,7 @@ fn name(s: &State, key: &str) -> String {
 fn brief(s: &State, o: &OrderView) -> Value {
     let waits: Vec<_> = o.waits.iter().map(|w| wait(s, w)).collect();
     json!({
-        "order": number(o), "key": o.order.key, "name": o.order.name, "stage": o.order.stage, "status": o.status,
+        "order": number(o), "key": o.order.key, "name": o.order.name, "stage": o.order.stage, "kind": o.order.kind, "status": o.status,
         "steps_done": format!("{} of {}", o.order.steps.iter().filter(|s| s.done).count(), o.order.steps.len()), "waits_for": waits,
         "parts_without_a_source": o.no_source.iter().map(|k| name(s, k)).collect::<Vec<_>>(),
     })
@@ -616,6 +619,22 @@ mod tests {
     }
 
     #[test]
+    fn orders_are_listed_by_their_kind() {
+        let mut s = store();
+        let names = |s: &mut Kept, kind: &str| {
+            let all = ask(s, "list_orders", json!({ "kind": kind })).unwrap();
+            assert!(all.as_array().unwrap().iter().all(|o| o["kind"] == kind));
+            all.as_array().unwrap().iter().map(|o| o["name"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+        };
+        assert_eq!(names(&mut s, "print"), ["Faces, two", "Knobs, 1 of 2", "Knobs, 2 of 2"]);
+        assert!(ask(&mut s, "get_order", json!({ "order": "Frame of the desk" })).unwrap()["kind"].is_null());
+        let change = json!([{ "do": "change_order", "order": "Shelf for the camera", "kind": "print" }]);
+        ask(&mut s, "change_list", json!({ "changes": change, "preview": false })).unwrap();
+        assert!(names(&mut s, "print").contains(&"Shelf for the camera".to_string()));
+        assert!(ask(&mut s, "list_orders", json!({ "kind": "saw" })).is_err());
+    }
+
+    #[test]
     fn a_wrong_change_is_named_and_stops_the_others() {
         let mut s = store();
         let good = json!({ "do": "change_order", "order": "WO-001", "name": "Ask again" });
@@ -638,6 +657,7 @@ mod tests {
             let kind = if of["type"].is_array() { &of["type"][0] } else { &of["type"] };
             match kind.as_str() {
                 _ if of.get("const").is_some() => of["const"].clone(),
+                _ if of.get("enum").is_some() => of["enum"][0].clone(),
                 Some("string") => json!("x"),
                 Some("number" | "integer") => json!(1),
                 Some("boolean") => json!(true),

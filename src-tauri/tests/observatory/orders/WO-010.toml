@@ -2,6 +2,7 @@
 
 name = "Main board"
 stage = "Circuit boards"
+kind = "solder"
 makes = "main-board"
 after = ["WO-007"]
 

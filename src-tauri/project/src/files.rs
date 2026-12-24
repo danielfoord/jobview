@@ -32,7 +32,8 @@ const PARTS: &str = "parts.toml";
 const PURCHASES: &str = "purchases.toml";
 const ORDERS: &str = "orders";
 const MODELS: &str = "models";
-const FORMAT: i64 = 1;
+/// The newest that this reads. 2: a works order can have a `kind`.
+const FORMAT: i64 = 2;
 
 pub const POUNDS: &str = "GBP";
 
@@ -146,6 +147,9 @@ pub struct Order {
     pub key: String,
     pub name: String,
     pub stage: String,
+    /// None if nobody said, or if none of them fits.
+    #[serde(default)]
+    pub kind: Option<Kind>,
     /// The part it makes. A check or a decision makes nothing.
     #[serde(default, rename = "makes")]
     pub item: Option<String>,
@@ -178,6 +182,33 @@ pub struct Order {
     pub needs: Quantities,
     #[serde(default)]
     pub steps: Vec<Step>,
+}
+
+/// What sort of work an order is: docs/domain-model.md.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Decide,
+    Design,
+    Print,
+    /// The components onto a circuit board.
+    Solder,
+    Assemble,
+    Check,
+}
+
+/// As in the file.
+impl std::fmt::Display for Kind {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Decide => "decide",
+            Self::Design => "design",
+            Self::Print => "print",
+            Self::Solder => "solder",
+            Self::Assemble => "assemble",
+            Self::Check => "check",
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

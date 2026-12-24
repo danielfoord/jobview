@@ -2,6 +2,7 @@
 
 name = "Try a lit knob"
 stage = "Trial pieces"
+kind = "assemble"
 makes = "knob-trial"
 hold = "Nobody has designed it yet."
 

@@ -2,6 +2,7 @@ import * as api from "./api.ts";
 import { type Fields, changedOrder, changedPart, newOrder, newPart, orderParts, retirement } from "./edits.ts";
 import { Html, type Value, html, money, orderNumber, plural } from "./format.ts";
 import type { Edit, Order, State } from "./types.ts";
+import { KIND } from "./work.ts";
 
 // The dialogs that change the list: parts, what each works order takes, and the works orders. What a change would do is
 // asked of the store while the user writes, so the rules and the words are the same as for Claude Code.
@@ -41,6 +42,9 @@ const options = (id: string, of: string[]) => html`<datalist id="${id}">${of.map
 const orderOptions = (open = false) => options("edit-orders", list().orders.filter((o) => !open || isOpenOrder(o)).map(orderName));
 const partOptions = () => options("edit-parts", list().items.filter((i) => !i.retired).map((i) => i.name));
 const stages = (now: string) => html`<label>Stage <select name="stage">${list().stages.map((s) => html`<option ${s === now && html`selected`}>${s}</option>`)}</select></label>`;
+
+/** Sawing, for one, is none of them. */
+const kinds = (now: string | null | undefined) => html`<label>Kind <select name="kind"><option value="">None of these</option>${Object.entries(KIND).map(([k, name]) => html`<option value="${k}" ${k === now && html`selected`}>${name}</option>`)}</select></label>`;
 
 /** Lines of a list. There is always an empty one at the end. */
 const rows = (kind: string, title: string, heads: string[], of: Html[]) =>
@@ -251,7 +255,7 @@ export function openOrder(key: string | null): void {
   const after = (o?.after ?? []).map(orderCalled);
   show(o ? `Change ${orderName(o)}` : "Add a works order", html`
     ${wide("Name", "name", o?.name, html`required`)}
-    ${stages(o?.stage ?? list().stages[0]!)}
+    ${stages(o?.stage ?? list().stages[0]!)}${kinds(o?.kind)}
     ${!o && html`${field("Makes", "makes", "", html`list="edit-made" placeholder="nothing"`)}${field("How many", "quantity", 1, html`inputmode="decimal"`)}
       <label class="check wide"><input type="checkbox" name="fresh" /> That is a new part, not on the list yet</label>${options("edit-made", list().items.filter((i) => i.made && !i.retired).map((i) => i.name))}`}
     ${o?.makes && free && field("How many it makes", "quantity", o.quantity, html`inputmode="decimal"`)}

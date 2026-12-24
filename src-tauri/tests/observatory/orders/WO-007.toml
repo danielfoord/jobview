@@ -2,6 +2,7 @@
 
 name = "Release the main board"
 stage = "Circuit boards"
+kind = "check"
 file = "boards/README.md"
 after = ["WO-005"]
 

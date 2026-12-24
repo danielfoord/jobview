@@ -2,6 +2,8 @@
 
 export type Status = "waiting" | "ready" | "started" | "done";
 
+export type Kind = "decide" | "design" | "print" | "solder" | "assemble" | "check";
+
 export type Wait =
   | { kind: "order"; order: string }
   | { kind: "part"; item: string; short: number; coming: number }
@@ -80,6 +82,8 @@ export interface Order {
   quantity: number;
   name: string;
   stage: string;
+  /** Null if nobody said, or if none fits. */
+  kind: Kind | null;
   hold: string;
   file: string;
   /** In Markdown. */
@@ -225,10 +229,10 @@ export type Edit =
   | { do: "bring_back_part"; part: string }
   | { do: "set_order_parts"; order: string; parts: Need[] }
   | {
-      do: "add_order"; name: string; stage: string; makes?: string | null; quantity?: number | null; comments?: string; hold?: string; file?: string; after?: string[];
+      do: "add_order"; name: string; stage: string; kind?: Kind | null; makes?: string | null; quantity?: number | null; comments?: string; hold?: string; file?: string; after?: string[];
       steps: string[]; parts?: Need[];
     }
-  | { do: "change_order"; order: string; name?: string; stage?: string; quantity?: number; hold?: string; file?: string; after?: string[]; steps?: string[] }
+  | { do: "change_order"; order: string; name?: string; stage?: string; kind?: Kind | null; quantity?: number; hold?: string; file?: string; after?: string[]; steps?: string[] }
   | { do: "remove_order"; order: string }
   | { do: "set_comments"; order?: string; part?: string; text: string; add?: boolean; was?: string }
   | { do: "replace_model"; part: string; model: number | string; path: string }
