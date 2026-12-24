@@ -226,7 +226,7 @@ main { flex: 1; min-width: 0; background: var(--panel); container-type: inline-s
 
 .rows > li { display: flex; align-items: center; gap: 10px; min-height: 28px; padding: 3px 12px; }
 .rows > li > .muted { text-align: right; }
-.rows > li:is([data-order], [data-item]):active { background: var(--select-soft); }
+.rows > li:is([data-order], [data-part]):active { background: var(--select-soft); }
 .side .rows > li { padding-inline: 0; }
 .number { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .badge { flex: none; display: inline-block; padding: 0 7px; border-radius: 8px; font-size: 11px; line-height: 16px; font-weight: 600; white-space: nowrap; color: var(--muted); background: var(--panel-2); }

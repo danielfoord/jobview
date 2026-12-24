@@ -9,7 +9,7 @@
 //! let state = jobview_project::read(&project)?;
 //! if let Some(part) = state.part_of(file, "Hinge") {
 //!     let is = state.progress(part).map_or("not needed".into(), |p| p.to_string());
-//!     println!("{} is {is}", part.item.name);
+//!     println!("{} is {is}", part.part.name);
 //! }
 //! # Ok::<(), String>(())
 //! ```

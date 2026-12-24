@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{Kept, item, project, store, wo};
+use common::{Kept, part, project, store, wo};
 use jobview_lib::project::Project;
 use jobview_lib::project::{Bought, Change, State, Status, Wait};
 use jobview_lib::spreadsheets::export;
@@ -22,7 +22,7 @@ fn status(s: &State, key: &str) -> Status {
 }
 
 fn buy(key: &str, packs: f64, paid: Option<f64>, arrived: bool) -> Change {
-    Change::Buy { lines: vec![Bought { item: key.into(), packs, paid, supplier: String::new() }], date: DAY.into(), arrived }
+    Change::Buy { lines: vec![Bought { part: key.into(), packs, paid, shop: String::new() }], date: DAY.into(), arrived }
 }
 
 fn finish(s: &mut Kept, key: &str) -> State {
@@ -48,12 +48,12 @@ fn quantities_are_those_of_every_order_together() {
     for (key, kept, trial) in
         [("LED-W", 12.0, 2.0), ("SW-6", 8.0, 1.0), ("Resistor 330 Ω, 0603", 30.0, 2.0), ("ENC-24", 2.0, 0.0), ("CON-4", 4.0, 0.0), ("pla-black", 400.0, 0.0), ("screen", 3.0, 0.0)]
     {
-        assert_eq!(item(&s, key).needed, kept + trial, "{key}");
+        assert_eq!(part(&s, key).needed, kept + trial, "{key}");
     }
     // Five in a pack, and thirds of a length.
-    assert_eq!((item(&s, "pcb-usb").packs_to_buy, item(&s, "SW-6").packs_to_buy, item(&s, "timber").packs_to_buy), (1.0, 2.0, 3.0));
+    assert_eq!((part(&s, "pcb-usb").packs_to_buy, part(&s, "SW-6").packs_to_buy, part(&s, "timber").packs_to_buy), (1.0, 2.0, 3.0));
     // One roll does for every order.
-    assert_eq!(item(&s, "tape-05").needed, 1.0);
+    assert_eq!(part(&s, "tape-05").needed, 1.0);
 }
 
 #[test]
@@ -65,7 +65,7 @@ fn what_is_still_to_buy_costs_whole_packs_and_counts_what_has_no_price() {
     assert!((s.money.to_spend - all).abs() < 1e-9, "{} {all}", s.money.to_spend);
     let bare = ["mouse", "TH-1", "Resistor 330 Ω, 0603", "M3 × 8 mm cap screw", "hex-key"];
     assert_eq!(s.money.unpriced, bare.len(), "parts without a price must be counted, not left out");
-    assert_eq!(item(&s, "observatory").cost.unpriced, bare.len() - 1, "a tool isn't part of it");
+    assert_eq!(part(&s, "observatory").cost.unpriced, bare.len() - 1, "a tool isn't part of it");
 }
 
 #[test]
@@ -76,7 +76,7 @@ fn buying_everything_and_doing_every_order_finishes_the_observatory() {
     while now.orders.iter().any(|o| o.status != Status::Done) {
         rounds += 1;
         assert!(rounds < 60, "stuck: {:?}", now.orders.iter().filter(|o| o.status != Status::Done).map(|o| (&o.order.key, &o.waits)).collect::<Vec<_>>());
-        let to_buy: Vec<_> = now.items.iter().filter(|i| i.packs_to_buy > 0.0 && i.released).map(|i| (i.item.key.clone(), i.packs_to_buy, i.price)).collect();
+        let to_buy: Vec<_> = now.parts.iter().filter(|i| i.packs_to_buy > 0.0 && i.released).map(|i| (i.part.key.clone(), i.packs_to_buy, i.price)).collect();
         for (key, packs, price) in to_buy {
             s.change(buy(&key, packs, price.map(|p| p * packs), true)).unwrap();
         }
@@ -86,12 +86,12 @@ fn buying_everything_and_doing_every_order_finishes_the_observatory() {
             now = finish(&mut s, &key);
         }
     }
-    assert_eq!(item(&now, "observatory").free, 1.0);
+    assert_eq!(part(&now, "observatory").free, 1.0);
     assert_eq!((now.money.to_spend, now.money.unpriced), (0.0, 0));
-    for i in now.items.iter().filter(|i| i.item.made && !i.item.trial && i.item.key != "observatory") {
-        assert_eq!(i.free, 0.0, "{} is left over", i.item.key);
+    for i in now.parts.iter().filter(|i| i.part.made && !i.part.trial && i.part.key != "observatory") {
+        assert_eq!(i.free, 0.0, "{} is left over", i.part.key);
     }
-    assert!(now.items.iter().all(|i| i.free > -1e-6));
+    assert!(now.parts.iter().all(|i| i.free > -1e-6));
 }
 
 #[test]
@@ -109,13 +109,13 @@ fn an_order_takes_its_parts_and_gives_them_back() {
     }
     assert!(s.change(Change::Arrive { ids: vec![ids[0]], date: DAY.into() }).is_err());
     let now = s.change(Change::Start { order: wo("Sensor board") }).unwrap();
-    assert_eq!(item(&now, "TH-1").free, 0.0);
+    assert_eq!(part(&now, "TH-1").free, 0.0);
     let ids: Vec<_> = now.purchases.iter().map(|p| p.id).collect();
     assert!(s.change(Change::Unbuy { id: ids[0] }).unwrap_err().contains("already used"));
     assert_eq!(s.state().unwrap().purchases.len(), ids.len(), "a refused change leaves nothing behind");
     assert_eq!(s.change(Change::Finish { order: wo("Sensor board") }).unwrap_err(), "Tick every step first.");
     let now = s.change(Change::Reopen { order: wo("Sensor board") }).unwrap();
-    assert_eq!(item(&now, "TH-1").free, 1.0);
+    assert_eq!(part(&now, "TH-1").free, 1.0);
     s.change(Change::Unbuy { id: ids[0] }).unwrap();
 }
 
@@ -136,10 +136,10 @@ fn bad_input_is_refused() {
     for bad in [buy("gpu", 0.0, None, true), buy("gpu", f64::NAN, None, true), buy("gpu", 1.0, Some(-1.0), true), buy("panel", 1.0, None, true), buy("nothing", 1.0, None, true)] {
         assert!(s.change(bad).is_err());
     }
-    let dated = |date: &str| Change::Buy { lines: vec![Bought { item: "gpu".into(), packs: 1.0, paid: None, supplier: String::new() }], date: date.into(), arrived: true };
+    let dated = |date: &str| Change::Buy { lines: vec![Bought { part: "gpu".into(), packs: 1.0, paid: None, shop: String::new() }], date: date.into(), arrived: true };
     assert!(s.change(dated("2027-02-30")).is_err());
     assert!(s.change(dated("now")).is_err());
-    assert!(s.change(Change::Price { item: "gpu".into(), price: None, supplier: String::new(), url: "javascript:alert(1)".into() }).is_err());
+    assert!(s.change(Change::Price { part: "gpu".into(), price: None, shop: String::new(), url: "javascript:alert(1)".into() }).is_err());
     assert!(s.change(Change::Step { order: wo("Ask about the dome"), step: "Ask".into(), done: true }).is_err());
     assert!(s.state().unwrap().purchases.is_empty());
 }
@@ -150,7 +150,7 @@ fn it_says_what_an_order_waits_for() {
     let waits = |k: &str| &s.orders.iter().find(|o| o.order.key == wo(k)).unwrap().waits;
     assert!(waits("Try a lit knob").iter().any(|w| matches!(w, Wait::Hold { .. })));
     assert!(waits("Release the main board").contains(&Wait::Order { order: wo("Try a button") }));
-    assert!(waits("USB boards, five").contains(&Wait::Part { item: "pcb-usb".into(), short: 5.0, coming: 0.0 }));
+    assert!(waits("USB boards, five").contains(&Wait::Part { part: "pcb-usb".into(), short: 5.0, coming: 0.0 }));
     assert_eq!(status(&s, "Measure the site"), Status::Ready);
 }
 
@@ -166,7 +166,7 @@ fn it_survives_a_restart() {
 fn spreadsheets_have_every_row() {
     let s = store(&project()).state().unwrap();
     let read = |what: &str| csv::Reader::from_reader(export(&s, what).unwrap().as_bytes()).records().collect::<Result<Vec<_>, _>>().unwrap();
-    assert_eq!(read("buying").len(), s.items.iter().filter(|i| !i.item.made).count());
+    assert_eq!(read("buying").len(), s.parts.iter().filter(|i| !i.part.made).count());
     assert_eq!(read("orders").len(), s.orders.len());
     let bom = read("bom");
     assert_eq!(&bom[0][1], "Garden observatory, complete");
@@ -178,7 +178,7 @@ fn spreadsheets_have_every_row() {
 #[test]
 fn several_purchases_are_recorded_together_or_not_at_all() {
     let mut s = store(&project());
-    let line = |item: &str, packs: f64| Bought { item: item.into(), packs, paid: Some(10.0), supplier: "Shop".into() };
+    let line = |part: &str, packs: f64| Bought { part: part.into(), packs, paid: Some(10.0), shop: "Shop".into() };
     let buy = |lines| Change::Buy { lines, date: DAY.into(), arrived: false };
     assert!(s.change(buy(vec![line("gpu", 1.0), line("cpu", 0.0)])).unwrap_err().contains("Processor"));
     assert!(s.change(buy(vec![])).is_err());
@@ -187,15 +187,15 @@ fn several_purchases_are_recorded_together_or_not_at_all() {
     assert_eq!((now.purchases.len(), now.money.spent), (2, 20.0));
     let ids: Vec<_> = now.purchases.iter().map(|p| p.id).collect();
     assert!(s.change(Change::Arrive { ids: vec![ids[0], 99], date: DAY.into() }).is_err());
-    assert_eq!(item(&s.state().unwrap(), "gpu").arrived, 0.0);
+    assert_eq!(part(&s.state().unwrap(), "gpu").arrived, 0.0);
     let now = s.change(Change::Arrive { ids, date: DAY.into() }).unwrap();
-    assert_eq!((item(&now, "gpu").arrived, item(&now, "cpu").arrived), (1.0, 1.0));
+    assert_eq!((part(&now, "gpu").arrived, part(&now, "cpu").arrived), (1.0, 1.0));
 }
 
 #[test]
 fn what_is_not_designed_has_no_known_cost() {
     let s = store(&project()).state().unwrap();
-    let cost = |k: &str| item(&s, k).cost;
+    let cost = |k: &str| part(&s, k).cost;
     assert_eq!((cost("shelf").known, cost("shelf").undesigned), (0.0, 1));
     assert_eq!(cost("observatory").undesigned, 2, "the shelf and the cover");
     assert_eq!(cost("panel").undesigned, 0);
@@ -232,13 +232,13 @@ const STL: &str = "solid s\nfacet\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nverte
 fn a_model_of_ones_own_is_a_copy() {
     let dir = Folder::new("own");
     let source = dir.file("in/Mouse v2.STL", STL);
-    let add = |item: &str, path: &str| Change::AddModel { item: item.into(), path: path.into() };
+    let add = |part: &str, path: &str| Change::AddModel { part: part.into(), path: path.into() };
     let mut s = store(&project());
     for (key, path) in [("mouse", dir.file("notes.txt", "")), ("nothing", source.clone()), ("mouse", "/nowhere/x.stl".into())] {
         assert!(s.change(add(key, &path)).is_err(), "{key} {path}");
     }
     let now = s.change(add("mouse", &source)).unwrap();
-    let m = &item(&now, "mouse").models[0];
+    let m = &part(&now, "mouse").models[0];
     assert_eq!(m.name, "Mouse v2.STL");
     std::fs::remove_file(&source).unwrap();
     let copy = m.path.clone().unwrap();
@@ -254,14 +254,14 @@ fn a_model_of_ones_own_is_a_copy() {
 #[test]
 fn the_designs_models_are_read_beside_the_project() {
     let s = store(&project());
-    assert!(item(&s.state().unwrap(), "face").models.iter().all(|m| m.path.is_none()));
+    assert!(part(&s.state().unwrap(), "face").models.iter().all(|m| m.path.is_none()));
     for (file, text) in [(".git", "gitdir: elsewhere"), ("panel/print-1-face.3mf", "")] {
         let file = s.1.join(file);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(file, text).unwrap();
     }
     let now = s.state().unwrap();
-    let models = &item(&now, "face").models;
+    let models = &part(&now, "face").models;
     assert!(models[0].path.as_ref().unwrap().ends_with("print-1-face.3mf"));
     assert_eq!(models[1].parts, ["face"]);
     assert_eq!(models[1].path, None, "that file isn't there");

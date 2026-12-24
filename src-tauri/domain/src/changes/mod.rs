@@ -62,14 +62,14 @@ pub enum Change {
     },
     /// Of the source it is bought from, in pounds. No price means unknown.
     Price {
-        item: String,
+        part: String,
         price: Option<f64>,
-        supplier: String,
+        shop: String,
         url: String,
     },
     /// Changes one of a part's sources, or adds one if there is no id.
     Source {
-        item: String,
+        part: String,
         id: Option<i64>,
         quote: Quote,
         /// Puts it before the others.
@@ -77,17 +77,17 @@ pub enum Change {
         first: bool,
     },
     RemoveSource {
-        item: String,
+        part: String,
         id: i64,
     },
     /// Buys it from this one: puts it before its other sources.
     PreferSource {
-        item: String,
+        part: String,
         id: i64,
     },
     /// The user looked for it and found nothing. No note takes that back.
     Searched {
-        item: String,
+        part: String,
         note: Option<String>,
     },
     /// All of them, or none if one is refused.
@@ -106,7 +106,7 @@ pub enum Change {
     },
     /// Copies a model file into the project.
     AddModel {
-        item: String,
+        part: String,
         path: String,
     },
     RemoveModel {
@@ -190,9 +190,9 @@ impl Project {
         };
         let state = world.state(&project);
         // Nothing may be used that isn't there, whichever way the change went about it.
-        let free: HashMap<_, _> = before.items.iter().map(|i| (&i.item.key, i.free)).collect();
-        if let Some(i) = state.items.iter().find(|i| i.free < -NEAR && i.free < free.get(&i.item.key).copied().unwrap_or(0.0) - NEAR) {
-            return Err(format!("Can't undo that: {} is already used in another order.", i.item.name));
+        let free: HashMap<_, _> = before.parts.iter().map(|i| (&i.part.key, i.free)).collect();
+        if let Some(i) = state.parts.iter().find(|i| i.free < -NEAR && i.free < free.get(&i.part.key).copied().unwrap_or(0.0) - NEAR) {
+            return Err(format!("Can't undo that: {} is already used in another order.", i.part.name));
         }
         let doubts = if edited { judge(&before, &state)? } else { vec![] };
         Ok(Changed { project, state, says, doubts })
@@ -202,23 +202,23 @@ impl Project {
 /// What the user did: work, purchases, and where to buy.
 fn record(p: &mut Project, now: &State, change: Change, world: &impl World) -> Res<()> {
     let today = world.today();
-    let part = |key: &str| now.items.iter().find(|i| i.item.key == key).ok_or("There is no such part.");
+    let listed = |key: &str| now.parts.iter().find(|i| i.part.key == key).ok_or("There is no such part.");
     match change {
         Change::Start { order } => work::start(p, now, &order, &today),
         Change::Finish { order } => work::finish(p, now, &order, &today),
         Change::Reopen { order } => work::reopen(p, now, &order),
         Change::Step { order, step, done } => work::tick(p, now, &order, &step, done),
-        Change::Price { item, price, supplier, url } => buying::set_price(buying::bought_part(p, now, &item)?, price, supplier, url, &today),
-        Change::Source { item, id, quote, first } => buying::save_source(buying::bought_part(p, now, &item)?, id, quote, first, &today),
-        Change::RemoveSource { item, id } => buying::drop_source(buying::bought_part(p, now, &item)?, id),
-        Change::PreferSource { item, id } => buying::prefer(buying::bought_part(p, now, &item)?, id),
-        Change::Searched { item, note } => buying::searched(buying::bought_part(p, now, &item)?, note, &today),
+        Change::Price { part, price, shop, url } => buying::set_price(buying::bought_part(p, now, &part)?, price, shop, url, &today),
+        Change::Source { part, id, quote, first } => buying::save_source(buying::bought_part(p, now, &part)?, id, quote, first, &today),
+        Change::RemoveSource { part, id } => buying::drop_source(buying::bought_part(p, now, &part)?, id),
+        Change::PreferSource { part, id } => buying::prefer(buying::bought_part(p, now, &part)?, id),
+        Change::Searched { part, note } => buying::searched(buying::bought_part(p, now, &part)?, note, &today),
         Change::Buy { lines, date, arrived } => buying::buy(p, now, lines, date, arrived),
         Change::Arrive { ids, date } => buying::arrive(p, ids, date),
         Change::Unbuy { id } => buying::unbuy(p, id),
-        Change::AddModel { item, path } => models::add_model(p, part(&item)?, &path, world).map(drop),
+        Change::AddModel { part, path } => models::add_model(p, listed(&part)?, &path, world).map(drop),
         Change::RemoveModel { id } => {
-            let of = now.items.iter().find(|i| i.models.iter().any(|m| m.id == Some(id))).ok_or("There is no such model file.")?;
+            let of = now.parts.iter().find(|i| i.models.iter().any(|m| m.id == Some(id))).ok_or("There is no such model file.")?;
             models::drop_model(p, of, Some(ModelRef::Id(id))).map(drop)
         }
         Change::Edit { edits } => edit_all(p, now, edits, world).map(drop),
@@ -240,18 +240,18 @@ fn edit(p: &mut Project, now: &State, edit: Edit, world: &impl World) -> Res<Str
         Edit::AddModel { part, path } => {
             let i = any_part(now, &part)?;
             let name = models::add_model(p, i, &path, world)?;
-            Ok(format!("{}: model file {name} added", i.item.name))
+            Ok(format!("{}: model file {name} added", i.part.name))
         }
         Edit::ReplaceModel { part, model, path } => {
             let i = any_part(now, &part)?;
             let old = models::drop_model(p, i, model)?;
             let name = models::add_model(p, i, &path, world)?;
-            Ok(format!("{}: model file {old} replaced by {name}", i.item.name))
+            Ok(format!("{}: model file {old} replaced by {name}", i.part.name))
         }
         Edit::RemoveModel { part, model } => {
             let i = any_part(now, &part)?;
             let old = models::drop_model(p, i, model)?;
-            Ok(format!("{}: model file {old} removed", i.item.name))
+            Ok(format!("{}: model file {old} removed", i.part.name))
         }
     }
 }
@@ -287,10 +287,10 @@ fn judge(before: &State, after: &State) -> Res<Vec<String>> {
 
 fn doubts(s: &State) -> Vec<String> {
     let mut all: Vec<_> = s.problems.iter().filter(|p| p.soft).map(|p| p.text.clone()).collect();
-    for i in s.items.iter().filter(|i| !i.item.retired && i.item.key != s.root) {
-        let name = &i.item.name;
-        let made: f64 = s.orders.iter().filter(|o| o.order.item.as_ref() == Some(&i.item.key)).map(|o| o.order.qty).sum();
-        if i.item.made && !i.item.trial && i.needed > 0.0 && made > i.needed + NEAR {
+    for i in s.parts.iter().filter(|i| !i.part.retired && i.part.key != s.root) {
+        let name = &i.part.name;
+        let made: f64 = s.orders.iter().filter(|o| o.order.makes.as_ref() == Some(&i.part.key)).map(|o| o.order.quantity).sum();
+        if i.part.made && !i.part.trial && i.needed > 0.0 && made > i.needed + NEAR {
             all.push(format!("The works orders make {made} of {name}, but {} are needed.", i.needed));
         }
     }

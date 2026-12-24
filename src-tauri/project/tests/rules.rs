@@ -15,7 +15,7 @@ fn told(change: impl Fn(&Repository)) -> Vec<String> {
     let r = Repository::new();
     change(&r);
     let state = r.state();
-    assert!(state.problems.iter().all(|p| p.soft && !p.todo.is_empty() && p.item.is_some() != p.order.is_some()), "{:?}", state.problems);
+    assert!(state.problems.iter().all(|p| p.soft && !p.todo.is_empty() && p.part.is_some() != p.order.is_some()), "{:?}", state.problems);
     state.problems.into_iter().map(|p| p.text).collect()
 }
 
@@ -60,7 +60,7 @@ fn in_a_part_what_is_made_comes_before_what_is_bought() {
     let r = Repository::new();
     r.change(&order(14), "[parts]\n", "[parts]\nmouse = 1\n");
     let state = r.state();
-    let made = |key: &str| state.items.iter().find(|i| i.item.key == key).unwrap().item.made;
+    let made = |key: &str| state.parts.iter().find(|i| i.part.key == key).unwrap().part.made;
     let lines: Vec<_> = state.lines.iter().filter(|l| l.parent == "panel").map(|l| made(&l.child)).collect();
     assert!(lines.contains(&true) && lines.contains(&false) && lines.is_sorted_by(|a, b| a >= b), "{lines:?}");
 }

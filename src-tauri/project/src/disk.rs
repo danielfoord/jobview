@@ -27,7 +27,7 @@ pub fn look(p: &Project, folder: &Path) -> Disk {
             there.names = step::names(&path, &there.version);
         }
     }
-    for file in p.orders.iter().map(|o| &o.source).filter(|f| !f.is_empty()) {
+    for file in p.orders.iter().map(|o| &o.file).filter(|f| !f.is_empty()) {
         let path = design.join(file);
         if path.exists() {
             disk.order_files.insert(file.clone(), board(&path).filter(|_| is_kicad(&path)));

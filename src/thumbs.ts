@@ -1,11 +1,11 @@
 // Small pictures of parts, made once from their model files and then kept.
 import * as api from "./api.ts";
-import type { Item, ModelFile } from "./types.ts";
+import type { Part, ModelFile } from "./types.ts";
 import { Viewer } from "./viewer.ts";
 
 const KEEP = "thumb:";
 let viewer: Viewer | null = null;
-const queue: { item: string; n: number; m: ModelFile }[] = [];
+const queue: { part: string; n: number; m: ModelFile }[] = [];
 const failed = new Set<string>();
 let busy = false;
 /** The 3D view that is loading goes first. */
@@ -15,7 +15,7 @@ export const after = (loading: Promise<unknown>) => void (before = loading.catch
 const about = (m: ModelFile) => `${KEEP}${m.path}|${m.parts.join("|")}|`;
 
 /** The picture of a part: of its first model file that is there. */
-function first(i: Item): { n: number; m: ModelFile } | null {
+function first(i: Part): { n: number; m: ModelFile } | null {
   const n = i.models.findIndex((m) => m.path && !m.flat);
   return n < 0 ? null : { n, m: i.models[n]! };
 }
@@ -27,21 +27,21 @@ function put(box: Element, url: string): void {
   box.replaceChildren(img);
 }
 
-async function work(done: (item: string) => void): Promise<void> {
+async function work(done: (part: string) => void): Promise<void> {
   if (busy) return;
   busy = true;
   await before;
   for (let next = queue.shift(); next; next = queue.shift()) {
-    const { item, n, m } = next;
+    const { part, n, m } = next;
     await before;
     try {
-      const model = await api.model(item, n, m);
+      const model = await api.model(part, n, m);
       viewer ??= new Viewer();
       const url = viewer.picture(model, m.parts, 144, 112);
       // Pictures of older versions of the file.
       for (const key of Object.keys(localStorage)) if (key.startsWith(about(m))) localStorage.removeItem(key);
       localStorage.setItem(about(m) + m.version, url);
-      done(item);
+      done(part);
     } catch (e) {
       failed.add(about(m) + m.version);
       console.warn(`No picture of ${m.name}: ${e}`);
@@ -53,9 +53,9 @@ async function work(done: (item: string) => void): Promise<void> {
 let seen: IntersectionObserver | null = null;
 
 /** Fills the `data-thumb` boxes on the page, starting with those in sight. */
-export function fillThumbs(items: Map<string, Item>): void {
+export function fillThumbs(parts: Map<string, Part>): void {
   const show = (key: string) => {
-    const f = first(items.get(key)!);
+    const f = first(parts.get(key)!);
     const url = f && localStorage.getItem(about(f.m) + f.m.version);
     if (url) document.querySelectorAll(`[data-thumb="${CSS.escape(key)}"]`).forEach((box) => put(box, url));
     return !!url;
@@ -66,9 +66,9 @@ export function fillThumbs(items: Map<string, Item>): void {
     for (const e of entries) {
       if (!e.isIntersecting) continue;
       seen!.unobserve(e.target);
-      const item = (e.target as HTMLElement).dataset.thumb!;
-      const f = first(items.get(item)!);
-      if (f && !failed.has(about(f.m) + f.m.version) && !queue.some((q) => q.item === item)) queue.push({ item, ...f });
+      const part = (e.target as HTMLElement).dataset.thumb!;
+      const f = first(parts.get(part)!);
+      if (f && !failed.has(about(f.m) + f.m.version) && !queue.some((q) => q.part === part)) queue.push({ part, ...f });
     }
     void work(show);
   });

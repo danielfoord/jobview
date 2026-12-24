@@ -29,7 +29,7 @@ pub struct Done {
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
 pub enum BoardOf {
-    Model { item: String, n: usize },
+    Model { part: String, n: usize },
     Order { order: String },
 }
 
@@ -75,18 +75,18 @@ impl Store {
         state(project, self.path())
     }
 
-    /// The file of an item's model, by its place in the list.
-    pub fn model(&self, item: &str, n: usize) -> Res<ModelView> {
+    /// The file of a part's model, by its place in the list.
+    pub fn model(&self, part: &str, n: usize) -> Res<ModelView> {
         let state = self.state()?;
-        let found = state.items.into_iter().find(|i| i.item.key == item).and_then(|i| i.models.into_iter().nth(n));
+        let found = state.parts.into_iter().find(|i| i.part.key == part).and_then(|i| i.models.into_iter().nth(n));
         found.filter(|m| m.path.is_some()).ok_or_else(|| "That model file isn't there.".into())
     }
 
-    /// The KiCad file of an item's model, by its place in the list, or that of a works order.
+    /// The KiCad file of a part's model, by its place in the list, or that of a works order.
     pub fn board(&self, of: &BoardOf) -> Res<String> {
         let state = self.state()?;
         let found = match of {
-            BoardOf::Model { item, n } => state.items.into_iter().find(|i| i.item.key == *item).and_then(|i| i.models.into_iter().nth(*n)).and_then(|m| m.board),
+            BoardOf::Model { part, n } => state.parts.into_iter().find(|i| i.part.key == *part).and_then(|i| i.models.into_iter().nth(*n)).and_then(|m| m.board),
             BoardOf::Order { order } => state.orders.into_iter().find(|o| o.order.key == *order).and_then(|o| o.board),
         };
         found.ok_or_else(|| "That circuit board isn't there.".into())

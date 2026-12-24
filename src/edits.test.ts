@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { changedOrder, changedPart, newOrder, newPart, orderParts, readNumber, retirement } from "./edits.ts";
-import type { Item, Order } from "./types.ts";
+import type { Part, Order } from "./types.ts";
 
-const screw = { key: "screw", name: "Screw", category: "Fixings", mpn: "", unit: "", pack: 100, material: "", bare_board: false, do_not_order_before: null } as unknown as Item;
+const screw = { key: "screw", name: "Screw", category: "Fixings", mpn: "", unit: "", pack: 100, material: "", bare_board: false, do_not_order_before: null } as unknown as Part;
 const part = { name: "Screw", category: "Fixings", mpn: "", unit: "", pack: "100", gate: "" };
 const job = { key: "job", name: "Job", stage: "Rig", kind: null, hold: "", file: "", quantity: 2, after: ["a"], parts: { screw: 4 }, needs: { tape: 1 }, steps: [{ text: "Do it.", done: false }] } as unknown as Order;
 const order = { name: "Job", stage: "Rig", hold: "", comments: "", file: "", quantity: "2", steps: "Do it." };

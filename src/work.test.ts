@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type Lacking, lastOpened, mainAction, nextSteps, shopping, stateText, tickedTotal, total } from "./work.ts";
-import type { Item, Source, Status } from "./types.ts";
+import type { Part, Source, Status } from "./types.ts";
 
 const steps = (ticks: string) => [...ticks].map((t, n) => ({ text: `${n}`, done: t === "x" }));
 const lacks = (some: Partial<Lacking>): Lacking => ({ buy: [], now: [], coming: [], make: [], orders: [], holds: [], gone: [], ...some });
@@ -53,7 +53,7 @@ test("an order has one main button, or none", () => {
   assert.equal(mainAction("waiting", lacks({ orders: [{ number: 1 }] })), null);
 });
 
-const part = (price: number | null, packs_to_buy: number, quoted: number | null = null): Pick<Item, "price" | "sources" | "packs_to_buy"> => ({ price, packs_to_buy, sources: [{ price: quoted } as Source] });
+const part = (price: number | null, packs_to_buy: number, quoted: number | null = null): Pick<Part, "price" | "sources" | "packs_to_buy"> => ({ price, packs_to_buy, sources: [{ price: quoted } as Source] });
 
 test("the total of ticked parts says what it lacks", () => {
   assert.equal(tickedTotal([part(4, 1), part(6, 2)]), "£16.00");

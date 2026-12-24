@@ -2,7 +2,7 @@
 
 use crate::bill::Line;
 use crate::order::OrderView;
-use crate::part::ItemView;
+use crate::part::PartView;
 use crate::purchase::Purchase;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
@@ -37,14 +37,14 @@ pub struct Cost {
 }
 
 impl Money {
-    pub(crate) fn of(items: &[ItemView], orders: &[OrderView], purchases: &[Purchase]) -> Self {
+    pub(crate) fn of(parts: &[PartView], orders: &[OrderView], purchases: &[Purchase]) -> Self {
         let mut money = Self {
             spent: purchases.iter().filter_map(|p| p.paid).fold(0.0, |a, b| a + b),
             paid_unknown: purchases.iter().filter(|p| p.paid.is_none()).count(),
             undesigned: orders.iter().filter(|o| !o.order.hold.is_empty()).count(),
             ..Self::default()
         };
-        for i in items.iter().filter(|i| i.packs_to_buy > 0.0) {
+        for i in parts.iter().filter(|i| i.packs_to_buy > 0.0) {
             match i.price {
                 Some(p) => money.to_spend += p * i.packs_to_buy,
                 None if i.is_foreign() => money.foreign += 1,
@@ -58,12 +58,12 @@ impl Money {
 }
 
 /// Of one of each part.
-pub(crate) fn costs(items: &[ItemView], lines: &[Line], orders: &[OrderView]) -> HashMap<String, Cost> {
+pub(crate) fn costs(parts: &[PartView], lines: &[Line], orders: &[OrderView]) -> HashMap<String, Cost> {
     // Made things without a finished design.
-    let held: HashSet<&str> = orders.iter().filter(|o| !o.order.hold.is_empty()).filter_map(|o| o.order.item.as_deref()).collect();
+    let held: HashSet<&str> = orders.iter().filter(|o| !o.order.hold.is_empty()).filter_map(|o| o.order.makes.as_deref()).collect();
     struct Tree<'a> {
-        items: HashMap<&'a str, &'a ItemView>,
-        parts: HashMap<&'a str, Vec<&'a Line>>,
+        parts: HashMap<&'a str, &'a PartView>,
+        inside: HashMap<&'a str, Vec<&'a Line>>,
         held: &'a HashSet<&'a str>,
     }
     #[derive(Default)]
@@ -76,13 +76,13 @@ pub(crate) fn costs(items: &[ItemView], lines: &[Line], orders: &[OrderView]) ->
     fn sum<'a>(key: &'a str, tree: &Tree<'a>, path: &mut Vec<&'a str>) -> Sum<'a> {
         let mut all = Sum::default();
         // What isn't in the list has no known cost, and neither has a part of itself.
-        if !tree.items.contains_key(key) || path.contains(&key) {
+        if !tree.parts.contains_key(key) || path.contains(&key) {
             all.unpriced.insert(key);
             return all;
         }
-        if let Some(i) = tree.items.get(key).filter(|i| !i.item.made) {
+        if let Some(i) = tree.parts.get(key).filter(|i| !i.part.made) {
             match i.price {
-                Some(p) => all.known = p / i.item.pack,
+                Some(p) => all.known = p / i.part.pack,
                 None if i.is_foreign() => _ = all.foreign.insert(key),
                 None => _ = all.unpriced.insert(key),
             }
@@ -92,9 +92,9 @@ pub(crate) fn costs(items: &[ItemView], lines: &[Line], orders: &[OrderView]) ->
             all.undesigned.insert(key);
         }
         path.push(key);
-        for l in tree.parts.get(key).into_iter().flatten() {
+        for l in tree.inside.get(key).into_iter().flatten() {
             let each = sum(&l.child, tree, path);
-            all.known += each.known * l.qty;
+            all.known += each.known * l.quantity;
             all.unpriced.extend(each.unpriced);
             all.foreign.extend(each.foreign);
             all.undesigned.extend(each.undesigned);
@@ -102,10 +102,10 @@ pub(crate) fn costs(items: &[ItemView], lines: &[Line], orders: &[OrderView]) ->
         path.pop();
         all
     }
-    let mut tree = Tree { items: items.iter().map(|i| (i.item.key.as_str(), i)).collect(), parts: HashMap::new(), held: &held };
+    let mut tree = Tree { parts: parts.iter().map(|i| (i.part.key.as_str(), i)).collect(), inside: HashMap::new(), held: &held };
     for l in lines {
-        tree.parts.entry(&l.parent).or_default().push(l);
+        tree.inside.entry(&l.parent).or_default().push(l);
     }
     let cost = |s: Sum| Cost { known: s.known, unpriced: s.unpriced.len(), foreign: s.foreign.len(), undesigned: s.undesigned.len() };
-    items.iter().map(|i| (i.item.key.clone(), cost(sum(&i.item.key, &tree, &mut Vec::new())))).collect()
+    parts.iter().map(|i| (i.part.key.clone(), cost(sum(&i.part.key, &tree, &mut Vec::new())))).collect()
 }

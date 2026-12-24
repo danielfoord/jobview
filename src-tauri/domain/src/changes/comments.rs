@@ -27,7 +27,7 @@ pub(crate) fn comment(p: &mut Project, now: &State, c: Comments) -> Res<String> 
         }
         (None, Some(part)) => {
             let i = any_part(now, part)?;
-            (i.item.name.clone(), &mut part_mut(p, &i.item.key)?.comments)
+            (i.part.name.clone(), &mut part_mut(p, &i.part.key)?.comments)
         }
         _ => return Err("Comments are on a works order or on a part: name one of them.".into()),
     };

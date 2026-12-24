@@ -1,6 +1,6 @@
 use super::*;
 use crate::project::{
-    Bought, DesignFile, Edit, ItemView, Kind, Order, OrderView, POUNDS, Part, Progress, Purchase, Search, Source, Status, Step, Wait, find_order, find_part, is_key,
+    Bought, DesignFile, Edit, Kind, Order, OrderView, POUNDS, Part, PartView, Progress, Purchase, Search, Source, Status, Step, Wait, find_order, find_part, is_key,
 };
 use crate::spreadsheets::export;
 use serde_json::{Value, json};
@@ -58,7 +58,7 @@ pub(crate) fn made_up() -> Project {
 pub(crate) fn lay_out(design: &Path) {
     let p = made_up();
     let boards = ["sensor", "usb", "main"].map(|b| format!("boards/{b}.kicad_pcb"));
-    let files = p.parts.iter().flat_map(|p| &p.design_files).map(|f| &f.file).chain(p.orders.iter().map(|o| &o.source));
+    let files = p.parts.iter().flat_map(|p| &p.design_files).map(|f| &f.file).chain(p.orders.iter().map(|o| &o.file));
     for file in files.chain(&boards).filter(|f| !f.is_empty()) {
         let file = design.join(file);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -76,10 +76,10 @@ pub(crate) fn plan() -> Project {
     let part = |key: &str, name: &str| Part { key: key.into(), name: name.into(), pack: 1.0, category: "Things".into(), ..Default::default() };
     let bought = |key: &str, name: &str| Part { sources: vec![Source { price: Some(0.1), currency: POUNDS.into(), ..Default::default() }], ..part(key, name) };
     let made = |key: &str, name: &str| Part { made: true, ..part(key, name) };
-    let order = |number: i64, key: &str, qty: f64, parts: &[(&str, f64)]| Order {
+    let order = |number: i64, key: &str, quantity: f64, parts: &[(&str, f64)]| Order {
         key: project::order_key(number),
-        item: Some(key.into()),
-        qty,
+        makes: Some(key.into()),
+        quantity,
         name: format!("Make {key}"),
         stage: "Work".into(),
         parts: parts.iter().map(|(k, q)| (k.to_string(), *q)).collect(),
@@ -107,7 +107,7 @@ fn refused(s: &mut Kept, what: Value) -> String {
     s.make(edits(what), false).unwrap_err()
 }
 
-fn part<'a>(s: &'a State, name: &str) -> &'a ItemView {
+fn part<'a>(s: &'a State, name: &str) -> &'a PartView {
     find_part(s, name, "part", |_| true).unwrap()
 }
 
@@ -116,12 +116,12 @@ fn order<'a>(s: &'a State, name: &str) -> &'a OrderView {
 }
 
 fn line(s: &State, parent: &str, child: &str) -> Option<f64> {
-    let key = |n: &str| &part(s, n).item.key;
-    s.lines.iter().find(|l| l.parent == *key(parent) && l.child == *key(child)).map(|l| l.qty)
+    let key = |n: &str| &part(s, n).part.key;
+    s.lines.iter().find(|l| l.parent == *key(parent) && l.child == *key(child)).map(|l| l.quantity)
 }
 
-fn buy(s: &mut Kept, item: &str, packs: f64) {
-    let lines = vec![Bought { item: item.into(), packs, paid: Some(2.0), supplier: String::new() }];
+fn buy(s: &mut Kept, part: &str, packs: f64) {
+    let lines = vec![Bought { part: part.into(), packs, paid: Some(2.0), shop: String::new() }];
     s.change(Change::Buy { lines, date: "2027-01-05".into(), arrived: true }).unwrap();
 }
 
@@ -132,14 +132,14 @@ fn a_part_is_added_to_an_order_and_changed() {
     let d = done(&mut s, new.clone());
     assert_eq!(d.says, ["New part Hinge: WO-001 takes 4"]);
     let i = part(&d.state, "Hinge");
-    assert_eq!((i.item.key.as_str(), i.item.category.as_str(), i.needed, i.packs_to_buy, i.price), ("hinge", "Things", 4.0, 2.0, Some(3.0)));
+    assert_eq!((i.part.key.as_str(), i.part.category.as_str(), i.needed, i.packs_to_buy, i.price), ("hinge", "Things", 4.0, 2.0, Some(3.0)));
     assert_eq!(line(&d.state, "Box", "Hinge"), Some(2.0), "what goes into one box agrees with the order for two");
     assert!(refused(&mut s, new).contains("already a part called Hinge"));
 
     let d = done(&mut s, json!([{ "do": "change_part", "part": "hinge", "name": "Hinge, 20 mm", "mpn": "H20", "pack": 10 }]));
     let i = part(&d.state, "hinge");
-    assert_eq!((i.item.name.as_str(), i.item.mpn.as_str(), i.packs_to_buy), ("Hinge, 20 mm", "H20", 1.0));
-    assert_eq!((i.price, i.supplier.as_str()), (None, "Shop"), "the price was for another pack");
+    assert_eq!((i.part.name.as_str(), i.part.mpn.as_str(), i.packs_to_buy), ("Hinge, 20 mm", "H20", 1.0));
+    assert_eq!((i.price, i.shop.as_str()), (None, "Shop"), "the price was for another pack");
     let d = done(
         &mut s,
         json!([{ "do": "add_order", "name": "Ask", "stage": "Work", "steps": ["Ask."] }, { "do": "change_part", "part": "hinge", "do_not_order_before": "WO-003 Ask" }]),
@@ -164,7 +164,7 @@ fn a_retired_part_leaves_the_list_but_its_purchases_stay() {
     assert!(before.money.to_spend > 0.9 && part(&before, "Lid").packs_to_buy == 1.0);
     let d = done(&mut s, json!([{ "do": "retire_part", "part": "Lid" }]));
     let i = part(&d.state, "Lid");
-    assert!(i.item.retired && i.packs_to_buy == 0.0 && i.needed == 0.0 && i.bought == 1.0);
+    assert!(i.part.retired && i.packs_to_buy == 0.0 && i.needed == 0.0 && i.bought == 1.0);
     assert!((before.money.to_spend - d.state.money.to_spend - 0.1).abs() < 1e-9);
     assert_eq!((d.state.money.spent, d.state.purchases.len()), (2.0, 1));
     assert_eq!(line(&d.state, "Box", "Lid"), None);
@@ -172,7 +172,7 @@ fn a_retired_part_leaves_the_list_but_its_purchases_stay() {
     assert!(d.doubts.is_empty(), "{:?}", d.doubts);
     assert!(refused(&mut s, json!([{ "do": "set_order_parts", "order": "WO-001", "parts": [{ "part": "Lid", "quantity": 1 }] }])).contains("retired"));
     let d = done(&mut s, json!([{ "do": "bring_back_part", "part": "Lid" }]));
-    assert!(!part(&d.state, "Lid").item.retired);
+    assert!(!part(&d.state, "Lid").part.retired);
     assert_eq!(d.doubts, ["No works order takes Lid, so it isn't on the buying list."]);
 }
 
@@ -182,7 +182,7 @@ fn a_part_takes_the_place_of_another() {
     let d = done(&mut s, json!([{ "do": "add_part", "name": "Clip", "category": "Things" }, { "do": "retire_part", "part": "Lid", "replaced_by": "Clip", "each": 3 }]));
     let o = &order(&d.state, "WO-001").order;
     assert_eq!((o.parts.get("clip"), o.parts.get("lid")), (Some(&6.0), None));
-    assert_eq!((line(&d.state, "Box", "Clip"), part(&d.state, "Lid").item.replaced_by.as_deref()), (Some(3.0), Some("clip")));
+    assert_eq!((line(&d.state, "Box", "Clip"), part(&d.state, "Lid").part.replaced_by.as_deref()), (Some(3.0), Some("clip")));
     // Together with what the order takes of it already.
     let d = done(&mut s, json!([{ "do": "retire_part", "part": "Clip", "replaced_by": "Screw" }]));
     assert!((order(&d.state, "WO-001").order.parts["screw"] - 14.2).abs() < 1e-9);
@@ -200,8 +200,8 @@ fn a_part_takes_the_place_of_another() {
 #[test]
 fn an_order_that_has_begun_keeps_its_parts() {
     let mut s = store(&plan());
-    for (item, packs) in [("screw", 9.0), ("lid", 2.0), ("glue", 1.0)] {
-        buy(&mut s, item, packs);
+    for (part, packs) in [("screw", 9.0), ("lid", 2.0), ("glue", 1.0)] {
+        buy(&mut s, part, packs);
     }
     s.change(Change::Start { order: "WO-001".into() }).unwrap();
     let e = refused(&mut s, json!([{ "do": "set_order_parts", "order": "WO-001", "parts": [{ "part": "Lid", "quantity": 1 }] }]));
@@ -260,7 +260,7 @@ fn an_order_is_added_changed_and_removed() {
         json!([{ "do": "change_order", "order": "Paint it", "name": "Paint the crate", "hold": "No colour yet", "file": "paint.md", "after": [], "steps": ["Sand it.", "Paint it twice."] }]),
     );
     let o = &order(&d.state, "WO-003").order;
-    assert_eq!((o.name.as_str(), o.hold.as_str(), o.source.as_str(), o.after.len(), o.steps.len()), ("Paint the crate", "No colour yet", "paint.md", 0, 2));
+    assert_eq!((o.name.as_str(), o.hold.as_str(), o.file.as_str(), o.after.len(), o.steps.len()), ("Paint the crate", "No colour yet", "paint.md", 0, 2));
     for (what, why) in [
         (json!({ "do": "change_order", "order": "WO-003", "after": ["WO-003"] }), "WO-003 Paint the crate ▸ WO-003 Paint the crate"),
         (json!({ "do": "change_order", "order": "WO-001", "after": ["WO-002"] }), "wait for each other"),
@@ -328,7 +328,7 @@ fn comments_are_set_added_to_and_removed() {
         };
         let now = |s: &Kept| {
             let s = s.state().unwrap();
-            if title == "Lid" { part(&s, "Lid").item.comments.clone() } else { order(&s, "WO-001").order.comments.clone() }
+            if title == "Lid" { part(&s, "Lid").part.comments.clone() } else { order(&s, "WO-001").order.comments.clone() }
         };
         assert_eq!(done(&mut s, set(json!({ "text": "Don't buy\r\nthe lids \n" }))).says, [format!("Comments on {title} changed")]);
         assert_eq!(now(&s), "Don't buy\nthe lids");
@@ -349,7 +349,7 @@ fn a_preview_changes_nothing_and_one_bad_change_stops_all() {
     let before = files(&s);
     let good = json!({ "do": "retire_part", "part": "Lid" });
     let d = s.make(edits(json!([good, { "do": "add_part", "name": "Clip", "category": "Things" }])), true).unwrap();
-    assert_eq!((d.says.len(), part(&d.state, "Lid").item.retired), (2, true));
+    assert_eq!((d.says.len(), part(&d.state, "Lid").part.retired), (2, true));
     assert_eq!(files(&s), before);
     let e = refused(&mut s, json!([good, { "do": "retire_part", "part": "Lidd" }]));
     assert_eq!(e, "Change 2 of 2: There is no part Lidd.");
@@ -442,8 +442,8 @@ fn a_line_to_a_missing_part_is_named_and_the_rest_works() {
     assert!(store(&plan()).state().unwrap().problems.is_empty());
     let (state, texts) = problems(|p| p.parts.retain(|i| i.key != "lid"));
     assert_eq!(texts, ["Box contains `lid`, which isn't in the parts list.", "WO-001 Make box needs `lid`, which isn't in the parts list."]);
-    assert_eq!((state.items.len(), state.lines.len(), state.orders.len()), (4, 4, 2));
-    assert_eq!(state.items.iter().find(|i| i.item.key == "crate").unwrap().cost.unpriced, 1, "its cost isn't complete");
+    assert_eq!((state.parts.len(), state.lines.len(), state.orders.len()), (4, 4, 2));
+    assert_eq!(state.parts.iter().find(|i| i.part.key == "crate").unwrap().cost.unpriced, 1, "its cost isn't complete");
     assert!(state.orders[0].waits.contains(&Wait::Missing { key: "lid".into() }));
     assert!(export(&state, "bom").unwrap().contains("lid (not in the parts list)"));
     let (_, texts) = problems(|p| p.parts.retain(|i| i.key != "crate"));
@@ -461,7 +461,7 @@ fn a_circle_is_named_and_has_an_end() {
     assert_eq!(texts, ["These works orders wait for each other, so none can start: WO-002 Make crate ▸ WO-001 Make box ▸ WO-002 Make crate."]);
     let (_, texts) = problems(|p| p.orders[0].after = vec!["WO-009".into()]);
     assert_eq!(texts, ["WO-001 Make box waits for the works order `WO-009`, which isn't there."]);
-    let (_, texts) = problems(|p| p.orders[0].qty = 1.0);
+    let (_, texts) = problems(|p| p.orders[0].quantity = 1.0);
     assert_eq!(texts, ["WO-002 Make crate can never start: it needs 2 of Box, but the works orders leave 1."]);
 }
 
@@ -476,7 +476,7 @@ fn a_file_of_the_design_is_looked_for_in_the_repository() {
     std::fs::create_dir_all(s.path().join("parts")).unwrap();
     std::fs::write(s.path().join("parts/lid.stl"), "").unwrap();
     assert_eq!(texts(&s), [gone]);
-    assert_eq!(s.state().unwrap().problems[0].item.as_deref(), Some("lid"));
+    assert_eq!(s.state().unwrap().problems[0].part.as_deref(), Some("lid"));
     // In one: beside the project. In a worktree `.git` is a file.
     let root = s.path().parent().unwrap().to_path_buf();
     std::fs::write(root.join(".git"), "gitdir: elsewhere").unwrap();
@@ -509,8 +509,8 @@ fn a_board_is_found_from_its_step_file_inside_the_repository() {
     let top = format!("jobview-top-{}", std::process::id());
     let files = ["pcb/fab/lamp-1.2 ü.step", "pcb/lamp-1.2 ü.STP", "pcb/fab/old/lamp-1.2 ü.step", "pcb/lamp-1.2 ü.stl", "pcb/lamp-1.2 ü.kicad_pcb", &format!("{top}.step")];
     p.parts[1].design_files = files.map(|f| DesignFile { file: f.into(), parts: vec![] }).into();
-    p.orders[0].source = "pcb/lamp.kicad_sch".into();
-    p.orders[1].source = "pcb/fab/lamp-1.2 ü.step".into();
+    p.orders[0].file = "pcb/lamp.kicad_sch".into();
+    p.orders[1].file = "pcb/fab/lamp-1.2 ü.step".into();
     let s = keep(&p);
     let root = s.path().parent().unwrap().to_path_buf();
     std::fs::create_dir(root.join(".git")).unwrap();
@@ -523,14 +523,14 @@ fn a_board_is_found_from_its_step_file_inside_the_repository() {
     std::fs::create_dir(&outside).unwrap();
 
     let state = s.state().unwrap();
-    let models = &state.items.iter().find(|i| i.item.key == "lid").unwrap().models;
+    let models = &state.parts.iter().find(|i| i.part.key == "lid").unwrap().models;
     let board = root.join("pcb/lamp-1.2 ü.kicad_pcb");
     let found: Vec<_> = models.iter().map(|m| m.board.as_deref().map(Path::new)).collect();
     let own = Some(board.as_path());
     assert_eq!(found, [own, own, None, None, own, None], "one folder up, beside it, not two up, not for STL, the board itself, and none at all");
     assert_eq!(models.iter().map(|m| m.flat).collect::<Vec<_>>(), [false, false, false, false, true, false]);
-    assert_eq!(Path::new(&s.board(&BoardOf::Model { item: "lid".into(), n: 0 }).unwrap()), board);
-    assert_eq!(s.board(&BoardOf::Model { item: "lid".into(), n: 2 }).unwrap_err(), "That circuit board isn't there.");
+    assert_eq!(Path::new(&s.board(&BoardOf::Model { part: "lid".into(), n: 0 }).unwrap()), board);
+    assert_eq!(s.board(&BoardOf::Model { part: "lid".into(), n: 2 }).unwrap_err(), "That circuit board isn't there.");
 
     let of = |key: &str| s.board(&BoardOf::Order { order: key.into() });
     assert_eq!(Path::new(&of("WO-001").unwrap()), root.join("pcb/lamp.kicad_sch"));
@@ -539,11 +539,11 @@ fn a_board_is_found_from_its_step_file_inside_the_repository() {
     {
         std::fs::write(outside.join("x.kicad_pcb"), "").unwrap();
         std::os::unix::fs::symlink(outside.join("x.kicad_pcb"), root.join(format!("{top}.kicad_pcb"))).unwrap();
-        assert!(s.board(&BoardOf::Model { item: "lid".into(), n: 5 }).is_err(), "a link out of the repository isn't followed");
+        assert!(s.board(&BoardOf::Model { part: "lid".into(), n: 5 }).is_err(), "a link out of the repository isn't followed");
     }
     let above = root.with_file_name(format!("{top}.kicad_pcb"));
     std::fs::write(&above, "").unwrap();
-    assert!(s.board(&BoardOf::Model { item: "lid".into(), n: 5 }).is_err(), "nor is the folder above it looked in");
+    assert!(s.board(&BoardOf::Model { part: "lid".into(), n: 5 }).is_err(), "nor is the folder above it looked in");
     std::fs::remove_file(above).unwrap();
     std::fs::remove_dir_all(outside).unwrap();
 }
@@ -569,9 +569,9 @@ fn a_total_says_whether_it_is_complete() {
     let mut s = store(&plan());
     let money = s.state().unwrap().money;
     assert!(money.to_spend_complete && money.spent_complete);
-    let now = s.change(Change::Price { item: "lid".into(), price: None, supplier: String::new(), url: String::new() }).unwrap();
+    let now = s.change(Change::Price { part: "lid".into(), price: None, shop: String::new(), url: String::new() }).unwrap();
     assert!(!now.money.to_spend_complete && now.money.unpriced == 1);
-    let lines = vec![Bought { item: "lid".into(), packs: 2.0, paid: None, supplier: String::new() }];
+    let lines = vec![Bought { part: "lid".into(), packs: 2.0, paid: None, shop: String::new() }];
     let now = s.change(Change::Buy { lines, date: "2026-12-23".into(), arrived: false }).unwrap();
     assert!(now.money.to_spend_complete && !now.money.spent_complete);
 }
@@ -606,7 +606,7 @@ fn full() -> Kept {
         mpn: "ISO 4762 \"M3\"".into(),
         unit: "m".into(),
         pack: 0.5,
-        gate: Some("WO-001".into()),
+        do_not_order_before: Some("WO-001".into()),
         shared: true,
         comments: "Two lines,\nwith a \\ and \"\"\"quotes\"\"\" and '''more'''\n\n```\ncode\n```\n\ttab × £ 🙂".into(),
         sources: vec![
@@ -622,17 +622,17 @@ fn full() -> Kept {
     p.parts[3].trial = true;
     let o = &mut p.orders[0];
     (o.status, o.started_on, o.done_on) = (Some(Progress::Done), Some("2026-12-03".into()), Some("2028-02-29".into()));
-    (o.source, o.hold, o.comments) = ("a.md".into(), "Not \nyet".into(), "\n\nleading".into());
+    (o.file, o.hold, o.comments) = ("a.md".into(), "Not \nyet".into(), "\n\nleading".into());
     o.steps = vec![Step { text: "One\nand a half".into(), done: true }, Step { text: "[[steps]]".into(), done: false }];
     // Keys that mean something in TOML, or are the names of fields.
-    for (key, qty) in [("quantity", 1.0), ("pack", 1.0), ("a.b = \"c\"".trim_matches('"'), 1.0 / 3.0), ("M3 × 20 mm, [x] #1", 2.0)] {
+    for (key, quantity) in [("quantity", 1.0), ("pack", 1.0), ("a.b = \"c\"".trim_matches('"'), 1.0 / 3.0), ("M3 × 20 mm, [x] #1", 2.0)] {
         let key = key.replace('"', "'");
-        o.needs.insert(key.clone(), qty);
+        o.needs.insert(key.clone(), quantity);
         p.parts.push(Part { key: key.clone(), name: key, category: "Things".into(), pack: 1.0, ..Default::default() });
     }
     p.purchases = vec![
-        Purchase { id: 0, item: "lid".into(), qty: 1.0, paid: Some(0.0), supplier: String::new(), ordered_on: "2026-12-01".into(), arrived_on: None },
-        Purchase { id: 0, item: "gone".into(), qty: 2.5, paid: None, supplier: "Shop".into(), ordered_on: "2026-12-01".into(), arrived_on: Some("2026-12-02".into()) },
+        Purchase { id: 0, part: "lid".into(), quantity: 1.0, paid: Some(0.0), shop: String::new(), ordered_on: "2026-12-01".into(), arrived_on: None },
+        Purchase { id: 0, part: "gone".into(), quantity: 2.5, paid: None, shop: "Shop".into(), ordered_on: "2026-12-01".into(), arrived_on: Some("2026-12-02".into()) },
     ];
     keep(&p)
 }
@@ -709,12 +709,12 @@ fn a_change_that_breaks_a_rule_is_made_and_said() {
     let order = json!({ "do": "add_order", "name": "Print a clip", "stage": "Work", "kind": "print", "hold": "No design", "steps": ["Print it."] });
     let d = done(&mut s, json!([order, filament]));
     assert_eq!(d.doubts, ["WO-003 Print a clip is a print, but doesn't say what it makes."]);
-    assert_eq!((part(&d.state, "White").item.material.as_str(), text(&s, "jobview.toml").contains("format = 2")), ("PLA", true));
+    assert_eq!((part(&d.state, "White").part.material.as_str(), text(&s, "jobview.toml").contains("format = 2")), ("PLA", true));
     let d = done(&mut s, json!([{ "do": "change_part", "part": "White", "material": "" }]));
     assert_eq!((d.says.join(""), d.doubts.join("")), ("White: material none".into(), "WO-003 Print a clip is a print, but takes White, which isn't marked as filament.".into()));
     let d = done(&mut s, json!([{ "do": "change_part", "part": "White", "bare_board": true }]));
     assert_eq!(
-        (d.says.join(""), part(&d.state, "White").item.bare_board, d.doubts.len()),
+        (d.says.join(""), part(&d.state, "White").part.bare_board, d.doubts.len()),
         ("White: a bare circuit board".into(), true, 0),
         "what was wrong before isn't said again"
     );
@@ -777,7 +777,7 @@ fn two_programs_write_at_once_and_nothing_is_lost() {
             let mut one = Store::open(&path, &data).unwrap();
             threads.spawn(move || {
                 for n in 0..15 {
-                    let lines = vec![Bought { item: "screw".into(), packs: 1.0, paid: Some(n.into()), supplier: who.into() }];
+                    let lines = vec![Bought { part: "screw".into(), packs: 1.0, paid: Some(n.into()), shop: who.into() }];
                     one.change(Change::Buy { lines, date: "2027-01-05".into(), arrived: true }).unwrap();
                     one.make(
                         serde_json::from_value(json!({ "do": "edit", "edits": [{ "do": "set_comments", "part": "Lid", "text": format!("{who} {n}"), "add": true }] })).unwrap(),
@@ -793,7 +793,7 @@ fn two_programs_write_at_once_and_nothing_is_lost() {
         }
     });
     let now = s.state().unwrap();
-    assert_eq!((now.purchases.len(), part(&now, "Lid").item.comments.split("\n\n").count()), (30, 30));
+    assert_eq!((now.purchases.len(), part(&now, "Lid").part.comments.split("\n\n").count()), (30, 30));
 }
 
 #[test]
@@ -867,7 +867,7 @@ fn links_are_not_followed() {
     std::fs::create_dir_all(s.path().join("models/lid")).unwrap();
     symlink(&file, s.path().join("models/lid/lid.stl")).unwrap();
     symlink(&out, s.path().join("models/box")).unwrap();
-    assert!(s.state().unwrap().items.iter().all(|i| i.models.is_empty()));
+    assert!(s.state().unwrap().parts.iter().all(|i| i.models.is_empty()));
     // Adding one doesn't write through a link either.
     let own = out.join("own.stl");
     std::fs::write(&own, "mine").unwrap();
@@ -900,7 +900,7 @@ fn a_file_with_windows_line_ends_reads_the_same_and_keeps_them() {
 fn a_page_that_is_behind_means_nothing_else() {
     let mut s = store(&plan());
     let bought =
-        |paid: f64| Change::Buy { lines: vec![Bought { item: "lid".into(), packs: 1.0, paid: Some(paid), supplier: String::new() }], date: "2027-01-05".into(), arrived: false };
+        |paid: f64| Change::Buy { lines: vec![Bought { part: "lid".into(), packs: 1.0, paid: Some(paid), shop: String::new() }], date: "2027-01-05".into(), arrived: false };
     s.change(bought(1.0)).unwrap();
     s.change(bought(1.0)).unwrap();
     let old = s.change(bought(2.0)).unwrap().purchases;

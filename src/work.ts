@@ -1,6 +1,6 @@
 // What the pages say about works orders, ticked parts and recent projects, in words. No page is needed for it: see work.test.ts.
 import { day, orderNumber, plural, sum, today } from "./format.ts";
-import type { Item, Kind, Order, Recent, Status } from "./types.ts";
+import type { Part, Kind, Order, Recent, Status } from "./types.ts";
 
 export const STATUS: Record<Status, string> = { waiting: "Waiting", ready: "Ready", started: "Started", done: "Done" };
 
@@ -62,7 +62,7 @@ export function unknowns({ unpriced = 0, foreign = 0, undesigned = 0 }): string 
   return [unpriced && `${unpriced} without a price`, foreign && `${foreign} not priced in pounds`, undesigned && `${undesigned} not designed`].filter(Boolean).join(", ");
 }
 
-type Stock = Pick<Item, "key" | "pack" | "bought" | "arrived" | "free">;
+type Stock = Pick<Part, "key" | "pack" | "bought" | "arrived" | "free">;
 
 /**
  * What to buy so that all of these orders can start: each part once, with the packs that do for all of them together,
@@ -81,11 +81,11 @@ export function shopping<I extends Stock, O extends Pick<Order, "parts" | "needs
   });
 }
 
-type Priced = Pick<Item, "price" | "sources" | "packs_to_buy">;
+type Priced = Pick<Part, "price" | "sources" | "packs_to_buy">;
 
 /** Its price is known, but not in pounds. It is shown as quoted and is in no total. */
-export const isForeign = (i: Pick<Item, "price" | "sources">) => i.price === null && i.sources[0]?.price != null;
-export const unpricedOf = (of: Pick<Item, "price" | "sources">[]) => ({ unpriced: of.filter((i) => i.price === null && !isForeign(i)).length, foreign: of.filter(isForeign).length });
+export const isForeign = (i: Pick<Part, "price" | "sources">) => i.price === null && i.sources[0]?.price != null;
+export const unpricedOf = (of: Pick<Part, "price" | "sources">[]) => ({ unpriced: of.filter((i) => i.price === null && !isForeign(i)).length, foreign: of.filter(isForeign).length });
 export const priced = (cost: number, unknown: { unpriced: number; foreign: number }) => (cost > 0 || unknowns(unknown) ? sum(cost, unknowns(unknown)) : "");
 
 /** What is still to buy of these. */

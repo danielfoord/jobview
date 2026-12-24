@@ -40,8 +40,8 @@ pub struct Part {
     #[serde(default = "one", deserialize_with = "above_zero")]
     pub pack: f64,
     /// The works order that must be finished before this is bought.
-    #[serde(default, rename = "do_not_order_before", deserialize_with = "maybe_order")]
-    pub gate: Option<String>,
+    #[serde(default, deserialize_with = "maybe_order")]
+    pub do_not_order_before: Option<String>,
     /// No longer needed, or replaced.
     #[serde(default)]
     pub retired: bool,
@@ -71,13 +71,13 @@ pub struct Search {
 }
 
 #[derive(Debug, Serialize)]
-pub struct ItemView {
+pub struct PartView {
     #[serde(flatten)]
-    pub item: Part,
+    pub part: Part,
     /// In pounds, of the source it is bought from. None if unknown, or quoted in another currency.
     pub price: Option<f64>,
     pub price_date: String,
-    pub supplier: String,
+    pub shop: String,
     pub url: String,
     /// By every order together. For what isn't used up, the most any one needs.
     pub needed: f64,
@@ -86,7 +86,7 @@ pub struct ItemView {
     /// Here and not yet taken by an order.
     pub free: f64,
     pub packs_to_buy: f64,
-    /// Its gate is finished, or it has none.
+    /// The works order that it waits for is finished, or there is none.
     pub released: bool,
     pub cost: Cost,
     /// The project's own first, then those of the design.
@@ -101,7 +101,7 @@ pub struct ItemView {
     pub no_source: bool,
 }
 
-impl ItemView {
+impl PartView {
     /// Its price is in another currency.
     pub fn is_foreign(&self) -> bool {
         self.price.is_none() && self.sources.first().is_some_and(|s| s.price.is_some())
@@ -109,32 +109,32 @@ impl ItemView {
 
     /// What it costs isn't worked out yet: that takes all the parts.
     pub(crate) fn of(part: &Part, project: &Project, disk: &Disk, stock: &Stock) -> Self {
-        let mut item = part.clone();
-        let (sources, sourcing, searched) = source::of(&mut item);
-        let models = models_of(&mut item, project, disk);
-        let k = item.key.as_str();
+        let mut part = part.clone();
+        let (sources, sourcing, searched) = source::of(&mut part);
+        let models = models_of(&mut part, project, disk);
+        let k = part.key.as_str();
         let (needed, bought) = (stock.needed(k), stock.bought(k));
         let short = needed - bought;
-        let packs_to_buy = if item.made || short <= NEAR { 0.0 } else { (short / item.pack - NEAR).ceil() };
+        let packs_to_buy = if part.made || short <= NEAR { 0.0 } else { (short / part.pack - NEAR).ceil() };
         let first = sources.first();
         Self {
             price: first.filter(|s| s.currency == POUNDS).and_then(|s| s.price),
             price_date: first.map(|s| s.checked_on.clone()).unwrap_or_default(),
-            supplier: first.map(|s| s.shop.clone()).unwrap_or_default(),
+            shop: first.map(|s| s.shop.clone()).unwrap_or_default(),
             url: first.map(|s| s.url.clone()).unwrap_or_default(),
             needed,
             bought,
             arrived: stock.arrived(k),
             free: stock.free(k),
             packs_to_buy,
-            released: item.gate.as_ref().is_none_or(|g| stock.is_done(g)),
+            released: part.do_not_order_before.as_ref().is_none_or(|g| stock.is_done(g)),
             cost: Cost::default(),
             models,
             no_source: packs_to_buy > 0.0 && matches!(sourcing, Some(Sourcing::NoShop | Sourcing::NothingFound)),
             sources,
             sourcing,
             searched,
-            item,
+            part,
         }
     }
 }

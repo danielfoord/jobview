@@ -4,7 +4,7 @@
 //! and by the same rules as the window, which shows a change within a second.
 
 use crate::project::Kind;
-use crate::project::{Bought, Change, ItemView, OrderView, POUNDS, Quote, Source, State, Status, Wait, find_order, find_part};
+use crate::project::{Bought, Change, OrderView, POUNDS, PartView, Quote, Source, State, Status, Wait, find_order, find_part};
 use crate::store::{Done, Store, today};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -290,20 +290,20 @@ fn call(store: &mut Store, name: &str, mut arguments: Value) -> Res<Value> {
         Call::ListParts { show, search } => {
             let show = show.unwrap_or_default();
             let search = search.unwrap_or_default().to_lowercase();
-            let fits = |i: &&ItemView| {
+            let fits = |i: &&PartView| {
                 let shown = match show {
                     Show::ToBuy => i.packs_to_buy > 0.0,
                     Show::OnTheWay => i.bought > i.arrived,
                     Show::Here => i.arrived > 0.0,
-                    Show::Retired => i.item.retired,
+                    Show::Retired => i.part.retired,
                     Show::NoPrice => i.packs_to_buy > 0.0 && i.price.is_none() && !i.is_foreign(),
                     Show::NoSource => i.no_source,
                     Show::All => true,
                 };
-                let named = || [&i.item.name, &i.item.key, &i.supplier, &i.item.category].iter().any(|t| t.to_lowercase().contains(&search));
-                !i.item.made && shown && named()
+                let named = || [&i.part.name, &i.part.key, &i.shop, &i.part.category].iter().any(|t| t.to_lowercase().contains(&search));
+                !i.part.made && shown && named()
             };
-            json!(s.items.iter().filter(fits).map(|i| part(&s, i)).collect::<Vec<_>>())
+            json!(s.parts.iter().filter(fits).map(|i| part(&s, i)).collect::<Vec<_>>())
         }
         Call::GetPart { part } => whole_part(&s, find_part(&s, &part, "part", |_| true)?),
         Call::ChangeList { changes, preview } => {
@@ -340,18 +340,18 @@ fn call(store: &mut Store, name: &str, mut arguments: Value) -> Res<Value> {
                 let i = bought_part(&s, &l.part)?;
                 let packs = l.packs.unwrap_or(i.packs_to_buy);
                 if packs <= 0.0 {
-                    return Err(format!("Nothing is left to buy of {}. Say how many packs were bought.", i.item.name));
+                    return Err(format!("Nothing is left to buy of {}. Say how many packs were bought.", i.part.name));
                 }
-                bought.push(Bought { item: i.item.key.clone(), packs, paid: l.paid, supplier: l.shop.unwrap_or_else(|| i.supplier.clone()) });
+                bought.push(Bought { part: i.part.key.clone(), packs, paid: l.paid, shop: l.shop.unwrap_or_else(|| i.shop.clone()) });
             }
-            let keys: Vec<_> = bought.iter().map(|b| b.item.clone()).collect();
+            let keys: Vec<_> = bought.iter().map(|b| b.part.clone()).collect();
             let s = store.change(Change::Buy { lines: bought, date: date.unwrap_or_else(today), arrived: arrived.unwrap_or(false) })?;
-            json!(s.items.iter().filter(|i| keys.contains(&i.item.key)).map(|i| part(&s, i)).collect::<Vec<_>>())
+            json!(s.parts.iter().filter(|i| keys.contains(&i.part.key)).map(|i| part(&s, i)).collect::<Vec<_>>())
         }
         Call::RecordArrival { purchases, date } => {
-            let keys: Vec<_> = s.purchases.iter().filter(|p| purchases.contains(&p.id)).map(|p| p.item.clone()).collect();
+            let keys: Vec<_> = s.purchases.iter().filter(|p| purchases.contains(&p.id)).map(|p| p.part.clone()).collect();
             let s = store.change(Change::Arrive { ids: purchases, date: date.unwrap_or_else(today) })?;
-            json!(s.items.iter().filter(|i| keys.contains(&i.item.key)).map(|i| part(&s, i)).collect::<Vec<_>>())
+            json!(s.parts.iter().filter(|i| keys.contains(&i.part.key)).map(|i| part(&s, i)).collect::<Vec<_>>())
         }
         Call::RemovePurchase { purchase } => {
             store.change(Change::Unbuy { id: purchase })?;
@@ -369,12 +369,12 @@ fn call(store: &mut Store, name: &str, mut arguments: Value) -> Res<Value> {
                 price: Some(price),
                 currency: currency.unwrap_or_default(),
             };
-            let s = store.change(Change::Source { item: i.item.key.clone(), id: of.map(|x| x.id), quote, first: false })?;
+            let s = store.change(Change::Source { part: i.part.key.clone(), id: of.map(|x| x.id), quote, first: false })?;
             part(&s, bought_part(&s, &key)?)
         }
         Call::SetSource(SetSource { part: key, source, shop, url, price, currency, first }) => {
             let i = bought_part(&s, &key)?;
-            let old = source.map(|id| i.sources.iter().find(|x| x.id == id).ok_or(format!("{} has no source {id}. list_parts has them.", i.item.name))).transpose()?;
+            let old = source.map(|id| i.sources.iter().find(|x| x.id == id).ok_or(format!("{} has no source {id}. list_parts has them.", i.part.name))).transpose()?;
             // A price and its currency belong together: the one mustn't change what the other means.
             let unclear = match (&price, &currency) {
                 (Some(Some(_)), None) => old.is_some_and(|x| x.currency != POUNDS),
@@ -390,16 +390,16 @@ fn call(store: &mut Store, name: &str, mut arguments: Value) -> Res<Value> {
                 price: price.unwrap_or(old.and_then(|x| x.price)),
                 currency: currency.or(old.map(|x| x.currency.clone())).unwrap_or_default(),
             };
-            let s = store.change(Change::Source { item: i.item.key.clone(), id: source, quote, first: first.unwrap_or(false) })?;
+            let s = store.change(Change::Source { part: i.part.key.clone(), id: source, quote, first: first.unwrap_or(false) })?;
             part(&s, bought_part(&s, &key)?)
         }
         Call::RemoveSource { part: key, source } => {
-            let s = store.change(Change::RemoveSource { item: bought_part(&s, &key)?.item.key.clone(), id: source })?;
+            let s = store.change(Change::RemoveSource { part: bought_part(&s, &key)?.part.key.clone(), id: source })?;
             part(&s, bought_part(&s, &key)?)
         }
         Call::SetNothingFound { part: key, note, searched } => {
             let note = searched.unwrap_or(true).then(|| note.unwrap_or_default());
-            let s = store.change(Change::Searched { item: bought_part(&s, &key)?.item.key.clone(), note })?;
+            let s = store.change(Change::Searched { part: bought_part(&s, &key)?.part.key.clone(), note })?;
             part(&s, bought_part(&s, &key)?)
         }
     })
@@ -409,8 +409,8 @@ fn number(o: &OrderView) -> String {
     format!("WO-{:03}", o.number)
 }
 
-fn bought_part<'a>(s: &'a State, asked: &str) -> Res<&'a ItemView> {
-    find_part(s, asked, "bought part", |i| !i.item.made)
+fn bought_part<'a>(s: &'a State, asked: &str) -> Res<&'a PartView> {
+    find_part(s, asked, "bought part", |i| !i.part.made)
 }
 
 /// What came of a call of `change_list`, or would.
@@ -423,7 +423,7 @@ fn changed(before: &State, done: &Done, preview: bool) -> Value {
 }
 
 fn name(s: &State, key: &str) -> String {
-    s.items.iter().find(|i| i.item.key == key).map_or(key, |i| &i.item.name).into()
+    s.parts.iter().find(|i| i.part.key == key).map_or(key, |i| &i.part.name).into()
 }
 
 fn brief(s: &State, o: &OrderView) -> Value {
@@ -438,8 +438,8 @@ fn brief(s: &State, o: &OrderView) -> Value {
 fn wait(s: &State, w: &Wait) -> String {
     match w {
         Wait::Order { order } => s.orders.iter().find(|o| o.order.key == *order).map_or(order.clone(), |o| format!("{} {}", number(o), o.order.name)),
-        Wait::Part { item, short, coming } if *coming > 0.0 => format!("{short} of {}, {coming} on the way", name(s, item)),
-        Wait::Part { item, short, .. } => format!("{short} of {}", name(s, item)),
+        Wait::Part { part, short, coming } if *coming > 0.0 => format!("{short} of {}, {coming} on the way", name(s, part)),
+        Wait::Part { part, short, .. } => format!("{short} of {}", name(s, part)),
         Wait::Hold { text } => text.clone(),
         Wait::Missing { key } => format!("{key}, which isn't in the list"),
     }
@@ -448,12 +448,12 @@ fn wait(s: &State, w: &Wait) -> String {
 fn whole(s: &State, o: &OrderView) -> Value {
     let mut v = brief(s, o);
     let steps: Vec<_> = o.order.steps.iter().enumerate().map(|(n, s)| json!({ "step": n + 1, "text": s.text, "done": s.done })).collect();
-    let takes = |(key, qty): (&String, &f64), used_up: bool| json!({ "part": name(s, key), "key": key, "quantity": qty, "used_up": used_up });
+    let takes = |(key, quantity): (&String, &f64), used_up: bool| json!({ "part": name(s, key), "key": key, "quantity": quantity, "used_up": used_up });
     let parts: Vec<_> = o.order.parts.iter().map(|p| takes(p, true)).chain(o.order.needs.iter().map(|p| takes(p, false))).collect();
     let next: Vec<_> = s
         .orders
         .iter()
-        .filter(|l| l.order.after.contains(&o.order.key) || o.order.item.as_ref().is_some_and(|i| l.order.parts.contains_key(i)))
+        .filter(|l| l.order.after.contains(&o.order.key) || o.order.makes.as_ref().is_some_and(|i| l.order.parts.contains_key(i)))
         .map(|l| format!("{} {}", number(l), l.order.name))
         .collect();
     v["steps"] = json!(steps);
@@ -462,41 +462,41 @@ fn whole(s: &State, o: &OrderView) -> Value {
     v["comments"] = json!(o.order.comments);
     v["hold"] = json!(o.order.hold);
     v["after"] = json!(o.order.after.iter().map(|a| s.orders.iter().find(|x| x.order.key == *a).map_or(a.clone(), OrderView::title)).collect::<Vec<_>>());
-    v["makes"] = json!(o.order.item.as_ref().map(|i| json!({ "part": name(s, i), "quantity": o.order.qty })));
-    v["file"] = json!(o.order.source);
+    v["makes"] = json!(o.order.makes.as_ref().map(|i| json!({ "part": name(s, i), "quantity": o.order.quantity })));
+    v["file"] = json!(o.order.file);
     v["problems"] = json!(s.problems.iter().filter(|p| p.order.as_ref() == Some(&o.order.key)).map(|p| &p.text).collect::<Vec<_>>());
     v["started_on"] = json!(o.order.started_on);
     v["done_on"] = json!(o.order.done_on);
     v
 }
 
-fn part(s: &State, i: &ItemView) -> Value {
+fn part(s: &State, i: &PartView) -> Value {
     let purchases: Vec<_> = s
         .purchases
         .iter()
-        .filter(|p| p.item == i.item.key)
-        .map(|p| json!({ "id": p.id, "quantity": p.qty, "paid": p.paid, "shop": p.supplier, "ordered_on": p.ordered_on, "arrived_on": p.arrived_on }))
+        .filter(|p| p.part == i.part.key)
+        .map(|p| json!({ "id": p.id, "quantity": p.quantity, "paid": p.paid, "shop": p.shop, "ordered_on": p.ordered_on, "arrived_on": p.arrived_on }))
         .collect();
-    let wait = i.item.gate.as_ref().filter(|_| !i.released && i.packs_to_buy > 0.0).and_then(|g| s.orders.iter().find(|o| o.order.key == *g)).map(number);
+    let wait = i.part.do_not_order_before.as_ref().filter(|_| !i.released && i.packs_to_buy > 0.0).and_then(|g| s.orders.iter().find(|o| o.order.key == *g)).map(number);
     json!({
-        "part": i.item.name, "key": i.item.key, "category": i.item.category, "unit": i.item.unit, "needed": i.needed, "here": i.arrived, "on_the_way": i.bought - i.arrived,
-        "packs_to_buy": i.packs_to_buy, "pack": i.item.pack, "price": i.price, "shop": i.supplier, "url": i.url, "sourcing": i.sourcing, "searched": i.searched, "sources": i.sources,
-        "do_not_order_before": wait, "retired": i.item.retired, "purchases": purchases,
+        "part": i.part.name, "key": i.part.key, "category": i.part.category, "unit": i.part.unit, "needed": i.needed, "here": i.arrived, "on_the_way": i.bought - i.arrived,
+        "packs_to_buy": i.packs_to_buy, "pack": i.part.pack, "price": i.price, "shop": i.shop, "url": i.url, "sourcing": i.sourcing, "searched": i.searched, "sources": i.sources,
+        "do_not_order_before": wait, "retired": i.part.retired, "purchases": purchases,
     })
 }
 
-fn whole_part(s: &State, i: &ItemView) -> Value {
+fn whole_part(s: &State, i: &PartView) -> Value {
     let mut v = part(s, i);
     let orders = |fits: &dyn Fn(&&OrderView) -> bool| s.orders.iter().filter(fits).map(OrderView::title).collect::<Vec<_>>();
-    let uses = s.orders.iter().filter_map(|o| Some(json!({ "order": o.title(), "quantity": o.order.parts.get(&i.item.key).or(o.order.needs.get(&i.item.key))? })));
+    let uses = s.orders.iter().filter_map(|o| Some(json!({ "order": o.title(), "quantity": o.order.parts.get(&i.part.key).or(o.order.needs.get(&i.part.key))? })));
     v["used_in"] = json!(uses.collect::<Vec<_>>());
-    v["made_by"] = json!(orders(&|o| o.order.item.as_ref() == Some(&i.item.key)));
-    v["maker_part_number"] = json!(i.item.mpn);
-    v["comments"] = json!(i.item.comments);
-    v["material"] = json!(i.item.material);
-    v["bare_board"] = json!(i.item.bare_board);
-    v["problems"] = json!(s.problems.iter().filter(|p| p.item.as_ref() == Some(&i.item.key)).map(|p| &p.text).collect::<Vec<_>>());
-    v["replaced_by"] = json!(i.item.replaced_by.as_ref().map(|k| name(s, k)));
+    v["made_by"] = json!(orders(&|o| o.order.makes.as_ref() == Some(&i.part.key)));
+    v["maker_part_number"] = json!(i.part.mpn);
+    v["comments"] = json!(i.part.comments);
+    v["material"] = json!(i.part.material);
+    v["bare_board"] = json!(i.part.bare_board);
+    v["problems"] = json!(s.problems.iter().filter(|p| p.part.as_ref() == Some(&i.part.key)).map(|p| &p.text).collect::<Vec<_>>());
+    v["replaced_by"] = json!(i.part.replaced_by.as_ref().map(|k| name(s, k)));
     v["models"] = json!(
         i.models.iter().map(|m| json!({ "model": m.id.map_or(json!(m.name), |id| json!(id)), "file": m.name, "there": m.path.is_some(), "board": m.board })).collect::<Vec<_>>()
     );
@@ -509,7 +509,7 @@ fn overview(s: &State) -> Value {
         .purchases
         .iter()
         .filter(|p| p.arrived_on.is_none())
-        .map(|p| json!({ "id": p.id, "part": name(s, &p.item), "quantity": p.qty, "shop": p.supplier, "ordered_on": p.ordered_on }))
+        .map(|p| json!({ "id": p.id, "part": name(s, &p.part), "quantity": p.quantity, "shop": p.shop, "ordered_on": p.ordered_on }))
         .collect();
     let git = crate::git::view(Path::new(&s.project));
     json!({
@@ -706,7 +706,7 @@ mod tests {
         let state = s.state().unwrap();
         let parts = ask(&mut s, "list_parts", json!({ "show": "all" })).unwrap();
         let keys: Vec<_> = parts.as_array().unwrap().iter().map(|p| p["key"].as_str().unwrap()).collect();
-        assert_eq!(keys, state.items.iter().filter(|i| !i.item.made).map(|i| i.item.key.as_str()).collect::<Vec<_>>());
+        assert_eq!(keys, state.parts.iter().filter(|i| !i.part.made).map(|i| i.part.key.as_str()).collect::<Vec<_>>());
         assert!(parts.as_array().unwrap().iter().any(|p| p["part"] == "My own mouse") && !keys.contains(&"gpu"));
         let user = state.orders.iter().find(|o| o.order.parts.contains_key("gpu")).unwrap();
         let whole = ask(&mut s, "get_order", json!({ "order": user.order.key })).unwrap();

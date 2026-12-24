@@ -30,21 +30,21 @@ fn snapshot() -> Snapshot {
             url: first.url,
             note: i.comments.clone(),
             issue: Some(n),
-            gate: i.gate.as_ref().map(key),
+            gate: i.do_not_order_before.as_ref().map(key),
             models: i.design_files.iter().map(|m| Model { file: m.file.clone(), parts: m.parts.clone() }).collect(),
             ..Default::default()
         }
     };
     let order = |(o, n): (&Order, u32)| OldOrder {
         key: key(&o.key),
-        item: o.item.clone(),
-        qty: o.qty,
+        item: o.makes.clone(),
+        qty: o.quantity,
         name: o.name.clone(),
         stage: o.stage.clone(),
         issue: Some(n),
         hold: o.hold.clone(),
         note: o.comments.clone(),
-        source: o.source.clone(),
+        source: o.file.clone(),
         after: o.after.iter().map(key).collect(),
         parts: o.parts.clone(),
         needs: o.needs.clone(),
@@ -56,7 +56,7 @@ fn snapshot() -> Snapshot {
         tracker: "https://example.com/issues/".into(),
         stages: p.about.stages.clone(),
         items: p.parts.iter().zip(1..).map(item).collect(),
-        lines: lines.iter().map(|l| Line { parent: l.parent.clone(), child: l.child.clone(), qty: l.qty }).collect(),
+        lines: lines.iter().map(|l| Line { parent: l.parent.clone(), child: l.child.clone(), qty: l.quantity }).collect(),
         orders: p.orders.iter().zip(1..).map(order).collect(),
     }
 }
@@ -142,9 +142,9 @@ fn a_database_of_each_version_comes_over_whole() {
 
         let now = store.state().unwrap();
         assert_eq!(now.problems, [], "version {version}");
-        let part = |key: &str| now.items.iter().find(|i| i.item.key == key).unwrap();
+        let part = |key: &str| now.parts.iter().find(|i| i.part.key == key).unwrap();
         let order = |n: i64| now.orders.iter().find(|o| o.number == n).unwrap();
-        assert!(part("own").item.retired && part("own").bought == 0.5, "only kept because it was bought");
+        assert!(part("own").part.retired && part("own").bought == 0.5, "only kept because it was bought");
         assert_eq!((order(80).status, order(80).order.comments.as_str()), (Status::Started, "Mind"));
         assert_eq!((part("mouse").bought, now.money.spent), (6.0, 901.49));
         let ask = plan.orders.iter().position(|o| o.key == "ask-about-the-dome").unwrap() as i64 + 1;
@@ -158,9 +158,9 @@ fn a_database_of_each_version_comes_over_whole() {
             assert_eq!(part("mouse").models.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(), ["Mouse.STL", "mouse (2).stl"]);
         }
         if version == 4 {
-            let dollars = now.items.iter().find(|i| i.sources.first().is_some_and(|s| s.currency == "USD")).unwrap();
+            let dollars = now.parts.iter().find(|i| i.sources.first().is_some_and(|s| s.currency == "USD")).unwrap();
             assert_eq!((dollars.sources.len(), dollars.price), (2, None));
-            assert!(now.items.iter().any(|i| i.searched.as_ref().is_some_and(|s| s.note == "Two shops")));
+            assert!(now.parts.iter().any(|i| i.searched.as_ref().is_some_and(|s| s.note == "Two shops")));
         }
         assert!(import(&file, &dir.join("project"), &dir.join("data")).err().unwrap().contains("isn't empty"));
         std::fs::remove_dir_all(dir).unwrap();
@@ -187,7 +187,7 @@ fn every_difference_is_found_and_then_nothing_is_left_behind() {
         ("the model files of", |p| _ = p.models.get_mut("mouse").unwrap().pop()),
         ("how many works orders", |p| _ = p.orders.pop()),
         ("the parts of", |p| *p.orders.iter_mut().find(|o| !o.parts.is_empty()).unwrap().parts.values_mut().next().unwrap() += 1.0),
-        ("what goes into what", |p| *p.orders.iter_mut().find(|o| !o.parts.is_empty() && o.item.is_some()).unwrap().parts.values_mut().next().unwrap() += 1.0),
+        ("what goes into what", |p| *p.orders.iter_mut().find(|o| !o.parts.is_empty() && o.makes.is_some()).unwrap().parts.values_mut().next().unwrap() += 1.0),
         ("the steps or ticks", |p| p.orders.iter_mut().find(|o| o.status == Some(Progress::Done)).unwrap().steps[0].done = false),
         ("the status or dates", |p| p.orders.iter_mut().find(|o| o.status == Some(Progress::Done)).unwrap().started_on = None),
         ("the notes or issue", |p| p.orders.iter_mut().find(|o| o.comments.contains("](")).unwrap().comments = "Other".into()),

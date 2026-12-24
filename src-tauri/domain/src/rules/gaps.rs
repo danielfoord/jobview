@@ -3,7 +3,7 @@
 use super::{List, Problem};
 use crate::design::is_step;
 use crate::order::{Kind, OrderView};
-use crate::part::ItemView;
+use crate::part::PartView;
 use crate::values::NEAR;
 use std::collections::HashSet;
 use std::path::Path;
@@ -23,8 +23,8 @@ pub(super) fn gaps(list: &List) -> Vec<Problem> {
     all
 }
 
-fn of_item(i: &ItemView, text: String, todo: &str) -> Problem {
-    Problem { item: Some(i.item.key.clone()), ..Problem::soft(text, todo) }
+fn of_item(i: &PartView, text: String, todo: &str) -> Problem {
+    Problem { part: Some(i.part.key.clone()), ..Problem::soft(text, todo) }
 }
 
 fn of_order(o: &OrderView, text: String, todo: &str) -> Problem {
@@ -33,7 +33,7 @@ fn of_order(o: &OrderView, text: String, todo: &str) -> Problem {
 
 fn made_by(o: &OrderView, what: &str) -> Option<Problem> {
     let text = || format!("{} {what}, but doesn't say what it makes.", o.title());
-    o.order.item.is_none().then(|| of_order(o, text(), "Add an order that makes the part, and remove this one. Or give this one another kind."))
+    o.order.makes.is_none().then(|| of_order(o, text(), "Add an order that makes the part, and remove this one. Or give this one another kind."))
 }
 
 const MATERIAL: &str = "If it is filament, set its material, such as PLA. If not, let an “assemble” order take it.";
@@ -42,33 +42,33 @@ const DESIGN_FILES: &str = "Add it to the part's `design_files` in parts.toml.";
 
 impl List<'_> {
     /// What it uses up, but for what isn't in the list: that is named already.
-    fn uses(&self, o: &OrderView) -> Vec<&ItemView> {
+    fn uses(&self, o: &OrderView) -> Vec<&PartView> {
         o.order.parts.keys().filter_map(|k| self.by_key.get(k.as_str()).copied()).collect()
     }
 
-    fn makes(&self, o: &OrderView) -> Option<&ItemView> {
-        self.by_key.get(o.order.item.as_deref()?).copied()
+    fn makes(&self, o: &OrderView) -> Option<&PartView> {
+        self.by_key.get(o.order.makes.as_deref()?).copied()
     }
 
     /// Rules 3 and 4.
     fn made_and_taken(&self) -> Vec<Problem> {
         let mut all = Vec::new();
-        for i in self.items.iter().filter(|i| !i.item.retired) {
-            let (key, name) = (&i.item.key, &i.item.name);
-            let maker = self.orders.iter().find(|o| o.order.item.as_ref() == Some(key));
+        for i in self.parts.iter().filter(|i| !i.part.retired) {
+            let (key, name) = (&i.part.key, &i.part.name);
+            let maker = self.orders.iter().find(|o| o.order.makes.as_ref() == Some(key));
             match maker {
                 // A new project has only the part that it is all for.
-                None if i.item.made && !self.orders.is_empty() => {
+                None if i.part.made && !self.orders.is_empty() => {
                     all.push(of_item(i, format!("No works order makes {name}."), "Add the works order that makes it, or retire the part."))
                 }
-                Some(o) if !i.item.made => {
+                Some(o) if !i.part.made => {
                     all.push(of_item(i, format!("{name} is a part to buy, but {} makes it.", o.title()), "In parts.toml, set `made = true` for it. Or remove that order."))
                 }
                 _ => (),
             }
             let taken = i.needed > NEAR || self.orders.iter().any(|o| o.order.parts.contains_key(key) || o.order.needs.contains_key(key));
-            if !taken && !i.item.trial && *key != self.about.root {
-                let so = if i.item.made { "" } else { ", so it isn't on the buying list" };
+            if !taken && !i.part.trial && *key != self.about.root {
+                let so = if i.part.made { "" } else { ", so it isn't on the buying list" };
                 all.push(of_item(i, format!("No works order takes {name}{so}."), "Add it to the parts of the works order that takes it, or retire it."));
             }
         }
@@ -79,13 +79,13 @@ impl List<'_> {
     fn print(&self, o: &OrderView) -> Vec<Problem> {
         let mut all: Vec<_> = made_by(o, "is a print").into_iter().collect();
         let uses = self.uses(o);
-        for i in uses.iter().filter(|i| i.item.material.is_empty()) {
-            all.push(of_order(o, format!("{} is a print, but takes {}, which isn't marked as filament.", o.title(), i.item.name), MATERIAL));
+        for i in uses.iter().filter(|i| i.part.material.is_empty()) {
+            all.push(of_order(o, format!("{} is a print, but takes {}, which isn't marked as filament.", o.title(), i.part.name), MATERIAL));
         }
         let mut materials: Vec<&str> = Vec::new();
-        for i in uses.iter().filter(|i| !i.item.material.is_empty()) {
-            if !materials.iter().any(|m| m.eq_ignore_ascii_case(&i.item.material)) {
-                materials.push(&i.item.material);
+        for i in uses.iter().filter(|i| !i.part.material.is_empty()) {
+            if !materials.iter().any(|m| m.eq_ignore_ascii_case(&i.part.material)) {
+                materials.push(&i.part.material);
             }
         }
         if materials.len() > 1 {
@@ -96,16 +96,16 @@ impl List<'_> {
         if !o.order.hold.is_empty() {
             return all;
         }
-        let file = o.order.source.as_str();
+        let file = o.order.file.as_str();
         if file.is_empty() {
             all.push(of_order(o, format!("{} is a print, but has no print file.", o.title()), "Write the path of its print file in the order's File."));
         }
         if let Some(i) = self.makes(o) {
             if !file.is_empty() && !i.models.iter().any(|m| m.name == file) {
-                all.push(of_item(i, format!("{} is printed from {file}, which isn't one of its design files.", i.item.name), DESIGN_FILES));
+                all.push(of_item(i, format!("{} is printed from {file}, which isn't one of its design files.", i.part.name), DESIGN_FILES));
             }
             if !i.models.iter().any(|m| is_step(Path::new(&m.name)) && !m.parts.is_empty()) {
-                let text = format!("{} has no STEP file that names what is printed, so nothing leads from the design to it.", i.item.name);
+                let text = format!("{} has no STEP file that names what is printed, so nothing leads from the design to it.", i.part.name);
                 all.push(of_item(i, text, "Add the STEP file to the part's `design_files` in parts.toml, with the names in it under `parts`."));
             }
         }
@@ -115,10 +115,10 @@ impl List<'_> {
     /// The other half of rule 6. One order may come after the other: the first is tried before the second is made.
     fn same_file(&self) -> Vec<Problem> {
         let mut all = Vec::new();
-        let prints: Vec<_> = self.orders.iter().filter(|o| o.order.kind == Some(Kind::Print) && !o.order.source.is_empty()).collect();
+        let prints: Vec<_> = self.orders.iter().filter(|o| o.order.kind == Some(Kind::Print) && !o.order.file.is_empty()).collect();
         for (n, o) in prints.iter().enumerate() {
-            let Some(first) = prints[..n].iter().find(|x| x.order.source == o.order.source) else { continue };
-            if first.order.item != o.order.item {
+            let Some(first) = prints[..n].iter().find(|x| x.order.file == o.order.file) else { continue };
+            if first.order.makes != o.order.makes {
                 let text = format!("{} and {} print the same file, but make different parts.", first.title(), o.title());
                 all.push(of_order(o, text, "One print file makes one part. Correct the file or the part of one of them."));
             } else if !self.comes_after(o, &first.order.key) && !self.comes_after(first, &o.order.key) {
@@ -147,11 +147,11 @@ impl List<'_> {
             return all;
         }
         let uses = self.uses(o);
-        for i in uses.iter().filter(|i| i.item.made) {
+        for i in uses.iter().filter(|i| i.part.made) {
             let todo = "Let an “assemble” order put the two together.";
-            all.push(of_order(o, format!("{} solders components, but takes {}, which is made.", o.title(), i.item.name), todo));
+            all.push(of_order(o, format!("{} solders components, but takes {}, which is made.", o.title(), i.part.name), todo));
         }
-        let boards: Vec<_> = uses.iter().filter(|i| i.item.bare_board).map(|i| i.item.name.as_str()).collect();
+        let boards: Vec<_> = uses.iter().filter(|i| i.part.bare_board).map(|i| i.part.name.as_str()).collect();
         match boards[..] {
             [_] => (),
             [] => {
@@ -162,7 +162,7 @@ impl List<'_> {
         // One that isn't there is named for itself.
         if let Some(i) = self.makes(o).filter(|i| i.models.iter().all(|m| m.path.is_some() && m.board.is_none())) {
             let todo = "Add the `.kicad_pcb`, or a STEP file with the same name beside it, to the part's `design_files` in parts.toml.";
-            all.push(of_item(i, format!("{} has no KiCad board among its design files.", i.item.name), todo));
+            all.push(of_item(i, format!("{} has no KiCad board among its design files.", i.part.name), todo));
         }
         all
     }
@@ -171,11 +171,11 @@ impl List<'_> {
     fn makes_nothing(&self, o: &OrderView) -> Vec<Problem> {
         let kind = o.order.kind.map(|k| k.to_string()).unwrap_or_default();
         let mut all = Vec::new();
-        if let Some(i) = &o.order.item {
-            all.push(of_order(o, format!("{} is of the kind {kind}, which makes nothing, but it makes {}.", o.title(), self.item(i)), "Give the order another kind."));
+        if let Some(i) = &o.order.makes {
+            all.push(of_order(o, format!("{} is of the kind {kind}, which makes nothing, but it makes {}.", o.title(), self.part(i)), "Give the order another kind."));
         }
         if !o.order.parts.is_empty() {
-            let what: Vec<_> = o.order.parts.keys().map(|k| self.item(k)).collect();
+            let what: Vec<_> = o.order.parts.keys().map(|k| self.part(k)).collect();
             all.push(of_order(o, format!("{} is of the kind {kind}, which uses nothing up, but it takes {}.", o.title(), what.join(", ")), ANOTHER_KIND));
         }
         all
@@ -184,12 +184,12 @@ impl List<'_> {
     /// Names that aren't in the STEP file where they are looked for.
     fn names(&self) -> Vec<Problem> {
         let mut all = Vec::new();
-        for i in self.items.iter().filter(|i| !i.item.retired) {
+        for i in self.parts.iter().filter(|i| !i.part.retired) {
             for m in i.models.iter().filter(|m| !m.parts.is_empty()) {
                 let Some(names) = self.disk.files.get(&m.name).and_then(|f| f.names.as_ref()) else { continue };
                 for part in m.parts.iter().filter(|p| !names.iter().any(|n| n.starts_with(p.as_str()))) {
                     let todo = "Correct the name under the part's `design_files` in parts.toml, or in the design.";
-                    all.push(of_item(i, format!("{} is “{part}” in {}, but nothing there is called that.", i.item.name, m.name), todo));
+                    all.push(of_item(i, format!("{} is “{part}” in {}, but nothing there is called that.", i.part.name, m.name), todo));
                 }
             }
         }

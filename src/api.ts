@@ -109,12 +109,12 @@ export function openLink(url: string): void {
 const read = new Map<string, Promise<Model>>();
 
 /**
- * What is in an item's nth model file, `m`. A big file takes seconds to read and many parts can be in the same one,
+ * What is in a part's nth model file, `m`. A big file takes seconds to read and many parts can be in the same one,
  * so the last few are kept.
  */
-export function model(item: string, n: number, m: ModelFile): Promise<Model> {
+export function model(part: string, n: number, m: ModelFile): Promise<Model> {
   const key = `${m.path}\n${m.version}`;
-  const known = read.get(key) ?? mesh(item, n).then(readModel);
+  const known = read.get(key) ?? mesh(part, n).then(readModel);
   read.delete(key); // to put it last
   read.set(key, known);
   known.catch(() => read.delete(key));
@@ -122,16 +122,16 @@ export function model(item: string, n: number, m: ModelFile): Promise<Model> {
   return known;
 }
 
-async function mesh(item: string, n: number): Promise<ArrayBuffer> {
-  return isTauri() ? invoke("mesh", { item, n }) : (await answer({ command: "mesh", item, n })).arrayBuffer();
+async function mesh(part: string, n: number): Promise<ArrayBuffer> {
+  return isTauri() ? invoke("mesh", { part, n }) : (await answer({ command: "mesh", part, n })).arrayBuffer();
 }
 
-export async function showInStepView(item: string, n: number): Promise<void> {
-  await (isTauri() ? invoke("show", { item, n }) : ask({ command: "show", item, n }));
+export async function showInStepView(part: string, n: number): Promise<void> {
+  await (isTauri() ? invoke("show", { part, n }) : ask({ command: "show", part, n }));
 }
 
 /** Of a part's model, or of a works order. */
-export async function showInBoardView(of: { item: string; n: number } | { order: string }): Promise<void> {
+export async function showInBoardView(of: { part: string; n: number } | { order: string }): Promise<void> {
   await (isTauri() ? invoke("show_board", { of }) : ask({ command: "show_board", of }));
 }
 

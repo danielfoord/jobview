@@ -43,15 +43,15 @@ impl Stock {
             }
             if o.status == Status::Done {
                 s.done.insert(o.order.key.clone());
-                if let Some(made) = &o.order.item {
-                    add(&mut s.arrived, made, o.order.qty);
+                if let Some(made) = &o.order.makes {
+                    add(&mut s.arrived, made, o.order.quantity);
                 }
             }
         }
         for p in purchases {
-            add(&mut s.bought, &p.item, p.qty);
+            add(&mut s.bought, &p.part, p.quantity);
             if p.arrived_on.is_some() {
-                add(&mut s.arrived, &p.item, p.qty);
+                add(&mut s.arrived, &p.part, p.quantity);
             }
         }
         s

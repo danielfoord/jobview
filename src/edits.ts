@@ -1,4 +1,4 @@
-import type { Edit, Item, Kind, Order } from "./types.ts";
+import type { Edit, Part, Kind, Order } from "./types.ts";
 
 // From what is written in a form to the changes it stands for. Only what differs is sent: the rest may have been
 // changed by Claude Code meanwhile.
@@ -36,7 +36,7 @@ export function newPart(f: Fields, uses: { order: string; quantity: string }[]):
 }
 
 /** `gate`: how the form shows the order that the part waits for. */
-export function changedPart(i: Item, gate: string, f: Fields): Edit[] {
+export function changedPart(i: Part, gate: string, f: Fields): Edit[] {
   const was = { name: i.name, category: i.category, mpn: i.mpn, unit: i.unit, pack: i.pack, material: i.material, bare_board: i.bare_board, do_not_order_before: gate || null };
   // The form has it only for what is bought, and says nothing about a box that isn't ticked.
   const bought = f.material !== undefined;
@@ -90,7 +90,7 @@ export function changedOrder(o: Order, was: string[], f: Fields, after: string[]
   return Object.keys(change).length ? [{ do: "change_order", order: o.key, ...change }] : [];
 }
 
-export function retirement(i: Item, f: Fields): Edit[] {
+export function retirement(i: Part, f: Fields): Edit[] {
   if (f.how !== "replaced") return [{ do: "retire_part", part: i.key }];
   if (!f.by?.trim()) return [];
   return [{ do: "retire_part", part: i.key, replaced_by: f.by.trim(), each: readNumber(f.each || "1", "how many take its place") }];

@@ -2,7 +2,7 @@
 
 use super::Res;
 use super::meant::part_mut;
-use crate::part::{ItemView, Part, Search};
+use crate::part::{Part, PartView, Search};
 use crate::purchase::Purchase;
 use crate::source::{Source, leads_somewhere};
 use crate::values::{POUNDS, ids, is_currency, is_date, is_link};
@@ -31,17 +31,17 @@ impl Quote {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Bought {
-    pub item: String,
+    pub part: String,
     pub packs: f64,
     /// For all the packs together. None means unknown.
     pub paid: Option<f64>,
-    pub supplier: String,
+    pub shop: String,
 }
 
 /// One that somebody means to buy.
 pub(crate) fn bought_part<'a>(p: &'a mut Project, now: &State, key: &str) -> Res<&'a mut Part> {
-    let fits = |i: &&ItemView| i.item.key == key && !i.item.made;
-    now.items.iter().find(fits).ok_or("There is no such bought part.")?;
+    let fits = |i: &&PartView| i.part.key == key && !i.part.made;
+    now.parts.iter().find(fits).ok_or("There is no such bought part.")?;
     part_mut(p, key)
 }
 
@@ -123,13 +123,13 @@ pub(crate) fn buy(p: &mut Project, now: &State, lines: Vec<Bought>, date: String
     }
     let date = day(date)?;
     for l in lines {
-        let item = bought_part(p, now, &l.item)?;
+        let part = bought_part(p, now, &l.part)?;
         if !(l.packs.is_finite() && l.packs > 0.0) {
-            return Err(format!("How many did you buy of {}?", item.name));
+            return Err(format!("How many did you buy of {}?", part.name));
         }
-        let qty = l.packs * item.pack;
-        let (paid, supplier) = (amount(l.paid)?, l.supplier.trim().to_string());
-        p.purchases.push(Purchase { id: 0, item: l.item, qty, paid, supplier, ordered_on: date.clone(), arrived_on: arrived.then(|| date.clone()) });
+        let quantity = l.packs * part.pack;
+        let (paid, shop) = (amount(l.paid)?, l.shop.trim().to_string());
+        p.purchases.push(Purchase { id: 0, part: l.part, quantity, paid, shop, ordered_on: date.clone(), arrived_on: arrived.then(|| date.clone()) });
     }
     Ok(())
 }
