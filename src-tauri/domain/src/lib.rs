@@ -1,0 +1,30 @@
+//! The words and rules of JobView, as `docs/domain-model.md` has them: parts, works orders and purchases, how far each is,
+//! what it costs, and what is wrong.
+//!
+//! Nothing here reads or writes a file, or knows of TOML, windows or Claude Code. Whoever uses it brings a `Project` and a
+//! `Disk`, which says what is known of the files, and gets a `State`. The test `the_domain_stands_alone` sees to that.
+
+mod bill;
+mod costs;
+mod design;
+mod order;
+mod part;
+mod project;
+mod purchase;
+mod rules;
+mod source;
+mod state;
+mod stock;
+mod values;
+
+pub use bill::Line;
+pub use costs::{Cost, Money};
+pub use design::{DesignFile, Disk, ModelFile, ModelView, OnDisk, is_kicad, is_model, is_step};
+pub use order::{Kind, Order, OrderView, Progress, Status, Step, Wait, number_of, order_key};
+pub use part::{ItemView, Part, PartState, Search};
+pub use project::{About, Project};
+pub use purchase::Purchase;
+pub use rules::{CORRECT_IT, Problem};
+pub use source::{Source, Sourcing, leads_somewhere, quoted};
+pub use state::State;
+pub use values::{NEAR, POUNDS, Quantities, digest, ids, is_currency, is_date, is_key, is_link};

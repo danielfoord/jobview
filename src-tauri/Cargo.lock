@@ -2042,13 +2042,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "jobview-project"
+name = "jobview-domain"
 version = "0.0.0"
 dependencies = [
  "chrono",
  "indexmap 2.15.0",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "jobview-project"
+version = "0.0.0"
+dependencies = [
+ "indexmap 2.15.0",
+ "jobview-domain",
+ "serde",
  "toml",
 ]
 

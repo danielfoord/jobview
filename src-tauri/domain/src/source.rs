@@ -2,9 +2,29 @@
 //!
 //! The first source of a part is the one it is bought from: its price goes into the totals, if it is in pounds.
 
-use crate::state::ItemView;
-use crate::{POUNDS, Part, Search, Source, ids};
-use serde::Serialize;
+use crate::part::{ItemView, Part, Search};
+use crate::values::{POUNDS, currency, ids, link, maybe_amount, maybe_date, pounds};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Source {
+    /// Worked out from the rest, for the pages. Not in the file.
+    #[serde(default, skip_deserializing)]
+    pub id: i64,
+    #[serde(default)]
+    pub shop: String,
+    #[serde(default, deserialize_with = "link")]
+    pub url: String,
+    /// For one pack, as quoted. None means unknown.
+    #[serde(default, deserialize_with = "maybe_amount")]
+    pub price: Option<f64>,
+    /// Three letters. Pounds if left out. Nothing is ever converted.
+    #[serde(default = "pounds", deserialize_with = "currency")]
+    pub currency: String,
+    #[serde(default, deserialize_with = "maybe_date")]
+    pub checked_on: String,
+}
 
 /// To a shop or a page.
 pub fn leads_somewhere(s: &Source) -> bool {

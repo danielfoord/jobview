@@ -59,4 +59,4 @@ jobs:
       - run: cargo fmt --all --check --manifest-path src-tauri/Cargo.toml
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       # The library as StepView and BoardView build it: without writing.
-      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml -p jobview-project
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml -p jobview-domain -p jobview-project

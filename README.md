@@ -261,7 +261,15 @@ With Node 24 and Rust of your own, `npm run app` and `npm run ci` do the same. [
 
 `devbox run browser` starts without a project. `JOBVIEW_PROJECT` names one, and `JOBVIEW_DATA` a folder for the settings, which are otherwise forgotten when it stops. Set both for the app too, to try things without touching your own. A browser can't tell where a file is, so give the paths in the address: `?folder=/path/to/project&model=/path/to/part.step`. `PORT=1440` for both commands runs a second pair next to the first.
 
-`src-tauri/project` is a library that reads a project without the app: its parts, works orders, how far each is, and what is wrong. `devbox run -- cargo run --manifest-path src-tauri/Cargo.toml -p jobview-project --example parts -- /path/to/project` prints all of that. [docs/domain-model.md](docs/domain-model.md) says what the words mean. Another program takes it at a fixed commit:
+The code has three layers, and each only knows the ones above it:
+
+| Layer | Does |
+|---|---|
+| `src-tauri/domain` | The words and rules of [the model](docs/domain-model.md): parts, works orders, how far each is, what it costs, and what is wrong. No files, no TOML, no window |
+| `src-tauri/project` | Reads and writes a project's files, and looks up the design's |
+| `src-tauri/src`, `src` | The app: changes to the list, the MCP server, git, and the pages |
+
+`src-tauri/project`, with the domain in it, reads a project without the app. `devbox run -- cargo run --manifest-path src-tauri/Cargo.toml -p jobview-project --example parts -- /path/to/project` prints all that it comes to. Another program takes it at a fixed commit:
 
 ```toml
 jobview-project = { git = "https://github.com/danielfoord/jobview", rev = "…" }
@@ -271,9 +279,13 @@ The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (t
 
 | File | Holds |
 |---|---|
-| `src-tauri/project/src/files.rs`, `files/write.rs` | The files of a project: their fields, reading, checking and writing |
-| `src-tauri/project/src/state.rs` | What the files come to: states, costs, and what is wrong |
-| `src-tauri/project/src/find.rs` | From a name in a file to its part, and how far that is |
+| `src-tauri/domain/src/part.rs`, `order.rs`, `purchase.rs`, `project.rs` | What a part, a works order, a purchase and a project are, and how far each is |
+| `src-tauri/domain/src/stock.rs`, `bill.rs`, `costs.rs` | How much is needed and here, what goes into what, and what it costs |
+| `src-tauri/domain/src/rules/` | The rules: `faults` are refused, `gaps` pointed out |
+| `src-tauri/domain/src/state.rs` | All of that together, which is what the pages and the MCP server show |
+| `src-tauri/project/src/files.rs`, `files/write.rs` | The files of a project: reading, checking and writing |
+| `src-tauri/project/src/disk.rs`, `step.rs` | What is known of the design's files, and the names in a STEP file |
+| `src-tauri/project/src/find.rs` | From a file that is open in another program to its part |
 | `src-tauri/src/store.rs` | Which changes are allowed, and making them |
 | `src-tauri/src/git.rs`, `src/changes.ts` | The Changes page: status, commit, push and log |
 | `src-tauri/src/import.rs` | Moving the database of 0.3 and older into a project |
@@ -281,7 +293,7 @@ The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (t
 | `src/work.ts` | What the pages say about works orders, ticked parts and recent projects |
 | `src-tauri/src/log.rs`, `src/screen.ts` | The error log, and what a page shows when it can't be drawn |
 | `src-tauri/src/store/edit.rs` | Changing the list: its parts, what each works order takes, and the works orders |
-| `src-tauri/project/src/sources.rs`, `src-tauri/src/store/sources.rs` | Where to buy a part, and changing that |
+| `src-tauri/domain/src/source.rs`, `src-tauri/src/store/sources.rs` | Where to buy a part, and changing that |
 | `src-tauri/src/git/run.rs`, `src-tauri/src/process.rs` | Running git and other programs |
 | `src-tauri/src/stepview.rs` | Reading a model, and opening it in StepView |
 | `src-tauri/project/src/boards.rs`, `src-tauri/src/boardview.rs` | Which circuit board belongs to a file, and opening it in BoardView |

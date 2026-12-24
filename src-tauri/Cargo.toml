@@ -12,7 +12,7 @@ name = "jobview_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [workspace]
-members = ["project"]
+members = ["domain", "project"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

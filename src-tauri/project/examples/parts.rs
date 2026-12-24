@@ -5,6 +5,7 @@
 //! cargo run -p jobview-project --example parts -- FOLDER_OR_FILE [NAME]
 //! ```
 
+use jobview_project::Find;
 use std::path::{Path, absolute};
 
 fn main() -> Result<(), String> {

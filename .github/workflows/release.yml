@@ -116,7 +116,7 @@ jobs:
       - run: npm run test:unit
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       # The library as StepView and BoardView build it: without writing.
-      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml -p jobview-project
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml -p jobview-domain -p jobview-project
       - run: node scripts/licences.mjs LICENSES.txt ${{ matrix.rust }}
       - run: |
           # Only a release gets the real key. Anything else is signed with one that is thrown away.
