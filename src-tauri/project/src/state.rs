@@ -1,6 +1,7 @@
 //! What the project's files come to: how far each part and works order is, what it costs, and what is wrong.
 
 use crate::boards::{board_of, is_kicad};
+use crate::rules;
 use crate::sources::{self, Sourcing};
 use crate::{About, Order, POUNDS, Part, Progress, Project, Purchase, Search, Source, design, digest, ids, number_of, version};
 use serde::{Deserialize, Serialize};
@@ -46,9 +47,8 @@ pub struct Problem {
     /// The part or works order to look at, if it is there.
     pub item: Option<String>,
     pub order: Option<String>,
-    /// Too few of something are made. Another change can still settle that, so it doesn't stop one.
-    #[serde(skip)]
-    pub short: bool,
+    /// The list is only unfinished, or breaks a rule that it may break. It doesn't stop a change.
+    pub soft: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -202,40 +202,45 @@ pub enum Wait {
     },
 }
 
-/// How many of each part go into one of each made part: what the works orders that make it take together, for each. A
+/// How many of each part go into one of each made part, with what is made before what is bought: what the works orders that make it take together, for each. A
 /// roll that does for all of them is part of the thing. A tool isn't.
 fn lines_of(p: &Project) -> Vec<Line> {
+    let made: HashSet<&str> = p.parts.iter().filter(|i| i.made).map(|i| i.key.as_str()).collect();
     let shared: HashSet<&str> = p.parts.iter().filter(|i| i.shared).map(|i| i.key.as_str()).collect();
     let mut all = Vec::new();
     for parent in &p.parts {
         let makers: Vec<_> = p.orders.iter().filter(|o| o.item.as_ref() == Some(&parent.key)).collect();
-        let made: f64 = makers.iter().map(|o| o.qty).sum();
+        let count: f64 = makers.iter().map(|o| o.qty).sum();
         let mut line = |child: &String, qty: f64| all.push(Line { parent: parent.key.clone(), child: child.clone(), qty });
         let mut seen = HashSet::new();
         for child in makers.iter().flat_map(|o| o.parts.keys()).filter(|c| seen.insert(c.as_str())).collect::<Vec<_>>() {
-            line(child, makers.iter().filter_map(|o| o.parts.get(child)).sum::<f64>() / made);
+            line(child, makers.iter().filter_map(|o| o.parts.get(child)).sum::<f64>() / count);
         }
         for child in makers.iter().flat_map(|o| o.needs.keys()).filter(|c| shared.contains(c.as_str()) && seen.insert(c.as_str())).collect::<Vec<_>>() {
             line(child, makers.iter().filter_map(|o| o.needs.get(child)).copied().fold(0.0, f64::max));
         }
     }
+    // The lines of one part stay together, and in the order of the works orders.
+    let place: HashMap<&str, usize> = p.parts.iter().enumerate().map(|(n, i)| (i.key.as_str(), n)).collect();
+    all.sort_by_key(|l| (place[l.parent.as_str()], !made.contains(l.child.as_str())));
     all
 }
 
-/// The order of work: by stage, and in a stage by number, but for what another one waits for, which comes before it.
+/// The order of work: by stage, and in a stage by number, but for what comes before another one: what that one waits for,
+/// and what makes something that it takes.
 fn in_order_of_work(p: &Project) -> Vec<&Order> {
-    fn visit<'a>(o: &'a Order, by_key: &HashMap<&str, &'a Order>, seen: &mut HashSet<&'a str>, all: &mut Vec<&'a Order>) {
+    fn visit<'a>(o: &'a Order, p: &'a Project, seen: &mut HashSet<&'a str>, all: &mut Vec<&'a Order>) {
         if !seen.insert(&o.key) {
             return;
         }
-        let mut first: Vec<_> = o.after.iter().filter_map(|a| by_key.get(a.as_str())).filter(|a| a.stage == o.stage).collect();
+        let makes = |x: &Order| x.item.as_ref().is_some_and(|i| o.parts.contains_key(i) || o.needs.contains_key(i));
+        let mut first: Vec<_> = p.orders.iter().filter(|x| x.stage == o.stage && (o.after.contains(&x.key) || makes(x))).collect();
         first.sort_by_key(|a| number_of(&a.key));
-        first.into_iter().for_each(|a| visit(a, by_key, seen, all));
+        first.into_iter().for_each(|a| visit(a, p, seen, all));
         all.push(o);
     }
-    let by_key: HashMap<&str, &Order> = p.orders.iter().map(|o| (o.key.as_str(), o)).collect();
     let (mut seen, mut all) = (HashSet::new(), Vec::new());
-    p.orders.iter().for_each(|o| visit(o, &by_key, &mut seen, &mut all));
+    p.orders.iter().for_each(|o| visit(o, p, &mut seen, &mut all));
     all.sort_by_key(|o| p.about.stages.iter().position(|s| *s == o.stage));
     all
 }
@@ -379,7 +384,8 @@ pub fn state(p: &Project, folder: &Path) -> State {
     );
     problems.extend(circles.iter().map(|circle| list.part_of_itself(circle)));
     problems.extend(list.stuck());
-    problems.extend(missing_models(&items, design));
+    problems.extend(missing_files(&items, &orders, design));
+    problems.extend(rules::broken(&items, &orders, &p.about.root));
     let no_source = items.iter().filter(|i| i.no_source).count();
     State {
         name: p.about.name.clone(),
@@ -404,7 +410,11 @@ pub const CORRECT_IT: &str = "Correct the list, or go back to an earlier version
 
 impl Problem {
     fn new(text: String) -> Self {
-        Self { text, todo: CORRECT_IT.into(), item: None, order: None, short: false }
+        Self { text, todo: CORRECT_IT.into(), item: None, order: None, soft: false }
+    }
+
+    pub(crate) fn soft(text: String, todo: &str) -> Self {
+        Self { todo: todo.into(), soft: true, ..Self::new(text) }
     }
 }
 
@@ -581,7 +591,7 @@ impl List<'_> {
                 let next = by.first().and_then(|k| left.iter().find(|o| o.order.key == *k));
                 let Some(&next) = next else {
                     let text = short.iter().map(|(k, q, have)| format!("{q} of {}, but the works orders leave {}", self.item(k), have.max(0.0))).collect::<Vec<_>>().join("; ");
-                    all.push(Problem { order: Some(last.order.key.clone()), short: true, ..Problem::new(format!("{} can never start: it needs {text}.", last.title())) });
+                    all.push(Problem { order: Some(last.order.key.clone()), soft: true, ..Problem::new(format!("{} can never start: it needs {text}.", last.title())) });
                     break vec![last];
                 };
                 if let Some(from) = path.iter().position(|o| o.order.key == next.order.key) {
@@ -604,20 +614,27 @@ impl List<'_> {
 }
 
 /// A few are named one by one. If it is more, the project is probably not where its design is.
-fn missing_models(items: &[ItemView], design: &Path) -> Vec<Problem> {
-    let todo = format!("Files of the design are looked for in {}. Bring them there, or take them off their parts.", design.display());
-    let gone: Vec<_> = items.iter().flat_map(|i| i.models.iter().filter(|m| m.path.is_none()).map(move |m| (i, m))).collect();
-    if let [(_, first), .., (_, last)] = &gone[..]
+fn missing_files(items: &[ItemView], orders: &[OrderView], design: &Path) -> Vec<Problem> {
+    let todo = format!("Files of the design are looked for in {}. Bring them there, or take them off their parts and works orders.", design.display());
+    let new = |name: &str, of: &str| Problem { todo: todo.clone(), ..Problem::new(format!("The file {name} of {of} isn't there.")) };
+    let mut gone: Vec<(&str, Problem)> = Vec::new();
+    for i in items {
+        gone.extend(i.models.iter().filter(|m| m.path.is_none()).map(|m| (m.name.as_str(), Problem { item: Some(i.item.key.clone()), ..new(&m.name, &i.item.name) })));
+    }
+    // A print file is named with the part that it makes.
+    let known: HashSet<&str> = items.iter().flat_map(|i| &i.models).map(|m| m.name.as_str()).collect();
+    for o in orders {
+        let file = o.order.source.as_str();
+        if !file.is_empty() && !known.contains(file) && !design.join(file).exists() {
+            gone.push((file, Problem { order: Some(o.order.key.clone()), ..new(file, &o.title()) }));
+        }
+    }
+    if let [(first, _), .., (last, _)] = gone[..]
         && gone.len() > 5
     {
-        return vec![Problem { todo, ..Problem::new(format!("{} model files aren't there, from {} to {}.", gone.len(), first.name, last.name)) }];
+        return vec![Problem { todo, ..Problem::new(format!("{} files of the design aren't there, from {first} to {last}.", gone.len())) }];
     }
-    let one = |(i, m): &(&ItemView, &ModelView)| Problem {
-        todo: todo.clone(),
-        item: Some(i.item.key.clone()),
-        ..Problem::new(format!("The model file {} of {} isn't there.", m.name, i.item.name))
-    };
-    gone.iter().map(one).collect()
+    gone.into_iter().map(|(_, p)| p).collect()
 }
 
 /// Fills in where a model's file is, if it is there.

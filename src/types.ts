@@ -16,6 +16,10 @@ export interface Item {
   made: boolean;
   trial: boolean;
   shared: boolean;
+  /** Of filament, such as PLA. */
+  material: string;
+  /** A circuit board without its components. */
+  bare_board: boolean;
   category: string;
   mpn: string;
   unit: string;
@@ -135,6 +139,8 @@ export interface State {
 export interface Problem {
   text: string;
   todo: string;
+  /** The list is only unfinished, or breaks a rule that it may break. */
+  soft: boolean;
   item: string | null;
   order: string | null;
 }
@@ -221,10 +227,10 @@ export interface Need {
 /** Changes to the list itself: src-tauri/src/store/edit.rs. What is left out stays as it is. */
 export type Edit =
   | {
-      do: "add_part"; name: string; made?: boolean; category: string; mpn?: string; unit?: string; pack?: number; comments?: string; do_not_order_before?: string | null;
+      do: "add_part"; name: string; made?: boolean; category: string; mpn?: string; unit?: string; pack?: number; material?: string; bare_board?: boolean; comments?: string; do_not_order_before?: string | null;
       price?: number | null; shop?: string; url?: string; orders?: { order: string; quantity: number }[];
     }
-  | { do: "change_part"; part: string; name?: string; category?: string; mpn?: string; unit?: string; pack?: number; do_not_order_before?: string | null }
+  | { do: "change_part"; part: string; name?: string; category?: string; mpn?: string; unit?: string; pack?: number; material?: string; bare_board?: boolean; do_not_order_before?: string | null }
   | { do: "retire_part"; part: string; replaced_by?: string; each?: number }
   | { do: "bring_back_part"; part: string }
   | { do: "set_order_parts"; order: string; parts: Need[] }

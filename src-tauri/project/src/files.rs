@@ -32,7 +32,7 @@ const PARTS: &str = "parts.toml";
 const PURCHASES: &str = "purchases.toml";
 const ORDERS: &str = "orders";
 const MODELS: &str = "models";
-/// The newest that this reads. 2: a works order can have a `kind`.
+/// The newest that this reads. 2: a works order can have a `kind`, and a part a `material` or `bare_board`.
 const FORMAT: i64 = 2;
 
 pub const POUNDS: &str = "GBP";
@@ -67,6 +67,12 @@ pub struct Part {
     /// One is enough for every order, like a roll of tape.
     #[serde(default)]
     pub shared: bool,
+    /// Of filament, such as PLA or PETG. Empty for everything else.
+    #[serde(default)]
+    pub material: String,
+    /// A circuit board without its components.
+    #[serde(default)]
+    pub bare_board: bool,
     pub category: String,
     /// The maker's part number.
     #[serde(default)]

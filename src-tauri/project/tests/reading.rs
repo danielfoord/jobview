@@ -1,62 +1,9 @@
 //! Reading the made-up project as StepView and BoardView do: with this library alone.
 
-use jobview_project::{PartState, State, Wait, near, read};
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+mod common;
 
-/// A repository with the observatory in a folder, and files of its design. Gone at the end of a test.
-struct Repository(PathBuf);
-
-impl Drop for Repository {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
-impl Repository {
-    fn new() -> Self {
-        static N: AtomicUsize = AtomicUsize::new(0);
-        let all = Self(std::env::temp_dir().join(format!("jobview-project-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed))));
-        let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/observatory");
-        fs::create_dir_all(all.0.join(".git")).unwrap();
-        for file in ["jobview.toml", "parts.toml"] {
-            all.write(&format!("work/{file}"), &fs::read_to_string(from.join(file)).unwrap());
-        }
-        for order in fs::read_dir(from.join("orders")).unwrap().flatten() {
-            all.write(&format!("work/orders/{}", order.file_name().to_string_lossy()), &fs::read_to_string(order.path()).unwrap());
-        }
-        for file in ["panel/panel.step", "panel/print-1-face.3mf", "panel/print-2-knobs.3mf", "desk/frame.step"] {
-            all.write(file, "");
-        }
-        all
-    }
-
-    fn write(&self, name: &str, text: &str) {
-        let file = self.0.join(name);
-        fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(file, text).unwrap();
-    }
-
-    fn change(&self, name: &str, from: &str, to: &str) {
-        let text = fs::read_to_string(self.0.join(name)).unwrap().replace("\r\n", "\n");
-        assert!(text.contains(from), "{name} has no {from}");
-        self.write(name, &text.replacen(from, to, 1));
-    }
-
-    fn state(&self) -> State {
-        read(&self.0.join("work")).unwrap()
-    }
-
-    fn part_of(&self, file: &str, name: &str) -> Option<String> {
-        self.state().part_of(&self.0.join(file), name).map(|i| i.item.key.clone())
-    }
-
-    fn progress(&self, part: &str) -> Option<PartState> {
-        let state = self.state();
-        state.progress(state.items.iter().find(|i| i.item.key == part).unwrap())
-    }
-}
+use common::Repository;
+use jobview_project::{PartState, Wait, near, read};
 
 #[test]
 fn a_file_of_the_design_leads_to_its_project() {
@@ -74,7 +21,7 @@ fn the_state_says_what_waits_and_what_is_wrong() {
     let state = r.state();
     assert_eq!((state.name.as_str(), state.orders.len()), ("Garden observatory", 20));
     assert!(state.orders.iter().any(|o| o.waits.iter().any(|w| matches!(w, Wait::Part { .. }))));
-    assert!(state.problems.iter().all(|p| p.text.starts_with("The model file")), "{:?}", state.problems);
+    assert!(state.problems.is_empty(), "{:?}", state.problems);
     r.change("work/parts.toml", "key = \"knob\"", "key = \"handle\"");
     assert!(r.state().problems.iter().any(|p| p.text.contains("makes `knob`, which isn't in the parts list")));
     r.change("work/parts.toml", "key = \"handle\"", "key = 5");
@@ -98,7 +45,7 @@ fn a_body_is_the_print_rather_than_the_whole_panel() {
 #[test]
 fn of_two_parts_side_by_side_the_longer_name_wins() {
     let r = Repository::new();
-    r.change("work/parts.toml", "design_files = [{ file = \"panel/print-2-knobs.3mf\" }]", "design_files = [{ file = \"panel/panel.step\", parts = [\"face knob\"] }]");
+    r.change("work/parts.toml", "{ file = \"panel/panel.step\", parts = [\"knob\"] }", "{ file = \"panel/panel.step\", parts = [\"face knob\"] }");
     assert_eq!(r.part_of("panel/panel.step", "face knob 2").as_deref(), Some("knob"));
     assert_eq!(r.part_of("panel/panel.step", "face").as_deref(), Some("face"));
     r.change("work/parts.toml", "key = \"knob\"", "key = \"knob\"\nretired = true");

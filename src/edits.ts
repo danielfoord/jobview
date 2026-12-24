@@ -30,16 +30,19 @@ export function newPart(f: Fields, uses: { order: string; quantity: string }[]):
   if (!f.name?.trim()) return [];
   const orders = uses.filter((u) => u.order.trim()).map((u) => ({ order: u.order.trim(), quantity: readNumber(u.quantity, `how many ${u.order.trim()} takes`) }));
   return [{
-    do: "add_part", name: f.name.trim(), category: f.category!.trim(), mpn: f.mpn!.trim(), unit: f.unit!.trim(), pack: readNumber(f.pack || "1", "the pack size"), comments: f.comments!.trim(),
+    do: "add_part", name: f.name.trim(), category: f.category!.trim(), mpn: f.mpn!.trim(), unit: f.unit!.trim(), pack: readNumber(f.pack || "1", "the pack size"), material: (f.material ?? "").trim(), bare_board: f.bare_board === "on", comments: f.comments!.trim(),
     do_not_order_before: f.gate!.trim() || null, price: f.price!.trim() ? readNumber(f.price!.replace("£", ""), "the price") : null, shop: f.shop!.trim(), url: f.url!.trim(), orders,
   }];
 }
 
 /** `gate`: how the form shows the order that the part waits for. */
 export function changedPart(i: Item, gate: string, f: Fields): Edit[] {
-  const was = { name: i.name, category: i.category, mpn: i.mpn, unit: i.unit, pack: i.pack, do_not_order_before: gate || null };
+  const was = { name: i.name, category: i.category, mpn: i.mpn, unit: i.unit, pack: i.pack, material: i.material, bare_board: i.bare_board, do_not_order_before: gate || null };
+  // The form has it only for what is bought, and says nothing about a box that isn't ticked.
+  const bought = f.material !== undefined;
   const now = {
     name: f.name!.trim(), category: f.category!.trim(), mpn: (f.mpn ?? i.mpn).trim(), unit: (f.unit ?? i.unit).trim(), pack: f.pack === undefined ? i.pack : readNumber(f.pack, "the pack size"),
+    material: bought ? f.material!.trim() : i.material, bare_board: bought ? f.bare_board === "on" : i.bare_board,
     do_not_order_before: f.gate === undefined ? was.do_not_order_before : f.gate.trim() || null,
   };
   const change = differing(was, now);

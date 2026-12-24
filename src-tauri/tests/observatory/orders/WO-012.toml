@@ -5,6 +5,7 @@ stage = "Prints"
 kind = "print"
 makes = "knob"
 quantity = 4
+file = "panel/print-2-knobs.3mf"
 
 [parts]
 pla-black = 40

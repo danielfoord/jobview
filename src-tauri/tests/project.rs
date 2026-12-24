@@ -36,7 +36,7 @@ fn finish(s: &mut Kept, key: &str) -> State {
 fn nothing_is_wrong_with_the_project() {
     let s = store(&project()).state().unwrap();
     // Its design isn't there.
-    assert!(s.problems.len() == 1 && s.problems[0].text.contains("model files"), "{:?}", s.problems);
+    assert!(s.problems.len() == 1 && s.problems[0].text.contains("files of the design"), "{:?}", s.problems);
 }
 
 #[test]

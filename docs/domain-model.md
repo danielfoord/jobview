@@ -53,7 +53,7 @@ Stored with the order, as `kind`.
 |---|---|---|
 | `decide` | Nothing | Nothing |
 | `design` | Nothing. Its result is a design file | Nothing |
-| `print` | A print | Filament |
+| `print` | A print | Filament, which says its `material` |
 | `solder` | A board | A bare board and components |
 | `assemble` | An assembly | Any parts |
 | `check` | Nothing | Nothing |
@@ -78,22 +78,24 @@ JobView refuses a change that breaks a rule marked **must**. For the others, suc
 2. **Must:** no order waits for itself, also not through others.
 3. A made part has an order that makes it. A bought part has none.
 4. A part is taken by some order, or is a trial piece or the project's own part. A retired part is taken by none.
-5. *New.* An assembly that takes something made in the same stage is listed after the order that makes it. This follows from what it takes, without `after`.
+5. An order that takes something made in the same stage is listed after the order that makes it. This follows from what it takes, without `after`.
 
-**`print`** *(new)*
+**`print`**
 
-6. One order is one print file, and one print file has one order. To print it twice, the order has a quantity.
-7. It takes filament only, and all of it of one material. Several colours are fine.
+6. One order is one print file, and one print file has one order. To print it twice, the order has a quantity. The exception is a first one that has to be tried before the second: see below.
+7. It uses up filament only, and all of it of one `material`. Several colours are fine. It may need other things without using them up, such as a screen to try it on.
 8. What it makes has two design files: the print file, and the STEP file of the whole with the names of what is printed.
 
-**`solder`** *(new)*
+**`solder`**
 
-9. It takes one kind of bare board, and components.
-10. What it makes has the KiCad board as a design file. Each component on it is known as a part, or is listed as unknown.
+9. It takes one kind of bare board (`bare_board`), and components. Nothing in it is made.
+10. What it makes has the KiCad board as a design file, or a STEP file that was exported from it. *New:* each component on it is known as a part, or is listed as unknown.
 
-**`decide`, `design`, `check`** *(new)*
+**`decide`, `design`, `check`**
 
-11. They make nothing and take nothing.
+11. They make nothing and use nothing up. A check may need something, such as what it checks.
+
+The files are only asked for once nothing holds the order up: before that there is no design.
 
 **The same thing twice.** If both can be made together, that is one order with a quantity. If the first has to be tried before the second is made, there are two orders, and the second comes after the first.
 

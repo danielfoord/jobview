@@ -367,6 +367,8 @@ impl Old {
                 made: i.made,
                 trial: i.trial,
                 shared: i.shared,
+                material: String::new(),
+                bare_board: false,
                 category: i.category.clone(),
                 mpn: i.mpn.clone(),
                 unit: i.unit.clone(),

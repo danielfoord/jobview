@@ -3,7 +3,7 @@ import test from "node:test";
 import { changedOrder, changedPart, newOrder, newPart, orderParts, readNumber, retirement } from "./edits.ts";
 import type { Item, Order } from "./types.ts";
 
-const screw = { key: "screw", name: "Screw", category: "Fixings", mpn: "", unit: "", pack: 100, do_not_order_before: null } as unknown as Item;
+const screw = { key: "screw", name: "Screw", category: "Fixings", mpn: "", unit: "", pack: 100, material: "", bare_board: false, do_not_order_before: null } as unknown as Item;
 const part = { name: "Screw", category: "Fixings", mpn: "", unit: "", pack: "100", gate: "" };
 const job = { key: "job", name: "Job", stage: "Rig", kind: null, hold: "", file: "", quantity: 2, after: ["a"], parts: { screw: 4 }, needs: { tape: 1 }, steps: [{ text: "Do it.", done: false }] } as unknown as Order;
 const order = { name: "Job", stage: "Rig", hold: "", comments: "", file: "", quantity: "2", steps: "Do it." };
@@ -19,6 +19,16 @@ test("only what differs in a part is sent", () => {
   assert.deepEqual(changedPart(screw, "", { ...part, pack: "50", mpn: "M3" }), [{ do: "change_part", part: "screw", mpn: "M3", pack: 50 }]);
   assert.deepEqual(changedPart(screw, "WO-001 Ask", { ...part, gate: "" }), [{ do: "change_part", part: "screw", do_not_order_before: null }]);
   assert.throws(() => changedPart(screw, "", { ...part, pack: "seven" }));
+});
+
+test("the material of filament and a bare board are set and taken away", () => {
+  const form = { ...part, material: "" };
+  assert.deepEqual(changedPart(screw, "", form), []);
+  assert.deepEqual(changedPart(screw, "", { ...form, material: " PLA " }), [{ do: "change_part", part: "screw", material: "PLA" }]);
+  assert.deepEqual(changedPart({ ...screw, material: "PLA" }, "", form), [{ do: "change_part", part: "screw", material: "" }]);
+  assert.deepEqual(changedPart(screw, "", { ...form, bare_board: "on" }), [{ do: "change_part", part: "screw", bare_board: true }]);
+  assert.deepEqual(changedPart({ ...screw, bare_board: true }, "", form), [{ do: "change_part", part: "screw", bare_board: false }]);
+  assert.deepEqual(changedPart({ ...screw, bare_board: true }, "", part), [], "a form without the box says nothing about it");
 });
 
 test("a new part goes to the orders that are filled in", () => {

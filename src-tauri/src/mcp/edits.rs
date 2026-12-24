@@ -14,6 +14,8 @@ pub fn changes() -> Value {
     let order = text("Its number, such as WO-031, or its name");
     let gate = json!({ "type": ["string", "null"], "description": "The works order that must be finished before it is bought. null for none" });
     let after = json!({ "type": "array", "items": order, "description": "The works orders that must be done first. All of them" });
+    let material = text("For filament only: PLA, PETG and so on. All the filament of one print has the same");
+    let bare = json!({ "type": "boolean", "description": "true for a circuit board without its components" });
     let kind = json!({ "enum": ["decide", "design", "print", "solder", "assemble", "check", null], "description": "What sort of work it is. print: one print file, from filament. solder: components onto a circuit board. assemble: other parts put together. decide, design and check make nothing. null if none of them fits, such as sawing" });
     let steps = json!({ "type": "array", "items": { "type": "string" }, "description": "All of them, in order. A tick stays with a step that is worded the same" });
     let needs = json!({ "type": "array", "minItems": 1, "items": {
@@ -37,7 +39,7 @@ pub fn changes() -> Value {
                 "name": text("With the size or value that tells it from others"),
                 "category": text("Such as Fixings or Electronics: use one that list_parts gives. For a made part, the stage it is made in"),
                 "made": { "type": "boolean", "description": "Made by a works order, which has to be added too. false if left out" },
-                "mpn": text("The maker's part number"), "unit": text("Such as m or g. Empty for pieces"), "pack": number("How many come together. 1 if left out"),
+                "mpn": text("The maker's part number"), "unit": text("Such as m or g. Empty for pieces"), "pack": number("How many come together. 1 if left out"), "material": material, "bare_board": bare,
                 "price": number("Pounds for one pack, from a shop's page or as the user says. Leave it out if unknown: never an estimate"),
                 "shop": text("Where to buy it"), "url": text("The shop's page, https://"), "comments": comments, "do_not_order_before": gate,
                 "orders": { "type": "array", "description": "The works orders that take it", "items": {
@@ -49,7 +51,7 @@ pub fn changes() -> Value {
             "change_part",
             "Only what is given changes. How many are needed is up to the works orders: set_order_parts. Another pack size makes the price unknown, until set_price sets the one for that pack.",
             &["part"],
-            json!({ "part": part, "name": text("The new name"), "category": text("The new kind"), "mpn": text("The maker's part number"), "unit": text("Such as m or g. Empty for pieces"), "pack": number("How many come together"),
+            json!({ "part": part, "name": text("The new name"), "category": text("The new kind"), "mpn": text("The maker's part number"), "unit": text("Such as m or g. Empty for pieces"), "pack": number("How many come together"), "material": material, "bare_board": bare,
                 "do_not_order_before": gate }),
         ),
         one(

@@ -138,6 +138,7 @@ pack = 100
 key = "pcb-main"
 name = "Circuit board: main"
 category = "Boards to order"
+bare_board = true
 pack = 5
 do_not_order_before = "WO-007"
 
@@ -151,6 +152,7 @@ checked_on = "2026-12-01"
 key = "pcb-sensor"
 name = "Circuit board: sensor"
 category = "Boards to order"
+bare_board = true
 pack = 5
 
 [[parts.sources]]
@@ -162,6 +164,7 @@ checked_on = "2026-12-01"
 key = "pcb-usb"
 name = "Circuit board: USB"
 category = "Boards to order"
+bare_board = true
 pack = 5
 
 [[parts.sources]]
@@ -202,6 +205,7 @@ checked_on = "2026-12-01"
 key = "pla-black"
 name = "Matte PLA, black"
 category = "Material"
+material = "PLA"
 unit = "g"
 pack = 1000
 
@@ -287,7 +291,7 @@ key = "knob"
 name = "Knob"
 made = true
 category = "Prints"
-design_files = [{ file = "panel/print-2-knobs.3mf" }]
+design_files = [{ file = "panel/print-2-knobs.3mf" }, { file = "panel/panel.step", parts = ["knob"] }]
 
 [[parts]]
 key = "panel"
