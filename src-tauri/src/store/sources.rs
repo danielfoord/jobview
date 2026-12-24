@@ -1,64 +1,7 @@
-//! Where each bought part can be bought: shops, links, and prices as they were quoted.
-//!
-//! The first source of a part is the one it is bought from: its price goes into the totals, if it is in pounds.
+//! Changing where a part can be bought. What its sources come to is in the library: `project/src/sources.rs`.
 
 use super::*;
-
-fn leads_somewhere(s: &Source) -> bool {
-    !s.shop.is_empty() || !s.url.is_empty()
-}
-
-/// `Shop, 12.50 USD, https://…`
-impl std::fmt::Display for Source {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        let all = [self.shop.clone(), self.price.map(|p| quoted(p, &self.currency)).unwrap_or_default(), self.url.clone()];
-        f.write_str(&all.into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", "))
-    }
-}
-
-/// How far a bought part is from being found.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Sourcing {
-    /// Somebody's page.
-    Found,
-    /// A shop, but no link.
-    NoLink,
-    /// Neither a shop nor a link.
-    NoShop,
-    /// Neither, and the user looked.
-    NothingFound,
-}
-
-impl ItemView {
-    /// For a spreadsheet: what is missing about where to buy it.
-    pub(super) fn sourcing_text(&self) -> String {
-        match (self.sourcing, &self.searched) {
-            (Some(Sourcing::NothingFound), Some(s)) => format!("Searched on {}, nothing found. {}", s.on, s.note).trim_end().into(),
-            (Some(Sourcing::NoShop), _) => "No source".into(),
-            (Some(Sourcing::NoLink), _) => "No link".into(),
-            _ => String::new(),
-        }
-    }
-}
-
-/// What the pages and the MCP server show of a part's sources. The part itself is left without them.
-pub(super) fn of(item: &mut Part) -> (Vec<Source>, Option<Sourcing>, Option<Search>) {
-    let kept = std::mem::take(&mut item.sources);
-    let searched = item.searched.take();
-    if item.made {
-        return (vec![], None, None);
-    }
-    let sources: Vec<_> = ids("source", &kept).into_iter().zip(kept).map(|(id, s)| Source { id, ..s }).collect();
-    let searched = searched.filter(|_| !sources.iter().any(leads_somewhere));
-    let sourcing = match () {
-        () if sources.iter().any(|s| !s.url.is_empty()) => Sourcing::Found,
-        () if sources.iter().any(leads_somewhere) => Sourcing::NoLink,
-        () if searched.is_some() => Sourcing::NothingFound,
-        () => Sourcing::NoShop,
-    };
-    (sources, Some(sourcing), searched)
-}
+use crate::project::leads_somewhere;
 
 /// A source as the user gives it.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -77,12 +20,6 @@ impl Quote {
         let code = self.currency.trim();
         if code.is_empty() { POUNDS.into() } else { code.to_ascii_uppercase() }
     }
-}
-
-/// `12.50 USD`, or `£12.50`.
-pub fn quoted(price: f64, currency: &str) -> String {
-    let digits = if price > 0.0 && price < 1.0 { 4 } else { 2 };
-    if currency == POUNDS { format!("£{price:.digits$}") } else { format!("{price:.digits$} {currency}") }
 }
 
 fn place(part: &Part, id: i64) -> Res<usize> {
@@ -149,16 +86,4 @@ pub(super) fn searched(part: &mut Part, note: Option<String>) -> Res<()> {
     }
     part.searched = note.map(|note| Search { note: note.trim().into(), on: today() });
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_quote_reads_as_it_was_given() {
-        assert_eq!((quoted(12.5, "GBP"), quoted(12.5, "USD"), quoted(0.0123, "EUR")), ("£12.50".into(), "12.50 USD".into(), "0.0123 EUR".into()));
-        let source = Source { shop: "Shop".into(), currency: "USD".into(), price: Some(2.0), ..Default::default() };
-        assert_eq!(source.to_string(), "Shop, 2.00 USD");
-    }
 }

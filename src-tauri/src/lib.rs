@@ -7,12 +7,14 @@ mod mcp;
 #[cfg(target_os = "macos")]
 mod menu;
 mod process;
-pub mod project;
 pub mod settings;
 pub mod stepview;
 pub mod store;
 mod theme;
 mod updates;
+
+/// The files, states and rules, which StepView and BoardView read with too.
+pub use jobview_project as project;
 
 use serde::Serialize;
 use settings::Settings;
@@ -309,6 +311,15 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    /// The library can't ask StepView's loader: StepView reads with the library.
+    #[test]
+    fn a_model_is_what_the_loader_reads() {
+        for name in ["a.step", "a.STP", "a.stl", "a.Obj", "a.3mf", "a.kicad_pcb", "a.toml", "step", "a.step.txt"] {
+            let file = std::path::Path::new(name);
+            assert_eq!(super::project::is_model(file), stepview_loader::is_model(file), "{name}");
+        }
+    }
+
     #[test]
     fn the_data_is_where_tauri_keeps_it() {
         let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();

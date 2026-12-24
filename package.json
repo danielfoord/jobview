@@ -11,8 +11,9 @@
     "bundle": "tauri build",
     "browser": "cargo run -q --manifest-path src-tauri/Cargo.toml --example serve",
     "test:unit": "node --test \"src/**/*.test.ts\" \"scripts/*.test.mjs\"",
-    "test": "npm run test:unit && cargo test --manifest-path src-tauri/Cargo.toml",
-    "ci": "npm run build && npm test && cargo fmt --check --manifest-path src-tauri/Cargo.toml && cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings",
+    "test": "npm run test:unit && cargo test --manifest-path src-tauri/Cargo.toml && npm run test:project",
+    "test:project": "cargo test --manifest-path src-tauri/Cargo.toml -p jobview-project",
+    "ci": "npm run build && npm test && cargo fmt --all --check --manifest-path src-tauri/Cargo.toml && cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings && cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -p jobview-project -- -D warnings",
     "tauri": "tauri"
   },
   "dependencies": {

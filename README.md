@@ -256,22 +256,30 @@ With Node 24 and Rust of your own, `npm run app` and `npm run ci` do the same. [
 
 `devbox run browser` starts without a project. `JOBVIEW_PROJECT` names one, and `JOBVIEW_DATA` a folder for the settings, which are otherwise forgotten when it stops. Set both for the app too, to try things without touching your own. A browser can't tell where a file is, so give the paths in the address: `?folder=/path/to/project&model=/path/to/part.step`. `PORT=1440` for both commands runs a second pair next to the first.
 
+`src-tauri/project` is a library that reads a project without the app: its parts, works orders, how far each is, and what is wrong. `devbox run -- cargo run --manifest-path src-tauri/Cargo.toml -p jobview-project --example parts -- /path/to/project` prints all of that. [docs/domain-model.md](docs/domain-model.md) says what the words mean. Another program takes it at a fixed commit:
+
+```toml
+jobview-project = { git = "https://github.com/danielfoord/jobview", rev = "…" }
+```
+
 The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (three times, all the same).
 
 | File | Holds |
 |---|---|
-| `src-tauri/src/project.rs` | The files of a project: their fields, reading, checking and writing |
-| `src-tauri/src/store.rs` | All the rules |
+| `src-tauri/project/src/files.rs`, `files/write.rs` | The files of a project: their fields, reading, checking and writing |
+| `src-tauri/project/src/state.rs` | What the files come to: states, costs, and what is wrong |
+| `src-tauri/project/src/find.rs` | From a name in a file to its part, and how far that is |
+| `src-tauri/src/store.rs` | Which changes are allowed, and making them |
 | `src-tauri/src/git.rs`, `src/changes.ts` | The Changes page: status, commit, push and log |
 | `src-tauri/src/import.rs` | Moving the database of 0.3 and older into a project |
 | `src-tauri/src/settings.rs` | The last project, and the recent ones |
 | `src/work.ts` | What the pages say about works orders, ticked parts and recent projects |
 | `src-tauri/src/log.rs`, `src/screen.ts` | The error log, and what a page shows when it can't be drawn |
 | `src-tauri/src/store/edit.rs` | Changing the list: its parts, what each works order takes, and the works orders |
-| `src-tauri/src/store/sources.rs` | The part of the rules about where to buy a part |
+| `src-tauri/project/src/sources.rs`, `src-tauri/src/store/sources.rs` | Where to buy a part, and changing that |
 | `src-tauri/src/git/run.rs`, `src-tauri/src/process.rs` | Running git and other programs |
 | `src-tauri/src/stepview.rs` | Reading a model, and opening it in StepView |
-| `src-tauri/src/boardview.rs` | Which circuit board belongs to a file, and opening it in BoardView |
+| `src-tauri/project/src/boards.rs`, `src-tauri/src/boardview.rs` | Which circuit board belongs to a file, and opening it in BoardView |
 | `src-tauri/src/mcp.rs`, `src-tauri/src/mcp/edits.rs` | The MCP server for Claude Code |
 | `src-tauri/src/claude.rs` | Adding JobView to Claude Code, and removing it |
 | `src-tauri/tests/project.rs` | A made-up project, `src-tauri/tests/observatory`, built to the end |

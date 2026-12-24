@@ -23,6 +23,8 @@ for (const target of targets) {
   };
   visit(meta.resolve.root);
   seen.delete(meta.resolve.root);
+  // Our own library, under the licence of the app.
+  for (const id of meta.workspace_members) seen.delete(id);
   for (const id of seen) {
     const p = byId.get(id);
     packages.set(`${p.name} ${p.version}`, { licence: p.license ?? `see ${p.license_file}`, source: p.repository, dir: dirname(p.manifest_path) });
