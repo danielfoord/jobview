@@ -9,6 +9,7 @@ Read [README.md](README.md) first.
 - `src-tauri/project` reads and writes the files and looks up the design's. StepView and BoardView read with it too, so it stays without Tauri and without the model loader, and writes only with the feature `write`.
 - Which changes are allowed is in `src-tauri/domain/src/changes`. `src-tauri/src/store.rs` only locks, reads and writes around it, and the pages only show what it sends.
 - A project is a folder of TOML files: README, "The files". `src-tauri/project/src/files.rs` reads them, and `files/write.rs` writes them.
+- The page has a file for each page in `src/pages`. They only show: what the user does is in `src/input.ts`, `commands.ts` and `act.ts`. `src/layers.test.ts` sees to that.
 - Try things on a copy, with `JOBVIEW_PROJECT` and `JOBVIEW_DATA` set. Never run a development build on the user's own project.
 - Never change a migration in `import.rs`: it reads databases that people still have.
 - Never invent a price. Leave it out, and the app counts it as unknown.

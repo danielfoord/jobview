@@ -1,4 +1,4 @@
-//! The menu bar on macOS. Elsewhere the page has the same keys: `KEYS` in src/main.ts.
+//! The menu bar on macOS. Elsewhere the page has the same keys: `KEYS` in src/commands.ts.
 
 use crate::theme;
 use tauri::menu::{AboutMetadata, HELP_SUBMENU_ID, Menu, MenuItem, PredefinedMenuItem as P, Submenu, WINDOW_SUBMENU_ID};

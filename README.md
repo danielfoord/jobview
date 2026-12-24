@@ -301,13 +301,18 @@ The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (t
 | `src-tauri/src/mcp.rs`, `src-tauri/src/mcp/edits.rs` | The MCP server for Claude Code |
 | `src-tauri/src/claude.rs` | Adding JobView to Claude Code, and removing it |
 | `src-tauri/tests/project.rs` | A made-up project, `src-tauri/tests/observatory`, built to the end |
-| `src/main.ts`, `src/start.ts` | The pages, and the start screen |
+| `src/project.ts`, `src/ui.ts` | The project as it was last read, and what the user is looking at |
+| `src/pages/`, `src/pieces.ts` | What each page shows, and what several of them are made of |
+| `src/frame.ts`, `src/draw.ts` | What is around the pages, and drawing all of it |
+| `src/input.ts`, `src/commands.ts`, `src/act.ts` | Clicks and writing, the menu bar and the keyboard, and what they do |
+| `src/edit.ts`, `src/record.ts`, `src/problems.ts`, `src/claude.ts` | The dialogs |
+| `src/main.ts`, `src/session.ts`, `src/start.ts` | Starting, opening a project and keeping up with it, and the start screen |
 | `src/markdown.ts` | Showing comments |
 | `src/edit.ts`, `src/edits.ts` | The dialogs that change the list |
 | `src/viewer.ts`, `src/model.ts` | The 3D view, and reading what the loader packs |
 | `src/thumbs.ts` | The small pictures in lists |
 | `src-tauri/src/updates.rs`, `src/updates.ts`, `scripts/updates.mjs` | Updating the app, which is the same in StepView |
-| `src-tauri/src/menu.rs` | The menu bar. `src/main.ts` carries out what is chosen |
+| `src-tauri/src/menu.rs` | The menu bar. `src/commands.ts` carries out what is chosen |
 | `src/styles.css`, `src/theme.ts`, `src-tauri/src/theme.rs` | The look, which is StepView's |
 
 ## Licence
