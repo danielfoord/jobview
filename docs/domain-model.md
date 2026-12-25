@@ -60,6 +60,68 @@ Stored with the order, as `kind`.
 
 An order without a kind still works, and only the rules for every order apply to it. That is also the place for work that none of these fit, such as sawing: there is no kind for work by hand until a project needs one.
 
+## Designing a part
+
+*New, all of it.* A user designs parts together with Claude: they talk in Claude Code, and JobView shows how far each design is and what it waits for. Claude writes through JobView's MCP server. JobView stays the only program that writes the project.
+
+| Thing | What it is | Example |
+|---|---|---|
+| **Design** | The work of designing one made part. A `design` order asks for it | Lit button |
+| **Phase** | How far a design is. Not a *stage*, which groups works orders | Checks |
+| **Requirement** | What the part has to do, with its source. Without a source it is an assumption | Cap 15.2 mm wide, from the panel's photo |
+| **Finding** | What was learned, and from where | The switch needs a hole of 14 mm |
+| **Decision** | A question, its options, the one chosen, and why | One gap or three |
+| **Revision** | One version of the design files, with what changed and why. Approved, sent back, or waiting | Revision 2 |
+| **Check** | One thing tested on one revision: passed, failed or assumed, and who says so | Opens without errors, says JobView |
+
+### Phases
+
+| Phase | Done when |
+|---|---|
+| Requirements | Each one has a source, or is marked as an assumption |
+| Research | What the design depends on has been found, or is listed as not known |
+| Decisions | No question is open |
+| Model | There is a revision, with the files that its kind needs |
+| Checks | Every check that its kind needs has passed on this revision, or is marked as assumed |
+| Review | The user has approved this revision |
+| Trial piece | It was made and measured, and each assumption was settled. Skipped if the user says that none is needed |
+| Released | The approved revision's files are the part's design files |
+
+The phase is worked out, not stored. A failed trial leads to a new revision, which starts again at Model.
+
+### Rules
+
+13. **Must:** only the user approves or sends back a revision, in JobView's window. The MCP server has no tool for it.
+14. **Must:** an approval is for the files as they were. If one changes, that is a new revision.
+15. **Must:** a revision has the files that its kind needs, see below, or it can't go to review.
+16. An assumption stays in sight until it is measured or the user accepts it.
+17. A print, solder or assemble order for a part with a design is held up until a revision is approved. A trial piece needs the approval too, but not the release.
+18. Each check says who ran it. What JobView tested itself and what Claude reports are never shown as the same.
+
+### What each kind needs
+
+| Kind | Files | Checks |
+|---|---|---|
+| **Print** | The source it is drawn from, a STEP file with a name for each body, and a 3MF print file | The STEP file opens without errors, its bodies are closed and named, it fits the printer |
+| **Board** | A KiCad project with its schematic and board, and the files for the board's maker | KiCad's electrical and design rule checks, an `MPN` or value for each component |
+| **Assembly** | The source and a STEP file of the whole, with a name for each part | Nothing runs into anything else, each name leads to a part |
+
+The source is what gets edited: a script or a CAD file. The STEP file is exported from it, and both are kept. An STL file is no design file, since it has no names and no true curves.
+
+### How Claude knows
+
+The table above is data in the domain. Claude is told what it says, and JobView checks the result against it, so the two can't differ.
+
+1. **Guides come with JobView**, one for each phase and one for each kind: what to produce, in which format, and what to ask the user. For example: never guess a size, take it from the maker's drawing or list it as not known.
+2. **Claude gets the right one when it needs it.** Each answer from the MCP server about a design has the phase, what is missing, and the guide for it. So it doesn't depend on Claude remembering a long text from the start.
+3. **A project adds its own rules** in a file in the project folder, such as its printer, wall thickness, colours and font. They come with the guide, and win where they are stricter. They can't switch off a rule marked **must**.
+4. **JobView refuses what doesn't fit**, and says why. A guide can be ignored, a refusal can't.
+
+### Open
+
+- Which checks JobView runs itself. It can read STEP files already. KiCad's checks need KiCad on the computer.
+- How Claude Code learns that the user chose or approved something. At first the user says "continue".
+
 ## State
 
 Worked out by JobView, the same in all three programs.
