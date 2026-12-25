@@ -32,7 +32,7 @@ csv = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 dirs = "7"
 # Reads STEP, STL, OBJ and 3MF files. From the app StepView.
-stepview-loader = { git = "https://github.com/danielfoord/stepview.git", rev = "f5540a938fa8163fea9b4d8ee97ee61f2ada0907" }
+stepview-loader = { git = "https://github.com/danielfoord/stepview.git", rev = "bb56f880c3590669a37b3d23a6ce95095fbd0679" }
 tauri-plugin-updater = "2"
 
 # The tests build the whole station: unoptimised, that takes most of a minute.
@@ -49,8 +49,8 @@ strip = true
 
 # StepView's fixes to two crates that its loader uses. Cargo only reads patches from here. Keep the revision the same as above.
 [patch.crates-io]
-truck-geotrait = { git = "https://github.com/danielfoord/stepview.git", rev = "f5540a938fa8163fea9b4d8ee97ee61f2ada0907" }
-truck-stepio = { git = "https://github.com/danielfoord/stepview.git", rev = "f5540a938fa8163fea9b4d8ee97ee61f2ada0907" }
+truck-geotrait = { git = "https://github.com/danielfoord/stepview.git", rev = "bb56f880c3590669a37b3d23a6ce95095fbd0679" }
+truck-stepio = { git = "https://github.com/danielfoord/stepview.git", rev = "bb56f880c3590669a37b3d23a6ce95095fbd0679" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
