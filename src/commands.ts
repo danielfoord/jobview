@@ -1,6 +1,6 @@
 // The commands of the menu bar, and the keyboard.
 
-import { back, chooseModel, exportList, go, goTo, lookAtGit, openInStepView, openLog, say, select } from "./act.ts";
+import { back, chooseModel, exportList, go, goTo, goToDesign, lookAtGit, openInStepView, openLog, say, select } from "./act.ts";
 import * as api from "./api.ts";
 import { openClaude } from "./claude.ts";
 import { list, main, searchBox } from "./dom.ts";
@@ -52,7 +52,7 @@ async function command(id: string): Promise<void> {
 api.onMenu(command);
 
 /** The keys of those commands where there is no menu bar. */
-const KEYS: Record<string, string> = { "1": "next", "2": "orders", "3": "buying", "4": "bom", "5": "commits", "[": "back", f: "find", o: "open-project", O: "stepview", b: "record", E: "export", e: "change-part", n: "add-part", N: "add-order" };
+const KEYS: Record<string, string> = { "1": "next", "2": "orders", "3": "buying", "4": "bom", "5": "designs", "6": "commits", "[": "back", f: "find", o: "open-project", O: "stepview", b: "record", E: "export", e: "change-part", n: "add-part", N: "add-order" };
 
 document.addEventListener("keydown", (event) => {
   if (document.querySelector("dialog[open]") || !project.state) return;
@@ -72,7 +72,7 @@ document.addEventListener("keydown", (event) => {
     return ui.selected ? select(null) : undefined;
   }
   // From the search box, down goes to what it found.
-  if (target === searchBox && event.key === "ArrowDown") (ui.page === "orders" ? list : main).focus();
+  if (target === searchBox && event.key === "ArrowDown") (list.hidden ? main : list).focus();
   else if (target.matches("input:not([type=checkbox]), textarea, button, summary")) return;
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (moveTo(event.key)) event.preventDefault();
@@ -81,8 +81,8 @@ document.addEventListener("keydown", (event) => {
 /** Moves through the list by keyboard. False if the key does nothing. */
 function moveTo(key: string): boolean {
   if (ui.page === "next" || ui.page === "commits") return false;
-  const pane = ui.page === "orders" ? list : main;
-  const rows = [...pane.querySelectorAll<HTMLElement>("li[data-order], tr[data-part]")];
+  const pane = list.hidden ? main : list;
+  const rows = [...pane.querySelectorAll<HTMLElement>("li[data-order], li[data-design], tr[data-part]")];
   const at = rows.findIndex((r) => r.classList.contains("on"));
   const row = rows[at];
   if (ui.page === "buying" && key === " " && row) {
@@ -98,8 +98,9 @@ function moveTo(key: string): boolean {
   const last = rows.length - 1;
   const to = { ArrowDown: Math.min(at + 1, last), ArrowUp: Math.max(at - 1, 0), Home: 0, End: last }[key];
   if (to === undefined || last < 0) return false;
-  const { order, part, spot } = rows[to]!.dataset;
+  const { order, design, part, spot } = rows[to]!.dataset;
   if (order) goTo(order, false);
+  else if (design) goToDesign(design, false);
   else select(part!, spot);
   pane.querySelector(".on")?.scrollIntoView({ block: "nearest" });
   return true;

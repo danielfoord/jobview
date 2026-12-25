@@ -4,9 +4,9 @@ import { amount, day, html, Html, money, orderNumber, type Value } from "./forma
 import { markdown } from "./markdown.ts";
 import { orderOf, partOf, project } from "./project.ts";
 import { about } from "./screen.ts";
-import type { Order, Part, Source, Status } from "./types.ts";
+import type { Design, Order, Part, Source, Status } from "./types.ts";
 import { ui } from "./ui.ts";
-import { isForeign, STATUS, unknowns, unpricedOf } from "./work.ts";
+import { asks, isForeign, PHASE, STATUS, unknowns, unpricedOf } from "./work.ts";
 
 export const badge = (s: Status) => html`<span class="badge ${s}">${STATUS[s]}</span>`;
 export const orderLink = (o: Order) => html`<button class="link" data-order="${o.key}"><span class="number">${orderNumber(o.number)}</span> ${o.name}</button>`;
@@ -18,6 +18,18 @@ export const and = (...of: Value[]) => of.filter(Boolean).flatMap((v, n) => (n ?
 
 /** Text with `code` in it. */
 export const prose = (text: string) => text.split("`").map((t, n) => (n % 2 ? html`<code>${t}</code>` : html`${t}`));
+
+/** Text in which a link can be clicked. */
+export const linked = (text: string) => text.split(/(https:\/\/[^\s<>"')\]]*[^\s<>"')\].,;:!?])/).map((t, n) => (n % 2 ? html`<a href="${t}">${t}</a>` : html`${t}`));
+
+/** The part may be gone from the list. */
+export const designName = (part: string) => project.parts.get(part)?.name ?? part;
+export const phaseBadge = (d: Design) => html`<span class="badge ready" title="How far the design is">${PHASE[d.phase]}</span>`;
+export const designLink = (d: Design) => html`<button class="link" data-design="${d.part}">${designName(d.part)}</button>`;
+
+/** The designs that wait for the user. */
+export const asking = () => [...project.designs.values()].filter((d) => asks(d) && !project.parts.get(d.part)?.retired);
+
 export const coming = (i: Part) => (i.made ? 0 : i.bought - i.arrived);
 
 export function costText(i: Part, times = 1): Html {

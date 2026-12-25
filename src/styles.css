@@ -290,7 +290,7 @@ button.twist[aria-expanded="true"]::before { transform: rotate(90deg); }
 
 /* --------------------------------------------------- what's next, and an order */
 
-main:is(.next, .orders) { display: flex; flex-direction: column; overflow: hidden; }
+main:is(.next, .orders, .designs) { display: flex; flex-direction: column; overflow: hidden; }
 .totals { display: flex; flex: none; border-bottom: 1px solid var(--line); }
 .totals > div { flex: 1; padding: 9px 12px 10px; border-left: 1px solid var(--line); }
 .totals > div:first-child { border-left: 0; }
@@ -329,6 +329,24 @@ details > summary { padding: 3px 12px; color: var(--muted); }
 .side h2 { font-size: 13px; }
 .side section, .side .note, .side .facts { margin-top: 10px; }
 .side section > .head { margin-inline: -12px; border-top: 1px solid var(--line); }
+
+/* A design: its phases, and what it is based on. */
+.phases { display: flex; flex: none; gap: 1px; border-bottom: 1px solid var(--line); }
+.phases li { flex: 1; min-width: 0; padding: 5px 12px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--muted); box-shadow: inset 0 3px 0 var(--hover); }
+.phases .done { box-shadow: inset 0 3px 0 var(--good); }
+.phases [aria-current] { font-weight: 600; color: var(--text); box-shadow: inset 0 3px 0 var(--accent); }
+.entries { user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; }
+.entries > li { display: flex; gap: 10px; padding: 5px 12px 7px; }
+.entries > li + li { border-top: 1px solid var(--hover-soft); }
+.entries .number { flex: none; width: 24px; line-height: inherit; }
+.entries p + p { margin-top: 2px; }
+.entries a { color: var(--accent); }
+.asked, .origin { display: flex; align-items: center; gap: 8px; }
+.asked > b { flex: 1; font-weight: 600; }
+.options { margin: 4px 0; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.options > li { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 4px 6px 4px 10px; }
+.options > li + li { border-top: 1px solid var(--line); }
+.options > .on { background: var(--hover-soft); }
 
 /* ------------------------------------------------------------------ models */
 

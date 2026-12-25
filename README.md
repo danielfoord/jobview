@@ -235,6 +235,18 @@ When the design changes, change the list: in the window, or by asking Claude Cod
 - **Works orders:** "Add…", "Change…" and "Remove…" on Works orders. "Change…" at its parts says which parts it takes, and how many for all that it makes. An order that would wait for itself is refused. One you have started keeps its parts until you put it back to not started.
 - **Several at once:** "Add to a set…" puts a change aside. The status bar says how many there are; click that to see what they do together and to make them. If one can't be made, none is.
 
+## Designs in the window
+
+Designs has every part that is being designed, and how far each is. One design shows its requirements, findings and questions, each with where it comes from, and what it still needs. Begin one with "Start a design" beside a part that is made and has no model yet, or with Claude Code.
+
+What only you can say is counted beside Designs, and is on What's next as "Waits for you":
+
+- **A question with options:** "Choose…" at an option, and write why. "Open again" takes that back.
+- **An assumption**, which is a requirement without a source. "Accept" makes you its source. If it isn't right, "Change…" it.
+- **What the part has to do**, if there is no requirement yet. "Add…" one.
+
+A works order of the kind Design shows the designs of the parts whose making waits for it. A design shows those orders, and the ones that make the part.
+
 ## Comments
 
 Every part and every works order has comments: one text in [Markdown](https://commonmark.org/help/), for measurements, decisions, warnings and links to wherever you discuss things. A line break stays one. HTML in them is shown as text, pictures aren't loaded, and only `https` and `mailto` links work.
@@ -263,7 +275,7 @@ Then, while working on the project, ask for example:
 - "Let's design the lid. It has to close without screws. What do you need to know?"
 - "I finished step 3 of WO-019. The regulator gives 3.31 V: note that."
 
-A design is kept as you talk: what the part has to do, what was found out, and what was decided, each with where it comes from. Claude Code sees what is still missing. The window doesn't show designs yet.
+A design is kept as you talk: what the part has to do, what was found out, and what was decided, each with where it comes from. Claude Code sees what is still missing, and the window shows it on [Designs](#designs-in-the-window).
 
 It has the app's rules: an order that isn't ready can't be started, and nothing is ever ordered. An open window shows a change within a second; it doesn't have to be open.
 

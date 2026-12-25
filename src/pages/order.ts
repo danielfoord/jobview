@@ -2,12 +2,12 @@
 
 import { amount, day, html, Html, orderNumber, plural, type Value } from "../format.ts";
 import { modelCard } from "./model.ts";
-import { badge, card, commentsCard, lacks, none, orderLink, partLink, problemsOf, sourceBadge, stepRow, thumb } from "../pieces.ts";
+import { badge, card, commentsCard, designLink, lacks, none, orderLink, partLink, phaseBadge, problemsOf, sourceBadge, stepRow, thumb } from "../pieces.ts";
 import { makers, project } from "../project.ts";
 import { about } from "../screen.ts";
 import type { Order, Part } from "../types.ts";
 import { opened } from "../ui.ts";
-import { KIND, mainAction, priced, stateText } from "../work.ts";
+import { designedIn, KIND, mainAction, priced, stateText } from "../work.ts";
 
 function missing(o: Order): Value {
   if (!o.waits.length) return "";
@@ -35,6 +35,7 @@ export function orderPage(o: Order): Html {
   const taken = o.status === "started" || o.status === "done";
   const left = o.steps.filter((s) => !s.done).length;
   const next = mainAction(o.status, lacks(o));
+  const designs = designedIn(o, [...project.orders.values()]).flatMap((k) => project.designs.get(k) ?? []);
   const part = o.makes && project.parts.get(o.makes);
   return html`
     <header class="doc"><div class="grow"><h1><span class="number">${orderNumber(o.number)}</span> ${o.name}</h1><span class="badge ${o.status}" title="${stateText(o, lacks(o))}">${stateText(o, lacks(o), true)}</span><p class="muted">${o.stage}${o.kind && ` · ${KIND[o.kind]}`}${o.started_on && ` · started ${day(o.started_on)}`}${o.done_on && ` · done ${day(o.done_on)}`}</p></div>
@@ -54,6 +55,7 @@ export function orderPage(o: Order): Html {
       <div class="col">
         ${part && modelCard(part)}
         ${missing(o)}
+        ${designs.length > 0 && card(designs.length > 1 ? "Designs" : "Design", html`<ul class="rows">${designs.map((d) => html`<li><span class="grow">${designLink(d)}</span>${phaseBadge(d)}</li>`)}</ul>`)}
         ${(takes.length > 0 || !taken) && card("Parts", !takes.length ? none("It takes none.") : html`<table><thead><tr><th>Part</th><th class="n">Needs</th><th class="n">${taken ? "" : "Here"}</th></tr></thead><tbody>${takes.map(([k, q, used]) => {
           const i = project.parts.get(k);
           if (!i) return html`<tr><td class="bad">${k}: not in the parts list</td><td class="n">${amount(q)}</td><td></td></tr>`;

@@ -7,7 +7,7 @@ import { draw, drawDetail, drawMain } from "./draw.ts";
 import { today } from "./format.ts";
 import { drawNav, drawStatus } from "./frame.ts";
 import { partOf, project, take } from "./project.ts";
-import type { Change, ModelFile } from "./types.ts";
+import type { Change, DesignEdit, ModelFile } from "./types.ts";
 import { chosen, filter, open, past, ui } from "./ui.ts";
 import { wayTo } from "./work.ts";
 
@@ -67,11 +67,12 @@ export function select(key: string | null, where: string | null = null): void {
 }
 
 /** Shows another page or order. Back returns to this one. */
-export function go(to: { page?: string; openOrder?: string | null; selected?: string | null }, remember = true): void {
-  if (remember) past.push({ page: ui.page, openOrder: ui.openOrder, selected: ui.selected });
+export function go(to: { page?: string; openOrder?: string | null; openDesign?: string | null; selected?: string | null }, remember = true): void {
+  if (remember) past.push({ page: ui.page, openOrder: ui.openOrder, openDesign: ui.openDesign, selected: ui.selected });
   if (to.page && to.page !== ui.page) ui.search = "";
   ui.page = to.page ?? ui.page;
   ui.openOrder = to.openOrder === undefined ? ui.openOrder : to.openOrder;
+  ui.openDesign = to.openDesign === undefined ? ui.openDesign : to.openDesign;
   [ui.selected, ui.spot, ui.removing] = [to.selected ?? null, null, null];
   draw();
   if (remember) [main, ...main.querySelectorAll(".col")].forEach((e) => (e.scrollTop = 0));
@@ -79,6 +80,11 @@ export function go(to: { page?: string; openOrder?: string | null; selected?: st
 }
 
 export const goTo = (order: string, remember = true) => go({ page: "orders", openOrder: order }, remember);
+
+export const goToDesign = (part: string, remember = true) => go({ page: "designs", openDesign: part }, remember);
+
+/** Changes the design that is showing. */
+export const design = (change: DesignEdit) => apply({ do: "design", part: ui.openDesign!, changes: [change] });
 
 /** Shows a part in the list that it is in: what is made in the bill of materials, folded out as far as it, and the rest in Buying. */
 export function showPart(key: string): void {
@@ -111,7 +117,7 @@ export function showNew(part: string, was: ModelFile[], done: string): void {
 }
 
 export async function exportList(): Promise<void> {
-  if (ui.page === "next" || ui.page === "commits") return say("Open the list that you want to save.");
+  if (["next", "designs", "commits"].includes(ui.page)) return say("Open the list that you want to save.");
   try {
     if (await api.exportList(ui.page, `${project.state.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-")}-${ui.page}-${today()}.csv`)) say("Saved.");
   } catch (e) {

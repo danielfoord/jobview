@@ -6,21 +6,23 @@ import { $, nav, searchBox, status, tools } from "./dom.ts";
 import * as edit from "./edit.ts";
 import { html, Html, plural, sum, type Value } from "./format.ts";
 import { shownParts } from "./pages/buying.ts";
+import { designsText } from "./pages/designs.ts";
 import { kindChoice, shownOrders } from "./pages/orders.ts";
-import { prose } from "./pieces.ts";
+import { asking, prose } from "./pieces.ts";
 import { partOf, project } from "./project.ts";
 import { screen } from "./screen.ts";
 import type { Status } from "./types.ts";
 import { basket, filter, past, ui } from "./ui.ts";
-import { tickedTotal, total, unknowns } from "./work.ts";
+import { asks, tickedTotal, total, unknowns } from "./work.ts";
 
-export const PAGES: [string, string][] = [["next", "What's next"], ["orders", "Works orders"], ["buying", "Buying"], ["bom", "Bill of materials"], ["commits", "Changes"]];
+export const PAGES: [string, string][] = [["next", "What's next"], ["orders", "Works orders"], ["buying", "Buying"], ["bom", "Bill of materials"], ["designs", "Designs"], ["commits", "Changes"]];
 
 const ICONS: Record<string, string> = {
   next: "M5 4.5v15M5 5h13l-2.5 4 2.5 4H5",
   orders: "M7 4.5h10a1.5 1.5 0 0 1 1.5 1.5v14h-13V6A1.5 1.5 0 0 1 7 4.5zM9 9.5h6M9 13h6M9 16.5h3.5",
   buying: "M3.5 5h2.5l2 10.5h9.5l2-7.5H6.800M9.5 19.5h.01M16.5 19.5h.01",
   bom: "M5 5h5v4H5zM14 10h5v4h-5zM14 16.5h5v4h-5zM7.5 9v9.5H14M7.5 12H14",
+  designs: "M4.5 19.5l1-4.5L15.5 5l3.5 3.5L9 18.5zM13 7.5l3.5 3.5M13 19.5h6.5",
   commits: "M12 3.500v5M12 15.5v5M12 8.500a3.500 3.500 0 1 0 0 7a3.500 3.500 0 1 0 0-7",
 };
 
@@ -51,7 +53,7 @@ export function drawTools(): void {
 
 export function drawNav(): void {
   const all = [...project.orders.values()];
-  const count: Record<string, number> = { orders: all.filter((o) => o.status === "ready" || o.status === "started").length, buying: project.state.parts.filter((i) => i.packs_to_buy > 0).length, commits: changes.uncommitted() };
+  const count: Record<string, number> = { orders: all.filter((o) => o.status === "ready" || o.status === "started").length, buying: project.state.parts.filter((i) => i.packs_to_buy > 0).length, designs: asking().reduce((n, d) => n + asks(d), 0), commits: changes.uncommitted() };
   nav.innerHTML = drawn("The list of pages", () => html`<div class="head"><span>${project.state.name}</span></div>
     <ul>${PAGES.map(([k, name]) => html`<li><button data-page="${k}" title="${name}" ${ui.page === k && html`aria-current="page"`}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONS[k]}"/></svg><span class="grow">${name}</span>${count[k] ? html`<span class="count">${count[k]}</span>` : ""}</button></li>`)}</ul>
     <div class="head"><span>Progress</span></div>
@@ -85,6 +87,7 @@ export function drawStatus(): void {
       return `${plural(shown.length, "part")}${cost(total(shown))}${ticked.length ? `  ·  ${ticked.length} ticked${cost(tickedTotal(ticked))}` : ""}${filter.buying === "unpriced" ? "  ·  Write a price and press Tab for the next one" : ""}`;
     },
     bom: () => "Costs are for what is used: part of a reel counts as part of its price",
+    designs: designsText,
     commits: () => project.state.project,
   }[ui.page]!();
   const [text, bad] = changes.inShort();

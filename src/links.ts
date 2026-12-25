@@ -53,10 +53,10 @@ async function follow(): Promise<void> {
     }
     if (!project.state) return await openOther(link);
     other = link;
-    const waits = edit.waits() > 0 || ui.commenting !== null;
+    const waits = edit.waits() > 0 || ui.commenting !== null || ui.designing !== null;
     box.innerHTML = html`<form><h2 id="link-title">Open ${link.name}?</h2>
       <p>${link.part || link.order ? html`A link from another app is to the ${link.part ? "part" : "works order"} “${link.part ?? link.order}” there.` : "A link from another app is to that project."} ${project.state.name} is open now.</p>
-      ${waits && html`<p class="note warn">${ui.commenting ? "Save or cancel your comments first." : "Make or discard the changes that wait first."} Then open the link again.</p>`}
+      ${waits && html`<p class="note warn">${ui.commenting || ui.designing ? "Save or cancel what you are writing first." : "Make or discard the changes that wait first."} Then open the link again.</p>`}
       <div class="actions"><button type="button" data-link-close>${waits ? "Close" : "Cancel"}</button>${!waits && html`<button class="primary">Open</button>`}</div></form>`.text;
     if (!box.open) box.showModal();
   } catch (e) {

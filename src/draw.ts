@@ -6,13 +6,14 @@ import { $, detail, list, main, status } from "./dom.ts";
 import { Html, html } from "./format.ts";
 import { drawn, drawNav, drawStatus, drawTools, pageName, problemsNotice } from "./frame.ts";
 import { bomPage } from "./pages/bom.ts";
+import { designPage, designsList, noDesigns, shownDesigns } from "./pages/designs.ts";
 import { buyingPage, tickedBar } from "./pages/buying.ts";
 import { place } from "./pages/model.ts";
 import { next } from "./pages/next.ts";
 import { orderPage } from "./pages/order.ts";
 import { ordersList, shownOrders } from "./pages/orders.ts";
 import { nothing, partDetail } from "./pages/part.ts";
-import { card, none } from "./pieces.ts";
+import { asking, card, none } from "./pieces.ts";
 import { project } from "./project.ts";
 import { fillThumbs } from "./thumbs.ts";
 import { basket, docked, ui } from "./ui.ts";
@@ -21,6 +22,11 @@ export function draw(): void {
   for (const k of basket) if (!project.parts.has(k)) basket.delete(k);
   if (ui.openOrder && !project.orders.has(ui.openOrder)) ui.openOrder = null;
   if (ui.page === "orders") ui.openOrder ??= (shownOrders().find((o) => o.status === "started") ?? shownOrders().find((o) => o.status === "ready") ?? shownOrders()[0])?.key ?? null;
+  if (ui.openDesign && !project.designs.has(ui.openDesign)) ui.openDesign = null;
+  // What it was about is gone, or was decided meanwhile.
+  const about = ui.designing && project.designs.get(ui.designing.part);
+  if (ui.designing && !(about && (!ui.designing.key || about.requirements.some((r) => r.key === ui.designing!.key) || about.to_settle.includes(ui.designing.key)))) ui.designing = null;
+  if (ui.page === "designs") ui.openDesign ??= (asking()[0] ?? shownDesigns()[0])?.part ?? null;
   drawNav();
   drawTools();
   drawList();
@@ -36,13 +42,16 @@ export function fill(where: HTMLElement, what: Html): void {
 }
 
 export function drawList(): void {
-  list.hidden = ui.page !== "orders";
-  fill(list, list.hidden ? html`` : drawn("The list of works orders", ordersList));
+  const [name, what] = ui.page === "designs" ? ["Designs", designsList] as const : ["Works orders", ordersList] as const;
+  list.hidden = ui.page !== "orders" && (ui.page !== "designs" || !project.designs.size);
+  list.ariaLabel = name;
+  fill(list, list.hidden ? html`` : drawn(`The list of ${name.toLowerCase()}`, what));
 }
 
 export function drawMain(): void {
   const order = ui.openOrder && project.orders.get(ui.openOrder);
-  const what = () => (ui.page === "orders" ? (order ? orderPage(order) : none("No works order is chosen.")) : { next, buying: () => html`${buyingPage()}${tickedBar()}`, bom: bomPage, commits: () => changes.page(project.state.project, card) }[ui.page]!());
+  const design = ui.openDesign && project.designs.get(ui.openDesign);
+  const what = () => (ui.page === "designs" ? (design ? designPage(design) : noDesigns) : ui.page === "orders" ? (order ? orderPage(order) : none("No works order is chosen.")) : { next, buying: () => html`${buyingPage()}${tickedBar()}`, bom: bomPage, commits: () => changes.page(project.state.project, card) }[ui.page]!());
   main.className = ui.page;
   fill(main, html`${problemsNotice()}${drawn(pageName(), what)}`);
   try {

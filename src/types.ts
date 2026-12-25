@@ -111,6 +111,50 @@ export interface Order {
   board: string | null;
 }
 
+/** How far a design is. */
+export type Phase = "requirements" | "research" | "decisions" | "model";
+
+/** What a part's design is based on: src-tauri/domain/src/designing.rs. */
+export interface Design {
+  /** The key of the part. */
+  part: string;
+  requirements: Requirement[];
+  findings: Finding[];
+  decisions: Decision[];
+  phase: Phase;
+  /** What the phase still needs, in words. */
+  missing: string[];
+  /** The keys of the requirements without a source. */
+  assumptions: string[];
+  /** The keys of the open questions that have options. */
+  to_settle: string[];
+  not_known: string[];
+}
+
+export interface Requirement {
+  key: string;
+  text: string;
+  source: string;
+}
+
+export interface Finding {
+  key: string;
+  question: string;
+  answer: string;
+  source: string;
+  not_known: boolean;
+}
+
+export interface Decision {
+  key: string;
+  question: string;
+  /** The name of an option. Empty while it is open. */
+  chosen: string;
+  why: string;
+  decided_on?: string;
+  options: { name: string; about: string }[];
+}
+
 export interface Purchase {
   id: number;
   part: string;
@@ -132,6 +176,7 @@ export interface State {
   parts: Part[];
   lines: { parent: string; child: string; quantity: number }[];
   orders: Order[];
+  designs: Design[];
   purchases: Purchase[];
   /** Parts still to buy without a source. */
   no_source: number;
@@ -246,7 +291,16 @@ export type Change =
   | { do: "folder"; path: string }
   | { do: "add_model"; part: string; path: string }
   | { do: "remove_model"; id: number }
-  | { do: "edit"; edits: Edit[] };
+  | { do: "edit"; edits: Edit[] }
+  | { do: "start_design"; part: string }
+  | { do: "design"; part: string; changes: DesignEdit[] };
+
+/** Those that the window makes: src-tauri/domain/src/changes/designing.rs. What is left out stays as it is. */
+export type DesignEdit =
+  | { do: "add_requirement"; text: string; source: string }
+  | { do: "change_requirement"; requirement: string; text?: string; source?: string }
+  | { do: "decide"; decision: string; chosen: string; why: string }
+  | { do: "reopen"; decision: string };
 
 export interface Need {
   part: string;

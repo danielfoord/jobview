@@ -130,6 +130,8 @@ pub struct DesignView {
     pub missing: Vec<String>,
     /// The requirements without a source, by their keys.
     pub assumptions: Vec<String>,
+    /// The open questions that have options, by their keys: the user can choose.
+    pub to_settle: Vec<String>,
     /// The findings that nobody could answer, by their keys.
     pub not_known: Vec<String>,
 }
@@ -189,6 +191,7 @@ impl DesignView {
             phase,
             missing,
             assumptions: design.requirements.iter().filter(|r| r.source.is_empty()).map(|r| r.key.clone()).collect(),
+            to_settle: design.decisions.iter().filter(|x| x.chosen.is_empty() && !x.options.is_empty()).map(|x| x.key.clone()).collect(),
             not_known: design.findings.iter().filter(|f| f.not_known).map(|f| f.key.clone()).collect(),
             design: design.clone(),
         }

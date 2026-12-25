@@ -1,6 +1,6 @@
 // What the user clicks, writes, ticks and drops.
 
-import { addModel, apply, back, chooseModel, exportList, gitDo, go, goTo, lookAtGit, openInBoardView, openInStepView, openLog, say, select, showNew } from "./act.ts";
+import { addModel, apply, back, chooseModel, design, exportList, gitDo, go, goTo, goToDesign, lookAtGit, openInBoardView, openInStepView, openLog, say, select, showNew } from "./act.ts";
 import * as api from "./api.ts";
 import * as changes from "./changes.ts";
 import { openClaude } from "./claude.ts";
@@ -16,6 +16,7 @@ import { orderOf, partOf, project } from "./project.ts";
 import { lines, openRecord, record, saveRecord, sumRecord } from "./record.ts";
 import { checkForUpdates, start, startAt } from "./session.ts";
 import * as begin from "./start.ts";
+import type { DesignEdit } from "./types.ts";
 import { basket, chosen, current, filter, open, opened, shut, ui } from "./ui.ts";
 
 document.addEventListener("click", async (event) => {
@@ -27,7 +28,7 @@ document.addEventListener("click", async (event) => {
     event.preventDefault();
     return api.openLink(link.href);
   }
-  const at = target.closest<HTMLElement>("button, [data-order], [data-part]");
+  const at = target.closest<HTMLElement>("button, [data-order], [data-design], [data-part]");
   if (!at) return;
   const d = at.dataset;
   if (d.page) {
@@ -130,6 +131,22 @@ document.addEventListener("click", async (event) => {
     drawMain();
     drawDetail();
     document.querySelector<HTMLElement>("#comments textarea")?.focus();
+  } else if (d.startDesign) {
+    if (await apply({ do: "start_design", part: d.startDesign }, false)) goToDesign(d.startDesign);
+  } else if (d.choose) {
+    write({ key: d.choose, chosen: d.option!, text: "", source: "" });
+  } else if ("requirement" in d) {
+    const r = project.designs.get(ui.openDesign!)!.requirements.find((r) => r.key === d.requirement);
+    // Whoever writes a new one here is where it comes from.
+    write({ key: r?.key ?? "", chosen: "", text: r?.text ?? "", source: r ? r.source : THE_USER });
+  } else if ("leave" in d) {
+    ui.designing = null;
+    say("");
+    drawMain();
+  } else if (d.accept) {
+    if (await design({ do: "change_requirement", requirement: d.accept, source: THE_USER })) say(`${d.accept} accepted.`);
+  } else if (d.openAgain) {
+    if (await design({ do: "reopen", decision: d.openAgain })) say(`${d.openAgain} is open again.`);
   } else if ("problems" in d) {
     openProblems();
   } else if ("log" in d) {
@@ -182,12 +199,26 @@ document.addEventListener("click", async (event) => {
       drawDetail();
     }
   } else {
-    const row = at.closest<HTMLElement>("[data-order], [data-part]");
+    const row = at.closest<HTMLElement>("[data-order], [data-design], [data-part]");
+    if (row?.dataset.design) return ui.page === "designs" && row.dataset.design === ui.openDesign ? undefined : goToDesign(row.dataset.design);
     if (row?.dataset.order && row.dataset.order !== ui.openOrder) goTo(row.dataset.order);
     else if (row?.dataset.order) go({ page: "orders" }, ui.page !== "orders");
     else if (row?.dataset.part) select(row.dataset.part, row.dataset.spot);
   }
 });
+
+/** What is left out stays as it is, whoever changed it meanwhile. */
+const changed = (now: string, was = "") => (now.trim() === was ? undefined : now);
+
+/** The source of what is said in the window, as Claude Code writes it too. */
+const THE_USER = "the user";
+
+/** Opens the form in the design that is showing. */
+function write(what: Omit<NonNullable<typeof ui.designing>, "part">): void {
+  ui.designing = { part: ui.openDesign!, ...what };
+  drawMain();
+  main.querySelector<HTMLElement>("#settle textarea, #requirement textarea")?.focus();
+}
 
 document.addEventListener("toggle", (event) => {
   const at = event.target as HTMLDetailsElement;
@@ -208,6 +239,7 @@ document.addEventListener("input", (event) => {
   if (at.closest("dialog")) return;
   if (at.closest("#commit, #remote")) return changes.write(at.name, at.value);
   if (at.name === "comments" && ui.commenting) ui.commenting.text = at.value;
+  if (at.closest("#settle, #requirement") && ui.designing) ui.designing[at.name as "text" | "source"] = at.value;
   if (at.id !== "search") return;
   ui.search = at.value;
   shut.clear();
@@ -252,6 +284,17 @@ document.addEventListener("submit", async (event) => {
     if (text.trim() !== was && !(await apply({ do: "edit", edits: [{ do: "set_comments", ...of, text, was }] }, false))) return;
     ui.commenting = null;
     return draw();
+  }
+  if ((form.id === "settle" || form.id === "requirement") && ui.designing) {
+    const { part, key, chosen, text, source } = ui.designing;
+    const was = project.designs.get(part)?.requirements.find((r) => r.key === key);
+    const change: DesignEdit = form.id === "settle" ? { do: "decide", decision: key, chosen, why: text } : key ? { do: "change_requirement", requirement: key, text: changed(text, was?.text), source: changed(source, was?.source) } : { do: "add_requirement", text, source };
+    const same = was && text.trim() === was.text && source.trim() === was.source;
+    // What was written stays there if it can't be saved.
+    if (!same && !(await apply({ do: "design", part, changes: [change] }, false))) return;
+    ui.designing = null;
+    draw();
+    return same ? undefined : say(form.id === "settle" ? `${key} settled: ${chosen}.` : "Requirement saved.");
   }
   const text = (name: string) => String(new FormData(form).get(name) ?? "").trim();
   const part = ui.selected!;

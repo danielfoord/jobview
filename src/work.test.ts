@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Lacking, lastOpened, mainAction, nextSteps, shopping, stateText, tickedTotal, total, wayTo } from "./work.ts";
-import type { Part, Source, Status } from "./types.ts";
+import { asks, asksText, designedIn, designOrders, type Lacking, lastOpened, mainAction, nextSteps, shopping, stateText, tickedTotal, total, wayTo } from "./work.ts";
+import type { Design, Kind, Part, Source, Status } from "./types.ts";
 
 const steps = (ticks: string) => [...ticks].map((t, n) => ({ text: `${n}`, done: t === "x" }));
 const lacks = (some: Partial<Lacking>): Lacking => ({ buy: [], now: [], coming: [], make: [], orders: [], holds: [], gone: [], ...some });
@@ -98,4 +98,23 @@ test("the way to a part folds out what is above it, by the shortest way", () => 
   assert.deepEqual(wayTo(lines, ["shed", "trial"], "screw"), ["/shed", "/shed/wall"]);
   assert.deepEqual(wayTo(lines, ["shed", "trial"], "frame"), ["/shed", "/shed/door"]);
   for (const none of ["shed", "trial", "glue"]) assert.deepEqual(wayTo(lines, ["shed", "trial"], none), []);
+});
+
+test("a design asks for what only the user can say", () => {
+  const design = (some: Partial<Design>) => ({ requirements: [{ key: "R1", text: "It closes", source: "" }], to_settle: [], assumptions: [], ...some }) as unknown as Design;
+  assert.equal(asks(design({})), 0);
+  assert.equal(asksText(design({})), "");
+  assert.equal(asks(design({ to_settle: ["D1", "D3"], assumptions: ["R1"] })), 3);
+  assert.equal(asksText(design({ to_settle: ["D1", "D3"], assumptions: ["R1"] })), "2 questions, 1 assumption");
+  assert.equal(asksText(design({ requirements: [] })), "what it has to do");
+});
+
+test("a design order is about the parts whose making waits for it", () => {
+  const order = (key: string, kind: Kind | null, makes: string | null, after: string[] = []) => ({ key, kind, makes, after });
+  const all = [order("ask", "decide", null), order("draw", "design", null, ["ask"]), order("lid", "print", "lid", ["draw", "ask"]), order("lid-2", "print", "lid", ["draw"]), order("box", "print", "box", ["draw"]), order("feet", null, "feet", ["ask"])];
+  assert.deepEqual(designOrders("lid", all).map((o) => o.key), ["draw"]);
+  assert.deepEqual(designOrders("feet", all), []);
+  assert.deepEqual(designedIn(all[1]!, all), ["lid", "box"]);
+  assert.deepEqual(designedIn(all[2]!, all), ["lid"]);
+  assert.deepEqual(designedIn(all[0]!, all), []);
 });
