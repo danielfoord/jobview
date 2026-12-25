@@ -7,7 +7,7 @@ use jobview_lib::log::Log;
 use jobview_lib::settings::Settings;
 use jobview_lib::spreadsheets::export;
 use jobview_lib::store::Store;
-use jobview_lib::{began, boardview, git, import, open, stepview};
+use jobview_lib::{began, boardview, git, import, link, open, stepview};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -81,6 +81,11 @@ fn call(body: &[u8], served: &Served) -> Result<Vec<u8>, String> {
             let (new, report) = import::import(&import::database(&served.data).ok_or("There is no database of an older JobView.")?, &folder, &served.data)?;
             *store = Some(new);
             return text(json!(report));
+        }
+        // In a browser the page has it in its address.
+        "asked" => {
+            let url = given("url").parse().map_err(|_| "That isn't a link.")?;
+            return text(json!(link::read(&url, store.as_ref().map(Store::path))?));
         }
         "claude_state" => return text(json!(Claude::find()?.view()?)),
         // Not in the real settings: this program is only for trying things out.

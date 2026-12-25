@@ -26,7 +26,7 @@ pub struct Recent {
 const MOST: usize = 6;
 
 /// Two ways to write one folder count as the same, for as long as it is there.
-fn same(a: &Path, b: &Path) -> bool {
+pub(crate) fn same(a: &Path, b: &Path) -> bool {
     a == b || std::fs::canonicalize(a).is_ok_and(|a| std::fs::canonicalize(b).is_ok_and(|b| a == b))
 }
 

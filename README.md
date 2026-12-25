@@ -204,6 +204,12 @@ Any part can show a STEP, STL, OBJ or 3MF file, to turn and zoom.
 - **Open in StepView** opens the file there and selects the part. That needs a StepView that knows `stepview://` links; an older one just opens the file. On Windows and Linux the file opens in the app that your system has for it, without selecting.
 - **Open in BoardView** shows the circuit board that a STEP file was exported from, in [BoardView](https://github.com/danielfoord/boardview). It is there if a `.kicad_pcb` with the same name is in the same folder or the one above, inside the repository. There is nothing to set up. A part or a works order whose own file is a KiCad file (`.kicad_pcb`, `.kicad_sch` or `.kicad_pro`) has it too. On Windows and Linux it opens in the app that your system has for such files.
 
+### Links from other apps
+
+`jobview://open?project=/full/path/workshop&part=mouse` shows a part, and `…&order=WO-012` a works order. `project` is the folder with `jobview.toml`. `part` is the part's `key`. Without either, the link just opens the project. As in any link, spaces and signs such as `/`, `+` and `&` in names are written as `%20`, `%2F`, `%2B` and `%26`.
+
+A link only shows, and changes nothing in a project. If another project is open, JobView asks before it leaves that one. It says so if the folder isn't a project, or if the part or works order isn't in it. macOS only, and only once the app has been opened.
+
 ## Changing the list
 
 When the design changes, change the list: in the window, or by asking Claude Code. Both do the same, and both show what would happen, in words and in money, before anything does.
@@ -260,7 +266,7 @@ devbox run browser   # the back end for a browser; then `devbox run npm run dev`
 
 With Node 24 and Rust of your own, `npm run app` and `npm run ci` do the same. [CONTRIBUTING.md](CONTRIBUTING.md) has the rules and how to release.
 
-`devbox run browser` starts without a project. `JOBVIEW_PROJECT` names one, and `JOBVIEW_DATA` a folder for the settings, which are otherwise forgotten when it stops. Set both for the app too, to try things without touching your own. A browser can't tell where a file is, so give the paths in the address: `?folder=/path/to/project&model=/path/to/part.step`. `PORT=1440` for both commands runs a second pair next to the first.
+`devbox run browser` starts without a project. `JOBVIEW_PROJECT` names one, and `JOBVIEW_DATA` a folder for the settings, which are otherwise forgotten when it stops. Set both for the app too, to try things without touching your own. A browser can't tell where a file is, so give the paths in the address: `?folder=/path/to/project&model=/path/to/part.step`. `?link=` takes a `jobview://` link, itself written as in any address. `PORT=1440` for both commands runs a second pair next to the first.
 
 The code has three layers, and each only knows the ones above it:
 
@@ -297,6 +303,7 @@ The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (t
 | `src-tauri/src/log.rs`, `src/screen.ts` | The error log, and what a page shows when it can't be drawn |
 | `src-tauri/domain/src/source.rs` | Where to buy a part |
 | `src-tauri/src/git/run.rs`, `src-tauri/src/process.rs` | Running git and other programs |
+| `src-tauri/src/link.rs`, `src-tauri/Info.plist`, `src/links.ts` | `jobview://` links |
 | `src-tauri/src/stepview.rs` | Reading a model, and opening it in StepView |
 | `src-tauri/project/src/boards.rs`, `src-tauri/src/boardview.rs` | Which circuit board belongs to a file, and opening it in BoardView |
 | `src-tauri/src/mcp.rs`, `src-tauri/src/mcp/edits.rs` | The MCP server for Claude Code |

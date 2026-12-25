@@ -2,6 +2,7 @@ pub mod boardview;
 pub mod claude;
 pub mod git;
 pub mod import;
+pub mod link;
 pub mod log;
 mod mcp;
 #[cfg(target_os = "macos")]
@@ -119,6 +120,12 @@ async fn move_data(app: tauri::AppHandle, folder: PathBuf) -> Result<import::Rep
         Ok(report)
     };
     tauri::async_runtime::spawn_blocking(work).await.map_err(|e| e.to_string())?
+}
+
+/// What the last link from another app asks for. None if there is none, or the page has it already.
+#[tauri::command]
+fn asked(asked: tauri::State<link::Asked>, shared: tauri::State<Shared>) -> Result<Option<link::Link>, String> {
+    asked.take().map(|url| link::read(&url, shared.path().ok().as_deref())).transpose()
 }
 
 #[tauri::command]
@@ -262,6 +269,7 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .manage(link::Asked::default())
         .setup(|app| {
             theme::init(app.handle());
             app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
@@ -282,6 +290,7 @@ pub fn run() {
             new_project,
             forget_projects,
             move_data,
+            asked,
             change,
             git_state,
             git_log,
@@ -308,7 +317,13 @@ pub fn run() {
         let _ = app.emit("menu", event.id().0.as_str());
     });
 
-    builder.run(tauri::generate_context!()).expect("can't start JobView");
+    let app = builder.build(tauri::generate_context!()).expect("can't start JobView");
+    app.run(|_app, _event| {
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Opened { urls } = &_event {
+            link::opened(_app, urls);
+        }
+    });
 }
 
 #[cfg(test)]

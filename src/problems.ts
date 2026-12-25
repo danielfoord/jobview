@@ -1,11 +1,10 @@
 // The dialog with what is wrong with the list.
 
-import { go, goTo } from "./act.ts";
+import { goTo, showPart } from "./act.ts";
 import { $ } from "./dom.ts";
 import { html, Html, plural } from "./format.ts";
 import { prose } from "./pieces.ts";
-import { partOf, project } from "./project.ts";
-import { filter } from "./ui.ts";
+import { project } from "./project.ts";
 
 const problemsBox = $<HTMLDialogElement>("problems");
 
@@ -27,9 +26,5 @@ problemsBox.addEventListener("click", (event) => {
   if (!d) return;
   problemsBox.close();
   if (d.showOrder) goTo(d.showOrder);
-  else if (partOf(d.showPart!).made) go({ page: "bom", selected: d.showPart! });
-  else {
-    filter.buying = "all";
-    go({ page: "buying", selected: d.showPart! });
-  }
+  else showPart(d.showPart!);
 });

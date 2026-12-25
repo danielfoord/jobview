@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Lacking, lastOpened, mainAction, nextSteps, shopping, stateText, tickedTotal, total } from "./work.ts";
+import { type Lacking, lastOpened, mainAction, nextSteps, shopping, stateText, tickedTotal, total, wayTo } from "./work.ts";
 import type { Part, Source, Status } from "./types.ts";
 
 const steps = (ticks: string) => [...ticks].map((t, n) => ({ text: `${n}`, done: t === "x" }));
@@ -91,4 +91,11 @@ test("a recent project has its folder and the day", () => {
   assert.equal(lastOpened({ path: "/made/up/garden-shed", name: "", opened }, "2026-12-14"), "garden-shed, today");
   assert.equal(lastOpened({ path: "C:\\made up\\Garden shed\\", name: "", opened }, "2026-12-23"), "Garden shed, 14 Dec 2026");
   assert.equal(lastOpened({ path: "/made/up/desk/", name: "", opened: null }, "2026-12-23"), "desk");
+});
+
+test("the way to a part folds out what is above it, by the shortest way", () => {
+  const lines = [["shed", "door"], ["shed", "wall"], ["door", "frame"], ["frame", "screw"], ["wall", "screw"], ["screw", "door"]].map(([parent, child]) => ({ parent: parent!, child: child! }));
+  assert.deepEqual(wayTo(lines, ["shed", "trial"], "screw"), ["/shed", "/shed/wall"]);
+  assert.deepEqual(wayTo(lines, ["shed", "trial"], "frame"), ["/shed", "/shed/door"]);
+  for (const none of ["shed", "trial", "glue"]) assert.deepEqual(wayTo(lines, ["shed", "trial"], none), []);
 });

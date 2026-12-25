@@ -99,3 +99,17 @@ export function lastOpened({ path, opened }: Recent, now = today()): string {
   const on = opened === null ? "" : today(new Date(opened * 1000));
   return [path.split(/[\\/]/).filter(Boolean).pop() ?? path, on && (on === now ? "today" : day(on))].filter(Boolean).join(", ");
 }
+
+/** The rows of the bill of materials to fold out for a part to be seen: the shortest way to it. Nothing if it is in none. */
+export function wayTo(lines: readonly { parent: string; child: string }[], from: readonly string[], key: string): string[] {
+  const seen = new Set(from);
+  const left = from.map((k) => [k]);
+  for (let way = left.shift(); way; way = left.shift()) {
+    if (way.at(-1) === key) return way.slice(1).map((_, n) => `/${way!.slice(0, n + 1).join("/")}`);
+    for (const { child } of lines.filter((l) => l.parent === way!.at(-1))) {
+      if (!seen.has(child)) left.push([...way, child]);
+      seen.add(child);
+    }
+  }
+  return [];
+}

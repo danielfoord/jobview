@@ -178,7 +178,7 @@ Each program knows its own names. A design file connects them to a part.
 ## Who does what
 
 - **JobView** is the only program that writes. It holds the data, checks the rules and works out the states.
-- **StepView and BoardView** read. *New:* for what you click they show the part, its state and the order that makes or takes it, and open it in JobView with a `jobview://` link. They find the project as JobView does: in the repository that the file is in.
+- **StepView and BoardView** read. *New:* for what you click they show the part, its state and the order that makes or takes it, and open it in JobView with a [`jobview://` link](../README.md#links-from-other-apps). They find the project as JobView does: in the repository that the file is in.
 - Without a project, both work as they do now.
 - The words and the rules are written once, in [the domain](../src-tauri/domain/src/lib.rs), and the format of the files in [a library around it](../src-tauri/project/src/lib.rs). Reading and writing are apart, and only JobView takes the writing. *New:* the others use it at a fixed commit, as JobView does with StepView's model loader.
 
