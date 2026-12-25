@@ -243,11 +243,12 @@ fn a_model_of_ones_own_is_a_copy() {
     std::fs::remove_file(&source).unwrap();
     let copy = m.path.clone().unwrap();
     assert_eq!(std::fs::read_to_string(&copy).unwrap(), STL);
-    assert!(jobview_lib::stepview::mesh(&s.model("mouse", 0).unwrap()).unwrap().starts_with(b"STPV"));
+    let mouse = jobview_lib::store::ModelOf::Part { part: "mouse".into(), n: 0 };
+    assert!(jobview_lib::stepview::mesh(&s.model(&mouse).unwrap()).unwrap().starts_with(b"STPV"));
 
     s.change(Change::RemoveModel { id: m.id.unwrap() }).unwrap();
     assert!(!std::path::Path::new(&copy).exists());
-    assert!(s.model("mouse", 0).is_err());
+    assert!(s.model(&mouse).is_err());
     assert!(s.change(Change::RemoveModel { id: m.id.unwrap() }).is_err());
 }
 

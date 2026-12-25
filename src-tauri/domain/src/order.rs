@@ -131,6 +131,11 @@ pub struct OrderView {
 }
 
 impl OrderView {
+    /// What it takes isn't settled: nobody has designed it, or the design isn't approved.
+    pub(crate) fn is_undesigned(&self) -> bool {
+        !self.order.hold.is_empty() || self.waits.iter().any(|w| matches!(w, Wait::Design { .. }))
+    }
+
     /// `WO-012 Frame`
     pub fn title(&self) -> String {
         format!("WO-{:03} {}", self.number, self.order.name)
@@ -159,6 +164,10 @@ pub enum Wait {
     },
     Hold {
         text: String,
+    },
+    /// The design of the part that it makes, until the user has approved it.
+    Design {
+        part: String,
     },
     /// A part or an order that isn't in the list.
     Missing {
@@ -204,12 +213,14 @@ pub(crate) fn in_order_of_work(p: &Project) -> Vec<&Order> {
     all
 }
 
-/// Says of each that hasn't begun what it waits for, and which can start.
-pub(crate) fn settle(orders: &mut [OrderView], parts: &[PartView], stock: &Stock) {
+/// Says of each that hasn't begun what it waits for, and which can start. `open`: the parts with a design that isn't
+/// approved.
+pub(crate) fn settle(orders: &mut [OrderView], parts: &[PartView], stock: &Stock, open: &HashSet<&str>) {
     let by_key: HashMap<&str, &PartView> = parts.iter().map(|i| (i.part.key.as_str(), i)).collect();
     let known: HashSet<String> = orders.iter().map(|o| o.order.key.clone()).collect();
     for o in orders.iter_mut().filter(|o| o.status == Status::Waiting) {
         let hold = (!o.order.hold.is_empty()).then(|| Wait::Hold { text: o.order.hold.clone() });
+        let design = o.order.makes.as_ref().filter(|k| open.contains(k.as_str())).map(|k| Wait::Design { part: k.clone() });
         let after = o.order.after.iter().filter(|a| !stock.is_done(a));
         let after = after.map(|a| if known.contains(a) { Wait::Order { order: a.clone() } } else { Wait::Missing { key: a.clone() } });
         let gone = o.order.parts.keys().chain(o.order.needs.keys()).filter(|k| !by_key.contains_key(k.as_str())).map(|k| Wait::Missing { key: k.clone() });
@@ -221,7 +232,7 @@ pub(crate) fn settle(orders: &mut [OrderView], parts: &[PartView], stock: &Stock
         let parts = o.order.parts.iter().filter_map(|(k, q)| short(k, *q, by_key.get(k.as_str())?.free));
         let needs = o.order.needs.iter().filter_map(|(k, q)| short(k, *q, by_key.get(k.as_str())?.arrived));
         o.no_source = o.order.parts.keys().chain(o.order.needs.keys()).filter(|k| by_key.get(k.as_str()).is_some_and(|i| i.no_source)).cloned().collect();
-        o.waits = hold.into_iter().chain(after).chain(parts).chain(needs).chain(gone).collect();
+        o.waits = hold.into_iter().chain(design).chain(after).chain(parts).chain(needs).chain(gone).collect();
         if o.waits.is_empty() {
             o.status = Status::Ready;
         }

@@ -27,6 +27,7 @@ Take quantities and part numbers from the design or the user, never from a guess
 Every part and works order has `comments`, one text in Markdown: what to know about it, measurements, decisions, and links to what is discussed elsewhere. \
 A made part can have a design: what it has to do, what was learned, and what was decided, each with where it comes from. Use it whenever you and the user work out a part: `start_design`, then `change_design` as you go, one fact at a time, not all at the end. \
 Each answer has the phase the design is in and what is `missing` before the next one: work on that. A size that nobody gave or measured is an assumption or not known, never a finding. \
+The works orders that make the part wait until the user has approved the newest revision of its files. Only the user can, in JobView's window: no tool does it, and never write it into the files yourself. \
 In `overview`, `uncommitted` has the project's files that aren't in git yet. Commit them only if the user asks. \
 If `overview` lists `problems`, the parts list has a fault: tell the user once. If a tool says that a file can't be read, show the user the file, the line and the reason: nothing can be recorded until it is right. \
 A source is a real shop or page that sells the part, never a guess. A price in another currency is kept as quoted: never convert it. Totals are in pounds and count such parts as `foreign`. \
@@ -150,7 +151,7 @@ fn tools() -> Value {
         ),
         tool(
             "get_design",
-            "The design of a made part: its phase, what is missing before the next one, and its requirements, findings and decisions.",
+            "The design of a made part: its phase, what is missing before the next one, and its requirements, findings, decisions and revisions.",
             json!({ "part": part }),
             &["part"],
             true
@@ -164,7 +165,7 @@ fn tools() -> Value {
         ),
         tool(
             "change_design",
-            "Record what a design is based on: requirements, findings and decisions. The changes are made in order, all of them or none if one is refused. New ones are numbered R1, F1, D1 and so on. It gives what each did, and how the design stands.",
+            "Record what a design is based on: requirements, findings and decisions, and add revisions of its files. The changes are made in order, all of them or none if one is refused. New ones are numbered R1, F1, D1 and so on. It gives what each did, and how the design stands.",
             json!({ "part": part, "changes": { "type": "array", "minItems": 1, "items": { "oneOf": designs::changes() } } }),
             &["part", "changes"],
             false
@@ -480,6 +481,7 @@ fn wait(s: &State, w: &Wait) -> String {
         Wait::Part { part, short, coming } if *coming > 0.0 => format!("{short} of {}, {coming} on the way", name(s, part)),
         Wait::Part { part, short, .. } => format!("{short} of {}", name(s, part)),
         Wait::Hold { text } => text.clone(),
+        Wait::Design { part } => format!("the design of {}, until the user has approved it", name(s, part)),
         Wait::Missing { key } => format!("{key}, which isn't in the list"),
     }
 }
@@ -740,6 +742,30 @@ mod tests {
         let there = ask(&mut s, "overview", json!({})).unwrap()["designs"].clone();
         assert_eq!((&there[0]["part"], &there[0]["phase"], &there[0]["assumptions"]), (&json!(part), &json!("model"), &json!(1)));
         assert_eq!(ask(&mut s, "get_part", json!({ "part": part })).unwrap()["design"]["phase"], "model");
+    }
+
+    /// Rule 13: only the user approves or sends back a revision, in the window.
+    #[test]
+    fn no_tool_approves_a_revision() {
+        let mut s = store();
+        ask(&mut s, "change_list", json!({ "changes": [{ "do": "add_part", "name": "Lamp", "category": "Panels", "made": true }], "preview": false })).unwrap();
+        ask(&mut s, "start_design", json!({ "part": "lamp" })).unwrap();
+        let review = json!({ "do": "review", "part": "lamp", "revision": 1, "approved": true });
+        assert!(serde_json::from_value::<Change>(review.clone()).is_ok(), "as the window sends it");
+        for (tool, arguments) in [
+            ("change_design", json!({ "part": "lamp", "changes": [review] })),
+            ("change_design", json!({ "part": "lamp", "changes": [{ "do": "add_revision", "what": "x", "files": ["a.step"], "verdict": "approved" }] })),
+            ("change_list", json!({ "changes": [review], "preview": false })),
+            ("review", json!({ "part": "lamp", "revision": 1, "approved": true })),
+        ] {
+            let e = ask(&mut s, tool, arguments).unwrap_err();
+            assert!(e.contains("unknown"), "{tool}: {e}");
+        }
+        // And none takes such a thing, whatever it is called.
+        let taken = |v: &Value| v["inputSchema"].to_string();
+        for tool in tools().as_array().unwrap() {
+            assert!(!taken(tool).contains("\"approved\"") && !taken(tool).contains("\"verdict\""), "{}", tool["name"]);
+        }
     }
 
     /// The schema is written by hand, so it could name a field that isn't there, or leave one out.

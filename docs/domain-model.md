@@ -63,7 +63,7 @@ An order without a kind still works, and only the rules for every order apply to
 
 ## Designing a part
 
-*New, but for requirements, findings, decisions, the phases that they need, and the page that shows them.* A user designs parts together with Claude: they talk in Claude Code, and JobView shows how far each design is and what it waits for. Claude writes through JobView's MCP server. JobView stays the only program that writes the project.
+*New, but for requirements, findings, decisions, revisions, the phases that they need, and the page that shows them.* A user designs parts together with Claude: they talk in Claude Code, and JobView shows how far each design is and what it waits for. Claude writes through JobView's MCP server. JobView stays the only program that writes the project.
 
 | Thing | What it is | Example |
 |---|---|---|
@@ -88,15 +88,17 @@ An order without a kind still works, and only the rules for every order apply to
 | Trial piece | It was made and measured, and each assumption was settled. Skipped if the user says that none is needed |
 | Released | The approved revision's files are the part's design files |
 
-The phase is worked out, not stored, so it can go back: a new question makes a design wait for its answer again. A failed trial leads to a new revision, which starts again at Model.
+Until there are checks and trial pieces, a revision goes from Model straight to Review, and a design whose revision is approved is in the phase Approved.
 
-**What waits for the user** is worked out too: each open question that has options, each assumption, and what the part has to do while there is no requirement. A question without options, or a finding without an answer, waits for whoever researches it.
+The phase is worked out, not stored, so it can go back: a new question makes a design wait for its answer again, and so does a file that changes after the approval. A failed trial leads to a new revision, which starts again at Model.
+
+**What waits for the user** is worked out too: each revision to approve, each open question that has options, each assumption, and what the part has to do while there is no requirement. A question without options, or a finding without an answer, waits for whoever researches it.
 
 ### Rules
 
 13. **Must:** only the user approves or sends back a revision, in JobView's window. The MCP server has no tool for it.
-14. **Must:** an approval is for the files as they were. If one changes, that is a new revision.
-15. **Must:** a revision has the files that its kind needs, see below, or it can't go to review.
+14. **Must:** an approval is for the files as they were. If one changes, that is a new revision. Two things don't count as a change: how the lines of a text end, and the header of a STEP file that has the time of the export.
+15. **Must:** a revision has the files that its kind needs, see below, or it can't go to review. The kind is that of the orders that make the part. While none does, it needs something to look at.
 16. An assumption stays in sight until it is measured or the user accepts it.
 17. A print, solder or assemble order for a part with a design is held up until a revision is approved. A trial piece needs the approval too, but not the release.
 18. Each check says who ran it. What JobView tested itself and what Claude reports are never shown as the same.

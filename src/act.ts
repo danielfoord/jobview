@@ -7,7 +7,7 @@ import { draw, drawDetail, drawMain } from "./draw.ts";
 import { today } from "./format.ts";
 import { drawNav, drawStatus } from "./frame.ts";
 import { partOf, project, take } from "./project.ts";
-import type { Change, DesignEdit, ModelFile } from "./types.ts";
+import type { Change, DesignEdit, ModelFile, ModelOf } from "./types.ts";
 import { chosen, filter, open, past, ui } from "./ui.ts";
 import { wayTo } from "./work.ts";
 
@@ -125,9 +125,9 @@ export async function exportList(): Promise<void> {
   }
 }
 
-export async function openInStepView(part: string, n: number): Promise<void> {
+export async function openInStepView(of: ModelOf): Promise<void> {
   say("");
-  await api.showInStepView(part, n).catch((e) => say(String(e), true));
+  await api.showInStepView(of).catch((e) => say(String(e), true));
 }
 
 export async function openInBoardView(of: Parameters<typeof api.showInBoardView>[0]): Promise<void> {

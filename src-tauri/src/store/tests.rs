@@ -575,7 +575,7 @@ fn a_file_of_the_design_is_looked_for_in_the_repository() {
     std::fs::create_dir_all(root.join("parts")).unwrap();
     std::fs::write(root.join("parts/lid.stl"), "").unwrap();
     assert_eq!(texts(&s), [gone]);
-    assert_eq!(s.model("lid", 0).unwrap().path.unwrap(), root.join("parts/lid.stl").to_string_lossy());
+    assert_eq!(s.model(&ModelOf::Part { part: "lid".into(), n: 0 }).unwrap().path.unwrap(), root.join("parts/lid.stl").to_string_lossy());
     #[cfg(unix)]
     {
         let outside = folder("outside");
@@ -915,6 +915,135 @@ fn a_design_is_corrected() {
     assert_eq!(d.to_settle, ["D1"]);
     assert_eq!((d.phase.to_string(), d.missing.len(), d.assumptions.len(), d.not_known.len()), ("decisions".into(), 2, 0, 0));
     assert!(!text(&s, "designs/box.toml").contains("It stacks"));
+}
+
+/// A box in a repository, with a design in which no question is open, and all that its print takes.
+fn drawn() -> Kept {
+    let mut s = store(&plan());
+    let repository = s.path().parent().unwrap().to_path_buf();
+    std::fs::create_dir(repository.join(".git")).unwrap();
+    for (name, says) in [("box.py", "draw()"), ("box.step", "DATA;1"), ("box.3mf", "one"), ("box.stl", "first")] {
+        std::fs::write(repository.join(name), says).unwrap();
+    }
+    for (part, packs) in [("screw", 9.0), ("lid", 2.0), ("glue", 1.0)] {
+        buy(&mut s, part, packs);
+    }
+    done(&mut s, json!([{ "do": "change_order", "order": "WO-001", "kind": "print" }]));
+    s.make(serde_json::from_value(json!({ "do": "start_design", "part": "box" })).unwrap(), false).unwrap();
+    s.make(design(json!([{ "do": "add_requirement", "text": "It closes" }, { "do": "add_finding", "question": "How wide?", "answer": "9 mm", "source": "the user" }])), false)
+        .unwrap();
+    s
+}
+
+fn revision(what: &str, files: &[&str]) -> Change {
+    design(json!([{ "do": "add_revision", "what": what, "files": files }]))
+}
+
+fn review(revision: u32, approved: bool, comment: &str) -> Change {
+    serde_json::from_value(json!({ "do": "review", "part": "box", "revision": revision, "approved": approved, "comment": comment })).unwrap()
+}
+
+const FILES: [&str; 4] = ["box.py", "box.step", "box.3mf", "box.stl"];
+
+#[test]
+fn an_order_starts_only_once_the_user_has_approved_the_files() {
+    let mut s = drawn();
+    let file = |s: &Kept, name: &str, says: &str| std::fs::write(s.path().parent().unwrap().join(name), says).unwrap();
+    let stands = |s: &Kept| {
+        let state = s.state().unwrap();
+        (state.designs[0].phase.to_string(), order(&state, "WO-001").status)
+    };
+    let start = || Change::Start { order: "WO-001".into() };
+    assert_eq!(stands(&s), ("model".into(), Status::Waiting));
+    let state = s.state().unwrap();
+    assert_eq!(order(&state, "WO-001").waits, [Wait::Design { part: "box".into() }], "and for nothing else");
+    assert_eq!((state.money.undesigned, state.money.to_spend_complete, part(&state, "crate").cost.undesigned), (1, false, 1), "it may still take something else");
+    assert!(s.change(start()).is_err());
+
+    s.make(revision("The first", &FILES), false).unwrap();
+    assert_eq!((stands(&s), s.state().unwrap().designs[0].to_review), (("review".into(), Status::Waiting), Some(1)));
+    assert!(s.change(start()).is_err());
+    let state = s.change(review(1, true, "")).unwrap();
+    let r = &state.designs[0].design.revisions[0];
+    assert_eq!((r.reviewed_on.as_deref(), stands(&s)), (Some(today().as_str()), ("approved".into(), Status::Ready)));
+    assert_eq!((state.money.undesigned, part(&state, "crate").cost.undesigned), (0, 0));
+
+    // Each of its files counts, and one that is as it was again is approved again.
+    for name in FILES {
+        let was = std::fs::read_to_string(s.path().parent().unwrap().join(name)).unwrap();
+        let version = s.version();
+        file(&s, name, "something else");
+        assert_ne!(s.version(), version, "an open window hears of it");
+        assert_eq!((stands(&s), s.state().unwrap().designs[0].changed.join("")), (("model".into(), Status::Waiting), name.into()));
+        assert!(s.change(start()).is_err());
+        assert!(s.change(review(1, true, "")).unwrap_err().contains("has to be a new revision"));
+        std::fs::remove_file(s.path().parent().unwrap().join(name)).unwrap();
+        assert_eq!(stands(&s).1, Status::Waiting, "gone");
+        file(&s, name, &was);
+        assert_eq!(stands(&s).1, Status::Ready);
+    }
+    // A question that comes up later holds it up too.
+    s.make(design(json!([{ "do": "add_finding", "question": "How heavy?" }])), false).unwrap();
+    assert_eq!(stands(&s), ("research".into(), Status::Waiting));
+    s.make(design(json!([{ "do": "remove", "key": "F2" }])), false).unwrap();
+    s.change(start()).unwrap();
+
+    // One that was started stays so, and is pointed out.
+    file(&s, "box.py", "draw(2)");
+    let state = s.state().unwrap();
+    assert_eq!(order(&state, "WO-001").status, Status::Started);
+    assert!(state.problems.iter().any(|p| p.soft && p.text == "WO-001 Make box has been started, but the design of Box isn't approved."), "{:?}", state.problems);
+    assert_eq!(order(&state, "WO-002").waits, [Wait::Part { part: "box".into(), short: 2.0, coming: 0.0 }], "an order of a part without a design is as before");
+}
+
+#[test]
+fn a_revision_is_refused_if_it_cant_be_looked_at_or_says_nothing_new() {
+    let mut s = drawn();
+    let refused = |s: &mut Kept, c: Change| s.make(c, false).unwrap_err();
+    assert!(refused(&mut s, revision("x", &["box.py", "box.step"])).contains("lacks a 3MF print file"));
+    assert!(refused(&mut s, revision("x", &["box.step", "box.3mf"])).contains("lacks the source that it is drawn from"));
+    assert!(refused(&mut s, revision("x", &["box.py", "gone.step"])).contains("no file gone.step"));
+    assert!(refused(&mut s, revision(" ", &FILES)).contains("can't be empty"));
+    s.make(design(json!([{ "do": "add_decision", "question": "A handle?" }])), false).unwrap();
+    assert!(refused(&mut s, revision("x", &FILES)).contains("in the phase decisions. D1 A handle? No options yet"));
+    s.make(design(json!([{ "do": "remove", "key": "D1" }])), false).unwrap();
+    assert!(refused(&mut s, review(1, true, "")).contains("isn't the newest"));
+
+    s.make(revision("The first", &FILES), false).unwrap();
+    assert!(refused(&mut s, revision("Again", &FILES)).contains("as they were in revision 1"));
+    assert!(refused(&mut s, review(1, false, " ")).contains("What has to be different can't be empty"));
+    s.make(review(1, false, "Thicker walls"), false).unwrap();
+    let d = &s.state().unwrap().designs[0];
+    assert_eq!((d.phase.to_string(), d.missing.join("")), ("model".into(), "A new revision: 1 was sent back. Thicker walls".into()));
+    // By mistake.
+    s.make(review(1, true, ""), false).unwrap();
+    assert!(refused(&mut s, review(1, true, "")).contains("approved already"));
+
+    std::fs::write(s.path().parent().unwrap().join("box.stl"), "second").unwrap();
+    s.make(revision("Thicker walls", &FILES), false).unwrap();
+    assert!(refused(&mut s, review(1, true, "")).contains("Revision 1 isn't the newest"), "it was looked at before the second was there");
+    let good = text(&s, "designs/box.toml");
+    write(&s, "designs/box.toml", &good.replacen("number = 2", "number = 3", 1));
+    let e = s.state().unwrap_err();
+    assert!(e.contains("revision 3 should have the number 2") && !e.contains("line 1:"), "{e}");
+}
+
+#[test]
+fn the_revision_before_can_still_be_looked_at() {
+    let mut s = drawn();
+    let path = |s: &Kept, revision| s.model(&ModelOf::Revision { part: "box".into(), revision, file: "box.stl".into() }).map(|m| m.path.unwrap());
+    let says = |s: &Kept, revision| std::fs::read_to_string(path(s, revision).unwrap()).unwrap();
+    s.make(revision("The first", &FILES), false).unwrap();
+    let design = s.path().parent().unwrap().to_path_buf();
+    assert_eq!(path(&s, 1).unwrap(), design.join("box.stl").to_string_lossy());
+    for (n, now) in [(2, "second"), (3, "third")] {
+        std::fs::write(design.join("box.stl"), now).unwrap();
+        s.make(revision("Another", &FILES), false).unwrap();
+        assert_eq!(says(&s, n), now);
+    }
+    assert_eq!(says(&s, 2), "second");
+    assert!(path(&s, 1).unwrap_err().contains("this computer has no copy"), "only the last two are kept");
+    assert!(!files(&s).keys().any(|f| f.contains("stl")), "and none in the project");
 }
 
 #[test]

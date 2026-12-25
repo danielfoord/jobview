@@ -2,6 +2,7 @@
 
 use crate::boards::board_of;
 use crate::copies::outdated;
+use crate::digest::digest_of;
 use crate::files::{MODELS, design, version};
 use crate::{kicad, step};
 use jobview_domain::{Disk, OnDisk, Project, is_kicad};
@@ -14,13 +15,17 @@ pub fn look(p: &Project, folder: &Path) -> Disk {
     let inside = canonicalize(design).ok();
     let board = |file: &Path| board_of(file, inside.as_ref()?).map(|b| b.to_string_lossy().into_owned());
     let mut disk = Disk { project: folder.to_string_lossy().into_owned(), design: design.to_string_lossy().into_owned(), ..Default::default() };
+    // A link in the repository could lead out of it.
+    let there = |file: &str| {
+        let path = design.join(file);
+        let is = canonicalize(&path).is_ok_and(|real| inside.as_ref().is_some_and(|i| real.starts_with(i)));
+        metadata(&path).ok().filter(|m| is && m.is_file()).map(|m| (path, m))
+    };
+    for f in p.designs.iter().filter_map(|d| d.revisions.last()).flat_map(|r| &r.files) {
+        disk.digests.extend(there(&f.file).and_then(|(path, meta)| Some((f.file.clone(), digest_of(&path, &version(&meta))?))));
+    }
     for f in p.parts.iter().flat_map(|part| &part.design_files) {
-        // A link in the repository could lead out of it.
-        let path = design.join(&f.file);
-        if !canonicalize(&path).is_ok_and(|real| inside.as_ref().is_some_and(|i| real.starts_with(i))) {
-            continue;
-        }
-        let Some(meta) = metadata(&path).ok().filter(|m| m.is_file()) else { continue };
+        let Some((path, meta)) = there(&f.file) else { continue };
         let there =
             disk.files.entry(f.file.clone()).or_insert_with(|| OnDisk { path: path.to_string_lossy().into_owned(), version: version(&meta), board: board(&path), names: None });
         // Only where somebody is looked for by name: the files can be large.

@@ -64,6 +64,8 @@ pub struct Disk {
     pub outdated: HashMap<PathBuf, String>,
     /// What is soldered to the design's circuit boards, by the whole path of the board.
     pub components: HashMap<String, Arc<Vec<Component>>>,
+    /// Of the files in the newest revision of each design, by their paths in the design. One that isn't there is left out.
+    pub digests: HashMap<String, String>,
 }
 
 #[derive(Debug, Clone, Default)]

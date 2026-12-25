@@ -14,6 +14,8 @@ jobview-domain = { path = "../domain" }
 serde = { version = "1", features = ["derive"] }
 toml = { version = "1", features = ["preserve_order"] }
 indexmap = { version = "2", features = ["serde"] }
+# Whether a file is as it was when the user approved it.
+sha2 = "0.11"
 
 [features]
 # Writing the files. JobView is the only program that does.

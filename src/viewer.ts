@@ -20,6 +20,8 @@ export class Viewer {
   private group = new THREE.Group();
   private box = new THREE.Box3();
   private waiting = false;
+  /** Those that turn as this one does. */
+  private others: Viewer[] = [];
 
   constructor() {
     this.el.className = "viewer";
@@ -31,8 +33,27 @@ export class Viewer {
     this.scene.environmentIntensity = 0.55;
     this.scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x30343c, 0.9), this.light, this.light.target, this.group);
     this.controls.zoomToCursor = true;
-    this.controls.addEventListener("change", () => this.draw());
+    this.controls.addEventListener("change", () => {
+      this.draw();
+      this.others.forEach((o) => o.look(this));
+    });
     new ResizeObserver(() => this.resize(this.el.clientWidth, this.el.clientHeight)).observe(this.el);
+  }
+
+  /** From now on each of them is turned as the one that the user turns. */
+  static together(all: Viewer[]): void {
+    for (const v of all) v.others = all.filter((o) => o !== v);
+  }
+
+  /** From where another one is seen. Tells nobody, or the two would go on telling each other. */
+  private look(from: Viewer): void {
+    this.camera.position.copy(from.camera.position);
+    this.camera.near = from.camera.near;
+    this.camera.far = from.camera.far;
+    this.camera.updateProjectionMatrix();
+    this.controls.target.copy(from.controls.target);
+    this.camera.lookAt(this.controls.target);
+    this.draw();
   }
 
   private resize(width: number, height: number): void {

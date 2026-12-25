@@ -35,7 +35,7 @@ async function work(done: (part: string) => void): Promise<void> {
     const { part, n, m } = next;
     await before;
     try {
-      const model = await api.model(part, n, m);
+      const model = await api.model({ part, n }, `${m.path}\n${m.version}`);
       viewer ??= new Viewer();
       const url = viewer.picture(model, m.parts, 144, 112);
       // Pictures of older versions of the file.

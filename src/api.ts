@@ -4,7 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { type Model, readModel } from "./model.ts";
-import type { Change, Claude, Commit, Edit, Git, Link, ModelFile, Moved, Preview, Start, State } from "./types.ts";
+import type { Change, Claude, Commit, Edit, Git, Link, ModelOf, Moved, Preview, Start, State } from "./types.ts";
 
 /** In a browser, `npm run browser` answers in place of the app. */
 async function answer(body: object): Promise<Response> {
@@ -109,12 +109,11 @@ export function openLink(url: string): void {
 const read = new Map<string, Promise<Model>>();
 
 /**
- * What is in a part's nth model file, `m`. A big file takes seconds to read and many parts can be in the same one,
+ * What is in a model file. `key` is another once the file has changed. A big file takes seconds to read and many parts can be in the same one,
  * so the last few are kept.
  */
-export function model(part: string, n: number, m: ModelFile): Promise<Model> {
-  const key = `${m.path}\n${m.version}`;
-  const known = read.get(key) ?? mesh(part, n).then(readModel);
+export function model(of: ModelOf, key: string): Promise<Model> {
+  const known = read.get(key) ?? mesh(of).then(readModel);
   read.delete(key); // to put it last
   read.set(key, known);
   known.catch(() => read.delete(key));
@@ -122,12 +121,12 @@ export function model(part: string, n: number, m: ModelFile): Promise<Model> {
   return known;
 }
 
-async function mesh(part: string, n: number): Promise<ArrayBuffer> {
-  return isTauri() ? invoke("mesh", { part, n }) : (await answer({ command: "mesh", part, n })).arrayBuffer();
+async function mesh(of: ModelOf): Promise<ArrayBuffer> {
+  return isTauri() ? invoke("mesh", { of }) : (await answer({ command: "mesh", of })).arrayBuffer();
 }
 
-export async function showInStepView(part: string, n: number): Promise<void> {
-  await (isTauri() ? invoke("show", { part, n }) : ask({ command: "show", part, n }));
+export async function showInStepView(of: ModelOf): Promise<void> {
+  await (isTauri() ? invoke("show", { of }) : ask({ command: "show", of }));
 }
 
 /** Of a part's model, or of a works order. */

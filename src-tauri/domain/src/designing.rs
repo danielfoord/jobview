@@ -1,5 +1,8 @@
 //! Designing a part: what it has to do, what was learned, and what was decided. How far that is follows from it.
 
+use crate::design::Disk;
+use crate::order::Kind;
+use crate::revision::{Revision, Verdict, lacking};
 use crate::values::{checked, some_date};
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -16,6 +19,9 @@ pub struct Design {
     pub findings: Vec<Finding>,
     #[serde(default)]
     pub decisions: Vec<Decision>,
+    /// The versions of its files, the newest last.
+    #[serde(default)]
+    pub revisions: Vec<Revision>,
 }
 
 /// What the part has to do.
@@ -107,6 +113,9 @@ pub enum Phase {
     Research,
     Decisions,
     Model,
+    Review,
+    /// The newest revision is, and its files are as they were then.
+    Approved,
 }
 
 /// As people read it.
@@ -117,6 +126,8 @@ impl std::fmt::Display for Phase {
             Self::Research => "research",
             Self::Decisions => "decisions",
             Self::Model => "model",
+            Self::Review => "review",
+            Self::Approved => "approved",
         })
     }
 }
@@ -134,6 +145,12 @@ pub struct DesignView {
     pub to_settle: Vec<String>,
     /// The findings that nobody could answer, by their keys.
     pub not_known: Vec<String>,
+    /// The files that aren't as they were in the newest revision, or are gone.
+    pub changed: Vec<String>,
+    /// What the newest revision lacks for the way that the part is made.
+    pub lacks: Vec<&'static str>,
+    /// The number of the revision that waits for the user.
+    pub to_review: Option<u32>,
 }
 
 impl Finding {
@@ -164,35 +181,57 @@ impl Decision {
 }
 
 impl Design {
-    /// The first phase that isn't done, and what it needs.
-    fn stands(&self) -> (Phase, Vec<String>) {
+    /// The first phase before the files that isn't done, and what it needs. None if they can be drawn.
+    pub(crate) fn unsettled(&self) -> Option<(Phase, Vec<String>)> {
         if self.requirements.is_empty() {
-            return (Phase::Requirements, vec!["What the part has to do: there is no requirement yet".into()]);
+            return Some((Phase::Requirements, vec!["What the part has to do: there is no requirement yet".into()]));
         }
         if self.findings.is_empty() {
-            return (Phase::Research, vec!["What the design depends on, such as the sizes of what it holds: nothing is listed yet".into()]);
+            return Some((Phase::Research, vec!["What the design depends on, such as the sizes of what it holds: nothing is listed yet".into()]));
         }
         let open: Vec<_> = self.findings.iter().filter_map(Finding::missing).collect();
         if !open.is_empty() {
-            return (Phase::Research, open);
+            return Some((Phase::Research, open));
         }
         let open: Vec<_> = self.decisions.iter().filter_map(Decision::missing).collect();
-        if !open.is_empty() {
-            return (Phase::Decisions, open);
+        (!open.is_empty()).then_some((Phase::Decisions, open))
+    }
+
+    /// The first phase that isn't done, and what it needs.
+    fn stands(&self, changed: &[String], lacks: &[&str]) -> (Phase, Vec<String>) {
+        if let Some(open) = self.unsettled() {
+            return open;
         }
-        (Phase::Model, vec!["The design files".into()])
+        let Some(last) = self.revisions.last() else {
+            return (Phase::Model, vec![format!("The first revision, with {}", lacks.join(", "))]);
+        };
+        let n = last.number;
+        match last.verdict {
+            Some(Verdict::SentBack) => (Phase::Model, vec![format!("A new revision: {n} was sent back. {}", last.comment)]),
+            _ if !changed.is_empty() => (Phase::Model, vec![format!("A new revision: since revision {n}, {} changed", changed.join(", "))]),
+            _ if !lacks.is_empty() => (Phase::Model, vec![format!("A new revision: {n} lacks {}", lacks.join(", "))]),
+            Some(Verdict::Approved) => (Phase::Approved, vec![]),
+            None => (Phase::Review, vec![format!("The user's word on revision {n}")]),
+        }
     }
 }
 
 impl DesignView {
-    pub(crate) fn of(design: &Design) -> Self {
-        let (phase, missing) = design.stands();
+    /// `kinds`: of the orders that make the part.
+    pub(crate) fn of(design: &Design, disk: &Disk, kinds: &[Kind]) -> Self {
+        let files = design.revisions.last().map_or(&[][..], |r| &r.files);
+        let changed: Vec<_> = files.iter().filter(|f| disk.digests.get(&f.file) != Some(&f.digest)).map(|f| f.file.clone()).collect();
+        let lacks = lacking(kinds, &files.iter().map(|f| f.file.as_str()).collect::<Vec<_>>());
+        let (phase, missing) = design.stands(&changed, &lacks);
         Self {
             phase,
             missing,
             assumptions: design.requirements.iter().filter(|r| r.source.is_empty()).map(|r| r.key.clone()).collect(),
             to_settle: design.decisions.iter().filter(|x| x.chosen.is_empty() && !x.options.is_empty()).map(|x| x.key.clone()).collect(),
             not_known: design.findings.iter().filter(|f| f.not_known).map(|f| f.key.clone()).collect(),
+            to_review: design.revisions.last().filter(|_| phase == Phase::Review).map(|r| r.number),
+            changed,
+            lacks,
             design: design.clone(),
         }
     }

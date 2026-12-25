@@ -41,7 +41,7 @@ impl Money {
         let mut money = Self {
             spent: purchases.iter().filter_map(|p| p.paid).fold(0.0, |a, b| a + b),
             paid_unknown: purchases.iter().filter(|p| p.paid.is_none()).count(),
-            undesigned: orders.iter().filter(|o| !o.order.hold.is_empty()).count(),
+            undesigned: orders.iter().filter(|o| o.is_undesigned()).count(),
             ..Self::default()
         };
         for i in parts.iter().filter(|i| i.packs_to_buy > 0.0) {
@@ -60,7 +60,7 @@ impl Money {
 /// Of one of each part.
 pub(crate) fn costs(parts: &[PartView], lines: &[Line], orders: &[OrderView]) -> HashMap<String, Cost> {
     // Made things without a finished design.
-    let held: HashSet<&str> = orders.iter().filter(|o| !o.order.hold.is_empty()).filter_map(|o| o.order.makes.as_deref()).collect();
+    let held: HashSet<&str> = orders.iter().filter(|o| o.is_undesigned()).filter_map(|o| o.order.makes.as_deref()).collect();
     struct Tree<'a> {
         parts: HashMap<&'a str, &'a PartView>,
         inside: HashMap<&'a str, Vec<&'a Line>>,

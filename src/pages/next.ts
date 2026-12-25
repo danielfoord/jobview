@@ -5,7 +5,7 @@ import { and, asking, card, designLink, deliveries, lacks, none, orderLink, pack
 import { project } from "../project.ts";
 import { about } from "../screen.ts";
 import type { Order, Part, Status } from "../types.ts";
-import { asksText, isForeign, nextSteps, shopping, total } from "../work.ts";
+import { asksText, isForeign, nextSteps, PHASE, shopping, total } from "../work.ts";
 
 export function next(): Html {
   const all = [...project.orders.values()];
@@ -15,13 +15,16 @@ export function next(): Html {
   const waiting = is("waiting").flatMap((o) => {
     about(o.name);
     const l = lacks(o);
-    return l.now.length === l.buy.length && (l.buy.length || l.coming.length) && !l.make.length && !l.orders.length && !l.holds.length && !l.gone.length
+    return l.now.length === l.buy.length && (l.buy.length || l.coming.length) && !l.make.length && !l.orders.length && !l.holds.length && !l.designs.length && !l.gone.length
       ? [{ o, buy: l.buy.map((p) => p.i), coming: l.coming.map((p) => p.i) }]
       : [];
   });
   const buy = shopping(waiting);
   const named = (of: Part[]) => (of.length > 2 ? plural(of.length, "part") : of.map((i) => i.name).join(" and "));
-  const holds = is("waiting").filter((o) => o.hold);
+  const holds = is("waiting").flatMap((o) => {
+    const [design] = lacks(o).designs;
+    return o.hold || design ? [{ o, why: o.hold || `Its design isn't approved: ${PHASE[design!.phase].toLowerCase()}` }] : [];
+  });
   const { spent, to_spend, unpriced, foreign, undesigned, paid_unknown } = project.state.money;
   const made = (o: Order) => (o.makes ? project.parts.get(o.makes) : undefined);
   const row = (o: Order, more: Value) => html`<li data-order="${o.key}">${thumb(made(o))}<span class="grow">${orderLink(o)}</span><span class="muted">${more}</span></li>`;
@@ -33,11 +36,11 @@ export function next(): Html {
     </dl>
     <div class="cols">
       <div class="col">
-        ${asking().length > 0 && card("Waits for you", html`<ul class="rows">${asking().map((d) => html`<li data-design="${d.part}">${thumb(project.parts.get(d.part))}<span class="grow">${designLink(d)}${d.decisions.filter((x) => d.to_settle.includes(x.key)).map((x) => html`<br /><span class="muted">${x.question}</span>`)}</span><span class="muted">${asksText(d)}</span></li>`)}</ul>`, html`<span class="plain">Designs</span>`)}
+        ${asking().length > 0 && card("Waits for you", html`<ul class="rows">${asking().map((d) => html`<li data-design="${d.part}">${thumb(project.parts.get(d.part))}<span class="grow">${designLink(d)}${d.to_review && html`<br /><span class="muted">Revision ${d.to_review}: ${d.revisions.at(-1)!.what}</span>`}${d.decisions.filter((x) => d.to_settle.includes(x.key)).map((x) => html`<br /><span class="muted">${x.question}</span>`)}</span><span class="muted">${asksText(d)}</span></li>`)}</ul>`, html`<span class="plain">Designs</span>`)}
         ${is("started").length > 0 && card("In progress", is("started").map((o) => html`<ul class="rows">${row(o, `${o.steps.filter((s) => s.done).length} of ${plural(o.steps.length, "step")}`)}</ul><ol class="steps" aria-label="Next steps of ${orderNumber(o.number)}">${nextSteps(o.steps).map((n) => stepRow(o, n))}</ol>`))}
         ${card("Ready to start", is("ready").length ? html`<ul class="rows">${is("ready").map((o) => row(o, o.stage))}</ul>` : none(all.length ? "Nothing. Everything left waits for parts or other orders." : "No works orders yet. Add the first one in Works orders."))}
         ${waiting.length > 0 && card("Waiting for parts", html`<ul class="rows">${waiting.map(({ o, buy, coming }) => row(o, and(buy.length > 0 && named(buy), coming.length > 0 && `${named(coming)} on the way`)))}</ul>`)}
-        ${holds.length > 0 && card("Not designed yet", html`<ul class="rows">${holds.map((o) => html`<li data-order="${o.key}"><span class="grow">${orderLink(o)}<br /><span class="muted">${o.hold}</span></span></li>`)}</ul>`)}
+        ${holds.length > 0 && card("Not designed yet", html`<ul class="rows">${holds.map(({ o, why }) => html`<li data-order="${o.key}"><span class="grow">${orderLink(o)}<br /><span class="muted">${why}</span></span></li>`)}</ul>`)}
       </div>
       <div class="col">
         ${deliveries()}

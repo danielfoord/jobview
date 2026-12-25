@@ -35,7 +35,7 @@ const ORDERS: &str = "orders";
 const DESIGNS: &str = "designs";
 pub(crate) const MODELS: &str = "models";
 /// The newest that this reads. 2: a works order can have a `kind`, and a part a `material` or `bare_board`.
-/// 3: a part can have `fits`. 4: a part can have a design.
+/// 3: a part can have `fits`. 4: a part can have a design, with its revisions.
 const FORMAT: i64 = 4;
 
 #[derive(Default, Serialize, Deserialize)]
@@ -189,6 +189,11 @@ impl Folder {
                     if *n > 0 {
                         wrong.push(format!("{shown}, line {}: {key} is there twice", line_of(&text, &format!("\"{key}\""), *n)));
                     }
+                }
+                let astray = design.revisions.iter().enumerate().find(|(n, r)| r.number as usize != n + 1);
+                if let Some((n, r)) = astray {
+                    let line = text.lines().enumerate().filter(|(_, l)| l.trim() == "[[revisions]]").nth(n).map_or(1, |(n, _)| n + 1);
+                    wrong.push(format!("{shown}, line {line}: revision {} should have the number {}", r.number, n + 1));
                 }
                 p.designs.push(Design { part: part.into(), ..design });
             }

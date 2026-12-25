@@ -11,7 +11,8 @@ mod gaps;
 use crate::Project;
 use crate::bill::Line;
 use crate::design::Disk;
-use crate::order::OrderView;
+use crate::designing::{DesignView, Phase};
+use crate::order::{OrderView, Status};
 use crate::part::PartView;
 use crate::project::About;
 use crate::purchase::Purchase;
@@ -61,7 +62,7 @@ impl List<'_> {
 }
 
 /// The worst first.
-pub(crate) fn problems(p: &Project, disk: &Disk, parts: &[PartView], orders: &[OrderView], lines: &[Line], circles: &[Vec<String>]) -> Vec<Problem> {
+pub(crate) fn problems(p: &Project, disk: &Disk, parts: &[PartView], orders: &[OrderView], designs: &[DesignView], lines: &[Line], circles: &[Vec<String>]) -> Vec<Problem> {
     let by_key = parts.iter().map(|i| (i.part.key.as_str(), i)).collect();
     let list = List { by_key, parts, orders, lines, purchases: &p.purchases, about: &p.about, disk };
     let mut all = list.missing();
@@ -78,5 +79,11 @@ pub(crate) fn problems(p: &Project, disk: &Disk, parts: &[PartView], orders: &[O
     all.extend(list.stuck());
     all.extend(files::missing_files(&list));
     all.extend(gaps::gaps(&list));
+    for d in designs.iter().filter(|d| d.phase != Phase::Approved) {
+        for o in orders.iter().filter(|o| o.status == Status::Started && o.order.makes.as_ref() == Some(&d.design.part)) {
+            let text = format!("{} has been started, but the design of {} isn't approved.", o.title(), list.part(&d.design.part));
+            all.push(Problem { order: Some(o.order.key.clone()), ..Problem::soft(text, "Look at the design and approve it, or put the order back to not started.") });
+        }
+    }
     all
 }

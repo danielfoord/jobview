@@ -14,6 +14,7 @@ mod order;
 mod part;
 mod project;
 mod purchase;
+mod revision;
 mod rules;
 mod source;
 mod state;
@@ -30,6 +31,7 @@ pub use order::{Kind, Order, OrderView, Progress, Status, Step, Wait, number_of,
 pub use part::{Part, PartState, PartView, Search};
 pub use project::{About, Project};
 pub use purchase::Purchase;
+pub use revision::{Kept, Revision, Verdict};
 pub use rules::{CORRECT_IT, Problem};
 pub use source::{Source, Sourcing, leads_somewhere, quoted};
 pub use state::State;
