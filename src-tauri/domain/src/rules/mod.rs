@@ -67,6 +67,13 @@ pub(crate) fn problems(p: &Project, disk: &Disk, parts: &[PartView], orders: &[O
     let mut all = list.missing();
     let strays = p.models.keys().filter(|k| !list.by_key.contains_key(k.as_str()));
     all.extend(strays.map(|k| Problem::new(format!("The folder models/{k} is for a part that isn't in the parts list."))));
+    for d in &p.designs {
+        match list.by_key.get(d.part.as_str()) {
+            None => all.push(Problem::new(format!("The file designs/{}.toml is for a part that isn't in the parts list.", d.part))),
+            Some(i) if !i.part.made => all.push(Problem { part: Some(d.part.clone()), ..Problem::new(format!("{} has a design, but is bought.", i.part.name)) }),
+            Some(_) => {}
+        }
+    }
     all.extend(circles.iter().map(|circle| list.part_of_itself(circle)));
     all.extend(list.stuck());
     all.extend(files::missing_files(&list));

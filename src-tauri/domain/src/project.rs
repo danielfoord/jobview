@@ -2,6 +2,7 @@
 
 use crate::changes::{Res, filled};
 use crate::design::ModelFile;
+use crate::designing::Design;
 use crate::order::Order;
 use crate::part::Part;
 use crate::purchase::Purchase;
@@ -35,6 +36,8 @@ pub struct Project {
     pub purchases: Vec<Purchase>,
     /// By part.
     pub models: IndexMap<String, Vec<ModelFile>>,
+    /// By part.
+    pub designs: Vec<Design>,
 }
 
 impl Project {

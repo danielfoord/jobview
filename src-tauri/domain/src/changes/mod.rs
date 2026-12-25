@@ -5,6 +5,7 @@
 
 mod buying;
 mod comments;
+mod designing;
 mod meant;
 mod models;
 mod orders;
@@ -13,6 +14,7 @@ mod work;
 
 pub use buying::{Bought, Quote};
 pub use comments::Comments;
+pub use designing::DesignEdit;
 pub use meant::{find_order, find_part};
 pub use models::ModelRef;
 pub use orders::{Need, NewOrder, OrderChange};
@@ -120,6 +122,15 @@ pub enum Change {
     Edit {
         edits: Vec<Edit>,
     },
+    /// Begins the design of a part that is made.
+    StartDesign {
+        part: String,
+    },
+    /// Changes what a design is based on. All of them, or none if one is refused.
+    Design {
+        part: String,
+        changes: Vec<DesignEdit>,
+    },
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -189,13 +200,7 @@ impl Project {
         let before = world.state(self);
         let mut project = self.clone();
         let edited = matches!(change, Change::Edit { .. });
-        let says = match change {
-            Change::Edit { edits } => edit_all(&mut project, &before, edits, world)?,
-            change => {
-                record(&mut project, &before, change, world)?;
-                vec![]
-            }
-        };
+        let says = make(&mut project, &before, change, world)?;
         let state = world.state(&project);
         // Nothing may be used that isn't there, whichever way the change went about it.
         let free: HashMap<_, _> = before.parts.iter().map(|i| (&i.part.key, i.free)).collect();
@@ -204,6 +209,16 @@ impl Project {
         }
         let doubts = if edited { judge(&before, &state)? } else { vec![] };
         Ok(Changed { project, state, says, doubts })
+    }
+}
+
+/// Says what it did, if it is about the list or a design.
+fn make(p: &mut Project, now: &State, change: Change, world: &impl World) -> Res<Vec<String>> {
+    match change {
+        Change::Edit { edits } => edit_all(p, now, edits, world),
+        Change::StartDesign { part } => designing::start(p, now, &part).map(|says| vec![says]),
+        Change::Design { part, changes } => designing::change_all(p, now, &part, changes, &world.today()),
+        change => record(p, now, change, world).map(|()| vec![]),
     }
 }
 
@@ -229,7 +244,7 @@ fn record(p: &mut Project, now: &State, change: Change, world: &impl World) -> R
             let of = now.parts.iter().find(|i| i.models.iter().any(|m| m.id == Some(id))).ok_or("There is no such model file.")?;
             models::drop_model(p, of, Some(ModelRef::Id(id))).map(drop)
         }
-        Change::Edit { edits } => edit_all(p, now, edits, world).map(drop),
+        Change::Edit { .. } | Change::StartDesign { .. } | Change::Design { .. } => make(p, now, change, world).map(drop),
     }
 }
 

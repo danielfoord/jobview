@@ -68,7 +68,15 @@ pub(crate) fn add_part(p: &mut Project, now: &State, new: NewPart, today: &str) 
     }
     let gate = new.do_not_order_before.map(|o| find_order(now, &o).map(|o| o.order.key.clone())).transpose()?;
     // Not one that was ever used, or it would come with another part's purchases.
-    let taken = p.parts.iter().map(|i| &i.key).chain(p.purchases.iter().map(|b| &b.part)).chain(p.models.keys()).map(|k| k.to_lowercase()).collect();
+    let taken = p
+        .parts
+        .iter()
+        .map(|i| &i.key)
+        .chain(p.purchases.iter().map(|b| &b.part))
+        .chain(p.models.keys())
+        .chain(p.designs.iter().map(|d| &d.part))
+        .map(|k| k.to_lowercase())
+        .collect();
     let mut part = Part {
         key: new_key(&name, &taken),
         name: name.clone(),

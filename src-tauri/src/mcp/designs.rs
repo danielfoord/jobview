@@ -1,0 +1,85 @@
+//! What the tools say of a design, and the changes that `change_design` takes.
+
+use super::edits::one;
+use crate::project::{DesignView, Res, State};
+use serde_json::{Value, json};
+
+/// As a JSON schema: those of `DesignEdit`.
+pub fn changes() -> Value {
+    let text = |about: &str| json!({ "type": "string", "description": about });
+    let source = text(
+        "Where it comes from: the user, a drawing, a datasheet or a measurement, with its link or file. Leave it out if there is none, and it is listed as an assumption. Never make one up",
+    );
+    let options = json!({ "type": "array", "description": "All of them", "items": {
+        "type": "object", "additionalProperties": false, "required": ["name"],
+        "properties": { "name": text("Short, such as One gap"), "about": text("What speaks for and against it") },
+    } });
+    let answer = text("What was learned. It needs a source");
+    let answer_source = text("Where the answer is from, with its link or file");
+    let not_known = json!({ "type": "boolean", "description": "true: it was looked for and can't be found. Not for what nobody has looked for yet" });
+    let decision = text("Its key, such as D1");
+    json!([
+        one("add_requirement", "What the part has to do, one thing at a time.", &["text"], json!({ "text": text("Such as: The cap is 15.2 mm wide"), "source": source })),
+        one(
+            "change_requirement",
+            "Only what is given changes. A source settles an assumption.",
+            &["requirement"],
+            json!({ "requirement": text("Its key, such as R1"), "text": text("What the part has to do"), "source": source })
+        ),
+        one(
+            "add_finding",
+            "Something that the design depends on. Without an answer it is still to be found out.",
+            &["question"],
+            json!({ "question": text("Such as: What hole does the switch need?"), "answer": answer, "source": answer_source, "not_known": not_known })
+        ),
+        one(
+            "change_finding",
+            "Only what is given changes.",
+            &["finding"],
+            json!({ "finding": text("Its key, such as F1"), "question": text("What is to be found out"), "answer": answer, "source": answer_source, "not_known": not_known })
+        ),
+        one(
+            "add_decision",
+            "A question that can be answered in several ways, and the options.",
+            &["question"],
+            json!({ "question": text("Such as: One gap or three?"), "options": options })
+        ),
+        one(
+            "change_decision",
+            "Only what is given changes, and only while the question is open.",
+            &["decision"],
+            json!({ "decision": decision, "question": text("The question"), "options": options })
+        ),
+        one(
+            "decide",
+            "Records which option was chosen. Ask the user first, unless they left it to you: then say so in `why`.",
+            &["decision", "chosen", "why"],
+            json!({ "decision": decision, "chosen": text("The name of the option"), "why": text("The reason, and who chose") })
+        ),
+        one("reopen", "Takes a decision back, so that the question is open again.", &["decision"], json!({ "decision": decision })),
+        one("remove", "Takes out what was entered by mistake.", &["key"], json!({ "key": text("Of a requirement, a finding or a decision, such as R1") })),
+    ])
+}
+
+/// The design of a part, by the key of the part.
+pub fn of<'a>(s: &'a State, part: &str) -> Option<&'a DesignView> {
+    s.designs.iter().find(|d| d.design.part == part)
+}
+
+pub fn brief(s: &State, d: &DesignView) -> Value {
+    json!({ "part": super::name(s, &d.design.part), "key": d.design.part, "phase": d.phase, "missing": d.missing, "assumptions": d.assumptions.len() })
+}
+
+pub fn whole(s: &State, part: &str) -> Res<Value> {
+    let d = of(s, part).ok_or_else(|| format!("{} has no design yet. start_design begins one, for a part that is made.", super::name(s, part)))?;
+    let mut v = brief(s, d);
+    v["assumptions"] = json!(d.assumptions);
+    v["not_known"] = json!(d.not_known);
+    v["requirements"] = json!(d.design.requirements);
+    v["findings"] = json!(d.design.findings);
+    v["decisions"] = json!(d.design.decisions);
+    if d.phase == crate::project::Phase::Model {
+        v["next"] = json!("No question is open, so the part can be drawn. This version of JobView keeps no revisions of the design files yet.");
+    }
+    Ok(v)
+}
