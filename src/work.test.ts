@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { asks, asksText, designedIn, designOrders, type Lacking, lastOpened, mainAction, nextSteps, shopping, stateText, tickedTotal, total, wayTo } from "./work.ts";
+import { asks, asksText, checkText, designedIn, designOrders, inTheWay, lastOpened, mainAction, nextSteps, shopping, stateText, tickedTotal, total, type Lacking, wayTo } from "./work.ts";
 import type { Design, Kind, Part, Source, Status } from "./types.ts";
 
 const steps = (ticks: string) => [...ticks].map((t, n) => ({ text: `${n}`, done: t === "x" }));
@@ -112,6 +112,15 @@ test("a design asks for what only the user can say", () => {
   assert.equal(asksText(design({ requirements: [] })), "what it has to do");
   assert.equal(asks(design({ to_review: 2 })), 1);
   assert.equal(asksText(design({ to_review: 2, assumptions: ["R1"] })), "revision 2, 1 assumption");
+});
+
+test("what JobView tested never looks like what Claude reports", () => {
+  const ways = (["passed", "failed", "assumed"] as const).flatMap((outcome) => (["jobview", "claude"] as const).map((by) => checkText({ outcome, by })));
+  const [own, told] = ways as [ReturnType<typeof checkText>, ReturnType<typeof checkText>];
+  assert.deepEqual([own.badge, own.who], ["Passed", "Tested by JobView"]);
+  assert.deepEqual([told.badge, told.who], ["Reported", "Claude says it passed"]);
+  assert.notEqual(own.look, told.look);
+  assert.deepEqual([undefined, "passed", "failed", "assumed"].map((outcome) => inTheWay({ outcome } as { outcome?: "passed" })), [true, false, true, false]);
 });
 
 test("a design order is about the parts whose making waits for it", () => {

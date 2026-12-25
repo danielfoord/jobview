@@ -1,5 +1,6 @@
 //! A version of a part's design files, and what the user said of it.
 
+use crate::check::Check;
 use crate::design::{is_kicad, is_model, is_step};
 use crate::order::Kind;
 use crate::values::{checked, date, inside, some_date};
@@ -24,6 +25,15 @@ pub struct Revision {
     #[serde(default)]
     pub comment: String,
     pub files: Vec<Kept>,
+    /// How the tests went on these files.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub checks: Vec<Check>,
+}
+
+impl Revision {
+    pub(crate) fn has_step(&self) -> bool {
+        self.files.iter().any(|f| is_step(Path::new(&f.file)))
+    }
 }
 
 /// Only the user gives one, in JobView's window.

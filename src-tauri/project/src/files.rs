@@ -35,8 +35,9 @@ const ORDERS: &str = "orders";
 const DESIGNS: &str = "designs";
 pub(crate) const MODELS: &str = "models";
 /// The newest that this reads. 2: a works order can have a `kind`, and a part a `material` or `bare_board`.
-/// 3: a part can have `fits`. 4: a part can have a design, with its revisions.
-const FORMAT: i64 = 4;
+/// 3: a part can have `fits`. 4: a part can have a design, with its revisions. 5: a revision can have checks, and the
+/// project a printer.
+const FORMAT: i64 = 5;
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

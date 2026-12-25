@@ -2,6 +2,7 @@
 
 use super::meant::{any_part, filled, live_part};
 use super::{Res, World, revisions};
+use crate::check::{Outcome, Printer, Test};
 use crate::designing::{Choice, Decision, Design, Finding, LETTERS, Requirement, number_in};
 use crate::order::Kind;
 use crate::{Project, State};
@@ -60,6 +61,15 @@ pub enum DesignEdit {
         /// All of them, by their paths in the design.
         files: Vec<String>,
     },
+    /// JobView runs again what it can test itself on the newest revision.
+    RunChecks {},
+    /// How a test went that JobView can't run, or why one is assumed.
+    ReportCheck {
+        test: Test,
+        outcome: Outcome,
+        /// How it was tested and what came of it, or why it is assumed.
+        says: String,
+    },
     /// Takes out a requirement, a finding or a decision that was a mistake.
     Remove {
         key: String,
@@ -84,6 +94,7 @@ pub(crate) fn start(p: &mut Project, now: &State, part: &str) -> Res<String> {
 pub(crate) fn change_all(p: &mut Project, now: &State, part: &str, changes: Vec<DesignEdit>, world: &impl World) -> Res<Vec<String>> {
     let part = &any_part(now, part)?.part;
     let kinds: Vec<_> = now.makers(&part.key).filter_map(|o| o.order.kind).collect();
+    let printer = p.about.printer.clone();
     let design = p.designs.iter_mut().find(|d| d.part == part.key).ok_or_else(|| format!("{} has no design yet. Start one first.", part.name))?;
     let of = changes.len();
     if of == 0 {
@@ -92,7 +103,7 @@ pub(crate) fn change_all(p: &mut Project, now: &State, part: &str, changes: Vec<
     let numbered = |n: usize, e: String| if of == 1 { e } else { format!("Change {} of {of}: {e}", n + 1) };
     // A number that this call took away isn't given to something else in it.
     let mut last = LETTERS.map(|l| keys(design).filter_map(|k| number_in(k, l)).max().unwrap_or(0));
-    changes.into_iter().enumerate().map(|(n, c)| change(design, c, &mut last, &kinds, world).map_err(|e| numbered(n, e))).collect()
+    changes.into_iter().enumerate().map(|(n, c)| change(design, c, &mut last, &Making { kinds: &kinds, printer: printer.as_ref() }, world).map_err(|e| numbered(n, e))).collect()
 }
 
 fn keys(d: &Design) -> impl Iterator<Item = &str> {
@@ -100,7 +111,14 @@ fn keys(d: &Design) -> impl Iterator<Item = &str> {
     requirements.chain(d.findings.iter().map(|f| f.key.as_str())).chain(d.decisions.iter().map(|x| x.key.as_str()))
 }
 
-fn change(d: &mut Design, change: DesignEdit, last: &mut [u32; 3], kinds: &[Kind], world: &impl World) -> Res<String> {
+/// How the part is made.
+pub(crate) struct Making<'a> {
+    /// Of the orders that make it.
+    pub kinds: &'a [Kind],
+    pub printer: Option<&'a Printer>,
+}
+
+fn change(d: &mut Design, change: DesignEdit, last: &mut [u32; 3], making: &Making, world: &impl World) -> Res<String> {
     let mut next = |of: usize| {
         last[of] += 1;
         format!("{}{}", LETTERS[of], last[of])
@@ -197,7 +215,9 @@ fn change(d: &mut Design, change: DesignEdit, last: &mut [u32; 3], kinds: &[Kind
             (x.why, x.decided_on) = (String::new(), None);
             Ok(format!("{} is open again: {} It was {was}.", x.key, x.question))
         }
-        DesignEdit::AddRevision { what, files } => revisions::add(d, &what, &files, kinds, world),
+        DesignEdit::AddRevision { what, files } => revisions::add(d, &what, &files, making, world),
+        DesignEdit::RunChecks {} => revisions::run_checks(d, making, world),
+        DesignEdit::ReportCheck { test, outcome, says } => revisions::report(d, test, outcome, &says, making, world),
         DesignEdit::Remove { key } => {
             let Some(key) = keys(d).find(|k| is(k, &key)).map(String::from) else {
                 return Err(format!("There is no {} in this design.", key.trim()));

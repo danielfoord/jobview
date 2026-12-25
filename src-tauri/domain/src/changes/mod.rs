@@ -21,6 +21,7 @@ pub use models::ModelRef;
 pub use orders::{Need, NewOrder, OrderChange};
 pub use parts::{NewPart, PartChange, Use};
 
+use crate::check::{Found, Printer, Test};
 use crate::rules::CORRECT_IT;
 use crate::values::NEAR;
 use crate::{Project, State};
@@ -48,11 +49,14 @@ pub trait World {
     /// Another once the contents of this file of the design change. An error if it can't be read.
     fn digest_of(&self, file: &str) -> Res<String>;
 
+    /// Runs those of the tests that this computer can, on these files of the design. The others are left out.
+    fn run(&self, tests: &[Test], files: &[String], printer: Option<&Printer>) -> Vec<(Test, Found)>;
+
     /// What a project comes to, with its files as they are now.
     fn state(&self, project: &Project) -> State;
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Change {
     Start {
@@ -173,6 +177,12 @@ pub enum Edit {
         order: String,
     },
     SetComments(Comments),
+    /// What prints are made on. A test whether they fit needs it.
+    SetPrinter {
+        name: String,
+        /// Width, depth and height, in mm.
+        size: [f64; 3],
+    },
     /// Links a file of the design, or copies any other into the project.
     AddModel {
         part: String,
@@ -274,6 +284,15 @@ fn edit(p: &mut Project, now: &State, edit: Edit, world: &impl World) -> Res<Str
         Edit::ChangeOrder(change) => orders::change_order(p, now, change),
         Edit::RemoveOrder { order } => orders::take_off(p, now, &order),
         Edit::SetComments(c) => comments::comment(p, now, c),
+        Edit::SetPrinter { name, size } => {
+            if size.iter().any(|s| !s.is_finite() || *s <= 0.0) {
+                return Err("A printer's width, depth and height are more than 0.".into());
+            }
+            let printer = Printer { name: filled(&name, "The printer's name")?, size };
+            let says = format!("Prints are made on: {printer}");
+            p.about.printer = Some(printer);
+            Ok(says)
+        }
         Edit::AddModel { part, path, names } => {
             let i = any_part(now, &part)?;
             Ok(format!("{}: {}", i.part.name, models::add_model(p, i, &path, names, world)?))

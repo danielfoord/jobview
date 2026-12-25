@@ -1,5 +1,6 @@
 //! Designing a part: what it has to do, what was learned, and what was decided. How far that is follows from it.
 
+use crate::check::{CheckView, needed};
 use crate::design::Disk;
 use crate::order::Kind;
 use crate::revision::{Revision, Verdict, lacking};
@@ -113,6 +114,7 @@ pub enum Phase {
     Research,
     Decisions,
     Model,
+    Checks,
     Review,
     /// The newest revision is, and its files are as they were then.
     Approved,
@@ -126,6 +128,7 @@ impl std::fmt::Display for Phase {
             Self::Research => "research",
             Self::Decisions => "decisions",
             Self::Model => "model",
+            Self::Checks => "checks",
             Self::Review => "review",
             Self::Approved => "approved",
         })
@@ -149,6 +152,8 @@ pub struct DesignView {
     pub changed: Vec<String>,
     /// What the newest revision lacks for the way that the part is made.
     pub lacks: Vec<&'static str>,
+    /// What has to be tested on the newest revision, and how that went.
+    pub checks: Vec<CheckView>,
     /// The number of the revision that waits for the user.
     pub to_review: Option<u32>,
 }
@@ -198,7 +203,7 @@ impl Design {
     }
 
     /// The first phase that isn't done, and what it needs.
-    fn stands(&self, changed: &[String], lacks: &[&str]) -> (Phase, Vec<String>) {
+    fn stands(&self, changed: &[String], lacks: &[&str], checks: &[CheckView]) -> (Phase, Vec<String>) {
         if let Some(open) = self.unsettled() {
             return open;
         }
@@ -206,10 +211,12 @@ impl Design {
             return (Phase::Model, vec![format!("The first revision, with {}", lacks.join(", "))]);
         };
         let n = last.number;
+        let untested: Vec<_> = checks.iter().filter_map(CheckView::missing).collect();
         match last.verdict {
             Some(Verdict::SentBack) => (Phase::Model, vec![format!("A new revision: {n} was sent back. {}", last.comment)]),
             _ if !changed.is_empty() => (Phase::Model, vec![format!("A new revision: since revision {n}, {} changed", changed.join(", "))]),
             _ if !lacks.is_empty() => (Phase::Model, vec![format!("A new revision: {n} lacks {}", lacks.join(", "))]),
+            _ if !untested.is_empty() => (Phase::Checks, untested),
             Some(Verdict::Approved) => (Phase::Approved, vec![]),
             None => (Phase::Review, vec![format!("The user's word on revision {n}")]),
         }
@@ -222,7 +229,8 @@ impl DesignView {
         let files = design.revisions.last().map_or(&[][..], |r| &r.files);
         let changed: Vec<_> = files.iter().filter(|f| disk.digests.get(&f.file) != Some(&f.digest)).map(|f| f.file.clone()).collect();
         let lacks = lacking(kinds, &files.iter().map(|f| f.file.as_str()).collect::<Vec<_>>());
-        let (phase, missing) = design.stands(&changed, &lacks);
+        let checks = design.revisions.last().map_or(vec![], |r| CheckView::all(&needed(kinds, r.has_step()), &r.checks));
+        let (phase, missing) = design.stands(&changed, &lacks, &checks);
         Self {
             phase,
             missing,
@@ -232,6 +240,7 @@ impl DesignView {
             to_review: design.revisions.last().filter(|_| phase == Phase::Review).map(|r| r.number),
             changed,
             lacks,
+            checks,
             design: design.clone(),
         }
     }

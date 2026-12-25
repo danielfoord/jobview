@@ -1,7 +1,7 @@
 //! What the tools say of a design, and the changes that `change_design` takes.
 
 use super::edits::one;
-use crate::project::{DesignView, Phase, Res, State};
+use crate::project::{DesignView, Phase, Res, State, Test};
 use serde_json::{Value, json};
 
 /// As a JSON schema: those of `DesignEdit`.
@@ -59,11 +59,27 @@ pub fn changes() -> Value {
         one("reopen", "Takes a decision back, so that the question is open again.", &["decision"], json!({ "decision": decision })),
         one(
             "add_revision",
-            "The design files as they are now, for the user to look at and approve or send back. Only once no question is open. It is refused if a file is missing that the way the part is made needs. Any later change to one of the files takes a new revision.",
+            "The design files as they are now, for the user to look at and approve or send back. Only once no question is open. It is refused if a file is missing that the way the part is made needs. Any later change to one of the files takes a new revision. JobView tests the files itself where it can, and says what is left: see run_checks and report_check.",
             &["what", "files"],
             json!({
                 "what": text("What changed since the one before, and why"),
                 "files": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "All of its files, by their paths from the design's folder: what it is drawn from and what comes out of that, such as lid.py, lid.step and lid.3mf" },
+            })
+        ),
+        one(
+            "run_checks",
+            "JobView tests the newest revision again, such as once the printer is known or KiCad is installed. For other files, add a revision instead.",
+            &[],
+            json!({})
+        ),
+        one(
+            "report_check",
+            "How a test of the newest revision went that JobView can't run itself. It is shown as what you say, not as tested by JobView. If the user has approved the revision already, they have to look at it again.",
+            &["test", "outcome", "says"],
+            json!({
+                "test": { "enum": Test::ALL, "description": Test::ALL.map(|t| format!("{}: {t}", json!(t).as_str().unwrap_or_default())).join(". ") },
+                "outcome": { "enum": ["passed", "failed", "assumed"], "description": "passed or failed only if you really tested it. assumed: it can't be tested, or it failed and there is a good reason to go on all the same" },
+                "says": text("How it was tested and what came of it, or why it is assumed"),
             })
         ),
         one("remove", "Takes out what was entered by mistake.", &["key"], json!({ "key": text("Of a requirement, a finding or a decision, such as R1") })),
@@ -99,8 +115,12 @@ pub fn whole(s: &State, part: &str) -> Res<Value> {
             .collect::<Vec<_>>()
     );
     v["changed_since"] = json!(d.changed);
+    v["checks"] = json!(d.checks);
     v["next"] = match d.phase {
         Phase::Model => json!("No question is open, so the part can be drawn. Then add_revision."),
+        Phase::Checks => json!(
+            "Something is wrong with the newest revision, or not tested yet: `checks` has what, and who said so. If a test failed, put the files right and add_revision. JobView can only test whether it fits the printer once change_list has set_printer: ask the user which one they have. What JobView can't test, test yourself and use report_check. Never report a test that you didn't do."
+        ),
         Phase::Review => json!("Ask the user to look at the revision in JobView's window, where only they can approve it or send it back."),
         Phase::Approved => json!(
             "The user has approved it, so the works orders that make it can start once nothing else holds them up. Don't change its files without a reason: that takes a new revision and a new approval."

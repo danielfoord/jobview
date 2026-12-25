@@ -63,7 +63,7 @@ An order without a kind still works, and only the rules for every order apply to
 
 ## Designing a part
 
-*New, but for requirements, findings, decisions, revisions, the phases that they need, and the page that shows them.* A user designs parts together with Claude: they talk in Claude Code, and JobView shows how far each design is and what it waits for. Claude writes through JobView's MCP server. JobView stays the only program that writes the project.
+*New, but for requirements, findings, decisions, revisions, checks, the phases that they need, and the page that shows them.* A user designs parts together with Claude: they talk in Claude Code, and JobView shows how far each design is and what it waits for. Claude writes through JobView's MCP server. JobView stays the only program that writes the project.
 
 | Thing | What it is | Example |
 |---|---|---|
@@ -88,7 +88,7 @@ An order without a kind still works, and only the rules for every order apply to
 | Trial piece | It was made and measured, and each assumption was settled. Skipped if the user says that none is needed |
 | Released | The approved revision's files are the part's design files |
 
-Until there are checks and trial pieces, a revision goes from Model straight to Review, and a design whose revision is approved is in the phase Approved.
+Until there are trial pieces, a design whose revision is approved is in the phase Approved.
 
 The phase is worked out, not stored, so it can go back: a new question makes a design wait for its answer again, and so does a file that changes after the approval. A failed trial leads to a new revision, which starts again at Model.
 
@@ -101,15 +101,23 @@ The phase is worked out, not stored, so it can go back: a new question makes a d
 15. **Must:** a revision has the files that its kind needs, see below, or it can't go to review. The kind is that of the orders that make the part. While none does, it needs something to look at.
 16. An assumption stays in sight until it is measured or the user accepts it.
 17. A print, solder or assemble order for a part with a design is held up until a revision is approved. A trial piece needs the approval too, but not the release.
-18. Each check says who ran it. What JobView tested itself and what Claude reports are never shown as the same.
+18. **Must:** each check says who ran it. What JobView tested itself and what Claude reports are never shown as the same. Claude can't report what JobView can test. If that failed, Claude can only mark it as assumed, with the reason, and what JobView found stays beside it.
 
 ### What each kind needs
 
 | Kind | Files | Checks |
 |---|---|---|
 | **Print** | The source it is drawn from, a STEP file with a name for each body, and a 3MF print file | The STEP file opens without errors, its bodies are closed and named, it fits the printer |
-| **Board** | A KiCad project with its schematic and board, and the files for the board's maker | KiCad's electrical and design rule checks, an `MPN` or value for each component |
+| **Board** | A KiCad project with its schematic and board, and the files for the board's maker | KiCad's electrical and design rules hold, an `MPN` or value for each component |
 | **Assembly** | The source and a STEP file of the whole, with a name for each part | Nothing runs into anything else, each name leads to a part |
+
+While no order makes the part, a STEP file has to open without errors, with closed bodies that have names.
+
+**Who runs a check.** JobView runs all of them but the two of an assembly that aren't about the STEP file itself: that nothing runs into anything else, and that each name leads to a part. It needs to know the printer for whether a print fits, and KiCad on the computer for its rules. What it can't run, Claude tests and reports.
+
+- **Closed:** each edge of a body has a face on both sides.
+- **A name:** one that a person gave, not one that a program made up, such as `Body001`. Several bodies of one product may share its name, unless that product is the whole file.
+- **Fits the printer:** each thing in the 3MF file, as it lies there or turned by a quarter. Where it goes on the plate is up to the slicer.
 
 The source is what gets edited: a script or a CAD file. The STEP file is exported from it, and both are kept. An STL file is no design file, since it has no names and no true curves.
 
@@ -124,7 +132,6 @@ The table above is data in the domain. Claude is told what it says, and JobView 
 
 ### Open
 
-- Which checks JobView runs itself. It can read STEP files already. KiCad's checks need KiCad on the computer.
 - How Claude Code learns that the user chose or approved something. At first the user says "continue".
 
 ## State
@@ -189,4 +196,4 @@ Each program knows its own names. A design file connects them to a part.
 
 ## Not in the model yet
 
-Printers, spools and what is left on them, and the result of a print. They belong to [taking a print order to a printer](https://github.com/danielfoord/jobview/issues/41).
+More than one printer, spools and what is left on them, and the result of a print. They belong to [taking a print order to a printer](https://github.com/danielfoord/jobview/issues/41).

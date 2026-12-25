@@ -1,6 +1,7 @@
 //! A project: everything needed to make one thing.
 
 use crate::changes::{Res, filled};
+use crate::check::Printer;
 use crate::design::ModelFile;
 use crate::designing::Design;
 use crate::order::Order;
@@ -24,6 +25,9 @@ pub struct About {
     /// The highest number that a works order ever had, so that none is used again.
     #[serde(default)]
     pub last_order: i64,
+    /// None if nobody said what it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub printer: Option<Printer>,
 }
 
 /// All that is kept. What it comes to is worked out: `State`.

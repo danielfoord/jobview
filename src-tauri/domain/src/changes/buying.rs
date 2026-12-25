@@ -28,7 +28,7 @@ impl Quote {
     }
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Bought {
     pub part: String,

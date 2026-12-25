@@ -165,7 +165,7 @@ fn tools() -> Value {
         ),
         tool(
             "change_design",
-            "Record what a design is based on: requirements, findings and decisions, and add revisions of its files. The changes are made in order, all of them or none if one is refused. New ones are numbered R1, F1, D1 and so on. It gives what each did, and how the design stands.",
+            "Record what a design is based on: requirements, findings and decisions, add revisions of its files, and say how their tests went. The changes are made in order, all of them or none if one is refused. New ones are numbered R1, F1, D1 and so on. It gives what each did, and how the design stands.",
             json!({ "part": part, "changes": { "type": "array", "minItems": 1, "items": { "oneOf": designs::changes() } } }),
             &["part", "changes"],
             false
@@ -560,7 +560,7 @@ fn overview(s: &State) -> Value {
         .collect();
     let git = crate::git::view(Path::new(&s.project));
     json!({
-        "project": s.name, "folder": s.project, "design_folder": s.design,
+        "project": s.name, "folder": s.project, "design_folder": s.design, "printer": s.printer,
         "orders": { "waiting": of(Status::Waiting).count(), "ready": of(Status::Ready).count(), "started": of(Status::Started).count(), "done": of(Status::Done).count() },
         "ready": of(Status::Ready).map(|o| brief(s, o)).collect::<Vec<_>>(),
         "started": of(Status::Started).map(|o| brief(s, o)).collect::<Vec<_>>(),
@@ -779,7 +779,7 @@ mod tests {
                 Some("string") => json!("x"),
                 Some("number" | "integer") => json!(1),
                 Some("boolean") => json!(true),
-                Some("array") => json!([sample(&of["items"])]),
+                Some("array") => vec![sample(&of["items"]); of["maxItems"].as_u64().unwrap_or(1) as usize].into(),
                 Some("object") => of["properties"].as_object().unwrap().iter().map(|(k, v)| (k.clone(), sample(v))).collect::<serde_json::Map<_, _>>().into(),
                 _ => panic!("{of}"),
             }
@@ -794,7 +794,7 @@ mod tests {
             // Serde names every field it knows when it meets one that it doesn't.
             whole["nonsense"] = json!(1);
             let e = read(vec![whole.clone()]).unwrap_err();
-            let known = e.split("expected ").nth(1).unwrap().split('`').skip(1).step_by(2).map(String::from).collect::<std::collections::BTreeSet<_>>();
+            let known = e.split("expected ").nth(1).unwrap_or_default().split('`').skip(1).step_by(2).map(String::from).collect::<std::collections::BTreeSet<_>>();
             let told = one["properties"].as_object().unwrap().keys().filter(|k| *k != "do").cloned().collect();
             assert_eq!(known, told, "{}", one["properties"]["do"]);
             let needed: serde_json::Map<_, _> = one["required"].as_array().unwrap().iter().map(|k| (k.as_str().unwrap().to_string(), whole[k.as_str().unwrap()].clone())).collect();

@@ -34,6 +34,11 @@ pub use jobview_domain::*;
 
 use std::path::Path;
 
+/// What is to be soldered to a KiCad board. None if the file isn't one, or can't be read.
+pub fn components_on(board: &Path) -> Option<std::sync::Arc<Vec<Component>>> {
+    kicad::components(board, &version(&std::fs::metadata(board).ok()?))
+}
+
 /// What a project comes to. `folder`: where it is.
 pub fn state(project: &Project, folder: &Path) -> State {
     State::of(project, &disk::look(project, folder))

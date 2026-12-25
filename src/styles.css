@@ -233,6 +233,7 @@ main { flex: 1; min-width: 0; background: var(--panel); container-type: inline-s
 /* As the dots in the list: a ring, and filled. */
 .badge.ready { color: var(--on-text); background: none; box-shadow: inset 0 0 0 1px var(--on-line); }
 .badge.started { color: var(--on-text); background: var(--on); }
+.badge.wrong { color: var(--bad); background: none; box-shadow: inset 0 0 0 1px var(--bad); }
 .badge.done { color: var(--good); background: var(--good-soft); }
 .list .head { position: sticky; top: 0; z-index: 2; background: var(--panel-2); border-bottom: 1px solid var(--line); }
 .order-list li { display: flex; align-items: baseline; gap: 8px; padding: 4px 12px 5px 10px; }
@@ -341,6 +342,9 @@ main.designs:has(.revision) .col { overflow: visible; }
 .files { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 8px 12px 0; }
 .revision > form { padding: 8px 12px 6px; }
 .revision p + p { margin-top: 2px; }
+.checks { margin-top: 8px; border-top: 1px solid var(--line); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.checks .who { flex: none; }
+.checks .badge { min-width: 68px; text-align: center; }
 .earlier { border-top: 1px solid var(--line); padding-top: 4px; }
 .phases { display: flex; flex: none; gap: 1px; border-bottom: 1px solid var(--line); }
 .phases li { flex: 1; min-width: 0; padding: 5px 12px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--muted); box-shadow: inset 0 3px 0 var(--hover); }
