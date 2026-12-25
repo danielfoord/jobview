@@ -63,7 +63,7 @@ An order without a kind still works, and only the rules for every order apply to
 
 ## Designing a part
 
-*New, but for requirements, findings, decisions, revisions, checks, the phases that they need, and the page that shows them.* A user designs parts together with Claude: they talk in Claude Code, and JobView shows how far each design is and what it waits for. Claude writes through JobView's MCP server. JobView stays the only program that writes the project.
+*New are only the trial piece and the release.* A user designs parts together with Claude: they talk in Claude Code, and JobView shows how far each design is and what it waits for. Claude writes through JobView's MCP server. JobView stays the only program that writes the project.
 
 | Thing | What it is | Example |
 |---|---|---|
@@ -125,9 +125,9 @@ The source is what gets edited: a script or a CAD file. The STEP file is exporte
 
 The table above is data in the domain. Claude is told what it says, and JobView checks the result against it, so the two can't differ.
 
-1. **Guides come with JobView**, one for each phase and one for each kind: what to produce, in which format, and what to ask the user. For example: never guess a size, take it from the maker's drawing or list it as not known.
-2. **Claude gets the right one when it needs it.** Each answer from the MCP server about a design has the phase, what is missing, and the guide for it. So it doesn't depend on Claude remembering a long text from the start.
-3. **A project adds its own rules** in a file in the project folder, such as its printer, wall thickness, colours and font. They come with the guide, and win where they are stricter. They can't switch off a rule marked **must**.
+1. **[Guides](../src-tauri/src/guide) come with JobView**, one for each phase and one for each kind: what to produce, in which format, and what to ask the user. For example: never guess a size, take it from the maker's drawing or list it as not known.
+2. **Claude gets the right one when it needs it.** Each answer from the MCP server about one design has the phase, what is missing, and the guide for it, with the files and checks from the table. So it doesn't depend on Claude remembering a long text from the start.
+3. **A project adds its own rules** in `design-rules.md` in the project folder, such as its wall thickness, colours and font. JobView passes them on as they are, and never writes them. The printer is in the project itself, since a check needs it. They come with the guide, and win where they are stricter. They can't switch off a rule marked **must**.
 4. **JobView refuses what doesn't fit**, and says why. A guide can be ignored, a refusal can't.
 
 ### Open
