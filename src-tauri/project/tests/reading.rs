@@ -3,7 +3,7 @@
 mod common;
 
 use common::Repository;
-use jobview_project::{Find, PartState, Wait, near, read};
+use jobview_project::{Component, Find, PartState, Wait, near, read};
 
 #[test]
 fn a_file_of_the_design_leads_to_its_project() {
@@ -26,6 +26,29 @@ fn the_state_says_what_waits_and_what_is_wrong() {
     assert!(r.state().problems.iter().any(|p| p.text.contains("makes `knob`, which isn't in the parts list")));
     r.change("work/parts.toml", "key = \"handle\"", "key = 5");
     assert!(read(&r.0.join("work")).unwrap_err().starts_with("parts.toml, line "));
+}
+
+#[test]
+fn a_component_is_the_part_with_its_number_or_its_value_and_footprint() {
+    let r = Repository::new();
+    r.change("work/parts.toml", "key = \"Resistor 330 Ω, 0603\"", "key = \"Resistor 330 Ω, 0603\"\nfits = [{ value = \"330\", footprint = \"lib:R_0603\" }]");
+    r.board("sensor", &[["U1", "Weather", "lib:TH", "TH-1"], ["R1", "330", "lib:R_0603", ""], ["R2", "330", "lib:R_0603", ""], ["X1", "?", "lib:X", ""]]);
+    let state = r.state();
+    let is = |value: &str, footprint: &str, mpn: &str| {
+        let c = Component { reference: "X".into(), value: value.into(), footprint: footprint.into(), mpn: mpn.into() };
+        state.part_on_board(&c).map(|i| i.part.key.clone())
+    };
+    assert_eq!(is("Weather", "lib:TH", "TH-1").as_deref(), Some("TH-1"));
+    assert_eq!(is("330", "lib:R_0603", "").as_deref(), Some("Resistor 330 Ω, 0603"));
+    assert_eq!(is("330", "lib:R_0603", "ANY-330R").as_deref(), Some("Resistor 330 Ω, 0603"), "who made it doesn't matter");
+    assert_eq!([is("330", "lib:R_0402", ""), is("10k", "lib:R_0603", ""), is("", "lib:X", "")], [None, None, None]);
+    let board = state.parts.iter().find(|i| i.part.key == "sensor-board").unwrap().on_board.as_ref().unwrap();
+    let all: Vec<_> = board.iter().map(|b| (b.references.join("+"), b.parts.first().map(String::as_str))).collect();
+    assert_eq!(all, [("R1+R2".into(), Some("Resistor 330 Ω, 0603")), ("U1".into(), Some("TH-1")), ("X1".to_string(), None)]);
+    // A file that is only half written says nothing.
+    r.write("boards/sensor.kicad_pcb", "(kicad_pcb (footprint \"lib:X\"");
+    let state = r.state();
+    assert!(state.parts.iter().all(|i| i.on_board.is_none()) && state.problems.is_empty());
 }
 
 #[test]

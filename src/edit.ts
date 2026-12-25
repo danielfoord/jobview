@@ -1,5 +1,5 @@
 import * as api from "./api.ts";
-import { type Fields, changedOrder, changedPart, newOrder, newPart, orderParts, retirement } from "./edits.ts";
+import { type Fields, changedOrder, changedPart, newOrder, newPart, orderParts, retirement, writeFits } from "./edits.ts";
 import { Html, type Value, html, money, orderNumber, plural } from "./format.ts";
 import type { Edit, Order, State } from "./types.ts";
 import { KIND } from "./work.ts";
@@ -213,7 +213,8 @@ export function openPart(key: string | null): void {
     ${wide("Name", "name", i?.name, html`required`)}
     ${i?.made ? stagesAs(i.category) : html`${field("Kind", "category", i?.category, html`list="edit-kinds" required`)}${bought}`}
     ${!i?.made && field("Don't order before", "gate", gate, html`list="edit-orders" placeholder="any time"`)}
-    ${!i?.made && html`<label class="check wide"><input type="checkbox" name="bare_board" ${i?.bare_board && html`checked`} /> It is a bare circuit board, without its components</label>${options("edit-materials", [...new Set(["PLA", "PETG", ...parts.map((x) => x.material).filter(Boolean)])])}`}
+    ${!i?.made && html`<label class="check wide"><input type="checkbox" name="bare_board" ${i?.bare_board && html`checked`} /> It is a bare circuit board, without its components</label>
+      <label class="wide">Fits on a circuit board, if it has no part number there: one a line, a value and a footprint <textarea name="fits" rows="2" placeholder="10k Resistor_SMD:R_0603_1608Metric">${writeFits(i?.fits)}</textarea></label>${options("edit-materials", [...new Set(["PLA", "PETG", ...parts.map((x) => x.material).filter(Boolean)])])}`}
     ${!i && html`${field("Price of a pack, £", "price", "", html`inputmode="decimal" placeholder="unknown"`)}${field("Shop", "shop")}${wide("Link", "url", "", html`placeholder="https://"`)}
       ${rows("use", "Works orders that take it", ["Works order", "Quantity"], [useRow()])}${comments}`}
     ${options("edit-kinds", kinds)}${orderOptions(!i)}`,

@@ -24,6 +24,7 @@ export function partDetail(i: Part): Html {
       ${i.mpn && html`<div><dt>Part number</dt><dd>${i.mpn}</dd></div>`}
       ${i.material && html`<div><dt>Material</dt><dd>${i.material}</dd></div>`}
       ${i.bare_board && html`<div><dt>Bare board</dt><dd>Yes</dd></div>`}
+      ${i.fits && html`<div><dt>Fits on a board</dt><dd>${i.fits.map((f) => html`<div>${f.value} ${footprint(f)}</div>`)}</dd></div>`}
       ${!i.retired && html`<div><dt>Needed</dt><dd>${amount(i.needed || (i.trial || i.key === project.state.root ? 1 : 0), i.unit)}</dd></div>`}
       <div><dt>${i.made ? "Made and free" : "Here and free"}</dt><dd>${amount(i.free, i.unit)}</dd></div>
       ${coming(i) > 0 && html`<div><dt>On its way</dt><dd>${amount(coming(i), i.unit)}</dd></div>`}
@@ -31,6 +32,7 @@ export function partDetail(i: Part): Html {
     </dl>
     ${commentsCard({ part: i.key }, i.comments)}
     ${i.made && html`<section><div class="head"><span>Made by</span></div><ul class="rows">${makers(i.key).map((o) => html`<li><span class="grow">${orderLink(o)}</span>${badge(o.status)}</li>`)}</ul></section>`}
+    ${i.on_board && html`<section><div class="head"><span>On the board</span></div><ul class="rows">${i.on_board.map((b) => html`<li><span class="grow">${b.parts.length ? b.parts.map((k) => html`<div>${partLink(project.parts.get(k)!)}</div>`) : html`<div class="bad">Unknown: ${b.mpn || b.value} ${footprint(b)}</div>`}<span class="muted">${b.references.join(", ")}</span></span><span class="muted">${b.references.length}</span></li>`)}</ul></section>`}
     ${!i.made && !i.released && i.packs_to_buy > 0 && html`<p class="note warn">Don't order yet. First finish ${project.orders.has(i.do_not_order_before!) ? orderLink(orderOf(i.do_not_order_before!)) : gateName(i)}.</p>`}
     ${!i.made && html`
       ${sourcesSection(i)}
@@ -45,6 +47,9 @@ export function partDetail(i: Part): Html {
       <span>${!p.arrived_on && html`<button class="small" data-arrive="${p.id}">It arrived</button> `}<button class="small" data-unbuy="${p.id}">Remove</button></span></li>`)}</ul></section>`}
     ${uses.length > 0 && html`<section><div class="head"><span>Used in</span></div><ul class="rows">${uses.map((o) => html`<li><span class="grow">${orderLink(o)}</span><span class="muted">${amount(o.parts[i.key] ?? o.needs[i.key]!, i.unit)}</span>${(o.status === "waiting" || o.status === "ready") && html`<button class="small" data-edit-parts="${o.key}" title="Change how many it takes">Change…</button>`}</li>`)}</ul></section>`}`;
 }
+
+/** Without its library. */
+const footprint = (f: { footprint: string }) => html`<span class="muted" title="${f.footprint}">${f.footprint.split(":").pop()!}</span>`;
 
 const CURRENCIES = ["GBP", "EUR", "USD", "AUD", "CAD", "CHF", "CNY", "JPY"];
 

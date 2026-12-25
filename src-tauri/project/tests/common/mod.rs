@@ -54,6 +54,12 @@ impl Repository {
         self.write(name, &text.replacen(from, to, 1));
     }
 
+    /// A board with these on it: reference, value, footprint and part number.
+    pub fn board(&self, name: &str, on: &[[&str; 4]]) {
+        let one = |[r, v, f, m]: &[&str; 4]| format!("(footprint \"{f}\" (property \"Reference\" \"{r}\") (property \"Value\" \"{v}\") (property \"MPN\" \"{m}\"))\n");
+        self.write(&format!("boards/{name}.kicad_pcb"), &format!("(kicad_pcb (version 20260206)\n{})", on.iter().map(one).collect::<String>()));
+    }
+
     pub fn state(&self) -> State {
         read(&self.0.join("work")).unwrap()
     }

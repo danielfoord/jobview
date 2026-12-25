@@ -3,7 +3,7 @@
 use crate::boards::board_of;
 use crate::copies::outdated;
 use crate::files::{MODELS, design, version};
-use crate::step;
+use crate::{kicad, step};
 use jobview_domain::{Disk, OnDisk, Project, is_kicad};
 use std::fs::{canonicalize, metadata};
 use std::path::{Path, PathBuf};
@@ -26,6 +26,12 @@ pub fn look(p: &Project, folder: &Path) -> Disk {
         // Only where somebody is looked for by name: the files can be large.
         if there.names.is_none() && !f.parts.is_empty() {
             there.names = step::names(&path, &there.version);
+        }
+        if let Some(board) = there.board.clone().filter(|b| !disk.components.contains_key(b))
+            && let Ok(meta) = metadata(&board)
+            && let Some(all) = kicad::components(Path::new(&board), &version(&meta))
+        {
+            disk.components.insert(board, all);
         }
     }
     for file in p.orders.iter().map(|o| &o.file).filter(|f| !f.is_empty()) {

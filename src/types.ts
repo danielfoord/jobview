@@ -20,6 +20,10 @@ export interface Part {
   material: string;
   /** A circuit board without its components. */
   bare_board: boolean;
+  /** Which components on a circuit board it is, if they have no part number there. Left out if none. */
+  fits?: Fit[];
+  /** Of a circuit board: what is soldered to it. */
+  on_board: OnBoard[] | null;
   category: string;
   mpn: string;
   unit: string;
@@ -156,7 +160,6 @@ export interface Start {
   recent: Recent[];
 }
 
-/** A project that was open: src-tauri/src/settings.rs */
 /** What another app asks to be shown, by a `jobview://` link. */
 export interface Link {
   project: string;
@@ -168,6 +171,23 @@ export interface Link {
   order: string | null;
 }
 
+/** A component on a circuit board: its footprint, and its value if that matters. */
+export interface Fit {
+  value?: string;
+  footprint: string;
+}
+
+/** Components of a board that are the same part, or that nobody knows and look the same. */
+export interface OnBoard {
+  references: string[];
+  value: string;
+  footprint: string;
+  mpn: string;
+  /** The keys of the parts it can be: one if all is well. */
+  parts: string[];
+}
+
+/** A project that was open: src-tauri/src/settings.rs */
 export interface Recent {
   path: string;
   /** Empty if it isn't known. */
@@ -238,10 +258,10 @@ export interface Need {
 /** Changes to the list itself: src-tauri/domain/src/changes. What is left out stays as it is. */
 export type Edit =
   | {
-      do: "add_part"; name: string; made?: boolean; category: string; mpn?: string; unit?: string; pack?: number; material?: string; bare_board?: boolean; comments?: string; do_not_order_before?: string | null;
+      do: "add_part"; name: string; made?: boolean; category: string; mpn?: string; unit?: string; pack?: number; material?: string; bare_board?: boolean; fits?: Fit[]; comments?: string; do_not_order_before?: string | null;
       price?: number | null; shop?: string; url?: string; orders?: { order: string; quantity: number }[];
     }
-  | { do: "change_part"; part: string; name?: string; category?: string; mpn?: string; unit?: string; pack?: number; material?: string; bare_board?: boolean; do_not_order_before?: string | null }
+  | { do: "change_part"; part: string; name?: string; category?: string; mpn?: string; unit?: string; pack?: number; material?: string; bare_board?: boolean; fits?: Fit[]; do_not_order_before?: string | null }
   | { do: "retire_part"; part: string; replaced_by?: string; each?: number }
   | { do: "bring_back_part"; part: string }
   | { do: "set_order_parts"; order: string; parts: Need[] }

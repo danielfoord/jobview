@@ -21,6 +21,7 @@ mod copies;
 mod disk;
 mod files;
 mod find;
+mod kicad;
 mod step;
 
 pub use boards::board_of;

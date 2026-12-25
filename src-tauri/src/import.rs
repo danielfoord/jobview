@@ -370,6 +370,7 @@ impl Old {
                 shared: i.shared,
                 material: String::new(),
                 bare_board: false,
+                fits: vec![],
                 category: i.category.clone(),
                 mpn: i.mpn.clone(),
                 unit: i.unit.clone(),
