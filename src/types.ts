@@ -157,6 +157,17 @@ export interface Start {
 }
 
 /** A project that was open: src-tauri/src/settings.rs */
+/** What another app asks to be shown, by a `jobview://` link. */
+export interface Link {
+  project: string;
+  name: string;
+  /** It is the project that is open. */
+  open: boolean;
+  /** Their keys. At most one of the two. */
+  part: string | null;
+  order: string | null;
+}
+
 export interface Recent {
   path: string;
   /** Empty if it isn't known. */

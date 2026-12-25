@@ -4,7 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { type Model, readModel } from "./model.ts";
-import type { Change, Claude, Commit, Edit, Git, ModelFile, Moved, Preview, Start, State } from "./types.ts";
+import type { Change, Claude, Commit, Edit, Git, Link, ModelFile, Moved, Preview, Start, State } from "./types.ts";
 
 /** In a browser, `npm run browser` answers in place of the app. */
 async function answer(body: object): Promise<Response> {
@@ -159,4 +159,18 @@ export const hasMenu = () => isTauri() && navigator.platform.startsWith("Mac");
 /** Calls `run` when another program, such as Claude Code, has changed something. */
 export function onChange(run: () => void): void {
   if (isTauri()) void listen("changed", run);
+}
+
+/** What the last link from another app asks for, once. A browser has it in its address: `?link=jobview://open…`. */
+export async function asked(): Promise<Link | null> {
+  if (isTauri()) return invoke("asked");
+  const url = fromAddress("link");
+  if (!url) return null;
+  history.replaceState(null, "", "/");
+  return JSON.parse(await ask({ command: "asked", url }));
+}
+
+/** Calls `run` when there is a link to ask for. */
+export function onLink(run: () => void): void {
+  if (isTauri()) void listen("link", run);
 }

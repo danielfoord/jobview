@@ -5,6 +5,7 @@ import * as api from "./api.ts";
 import "./commands.ts";
 import { $, detail } from "./dom.ts";
 import "./input.ts";
+import * as links from "./links.ts";
 import { start } from "./session.ts";
 
 // The widths of the panes, kept.
@@ -35,3 +36,4 @@ function unexpected(e: unknown): void {
 }
 
 await start();
+await links.start();

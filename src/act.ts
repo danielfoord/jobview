@@ -8,7 +8,8 @@ import { today } from "./format.ts";
 import { drawNav, drawStatus } from "./frame.ts";
 import { partOf, project, take } from "./project.ts";
 import type { Change, ModelFile } from "./types.ts";
-import { chosen, past, ui } from "./ui.ts";
+import { chosen, filter, open, past, ui } from "./ui.ts";
+import { wayTo } from "./work.ts";
 
 /** Reads how the project stands in git. Nobody waits for it. */
 export async function lookAtGit(): Promise<void> {
@@ -78,6 +79,14 @@ export function go(to: { page?: string; openOrder?: string | null; selected?: st
 }
 
 export const goTo = (order: string, remember = true) => go({ page: "orders", openOrder: order }, remember);
+
+/** Shows a part in the list that it is in: what is made in the bill of materials, folded out as far as it, and the rest in Buying. */
+export function showPart(key: string): void {
+  ui.search = "";
+  if (partOf(key).made) wayTo(project.state.lines, [project.state.root, ...project.state.parts.filter((i) => i.trial).map((i) => i.key)], key).forEach((at) => open.add(at));
+  else filter.buying = "all";
+  go({ page: partOf(key).made ? "bom" : "buying", selected: key });
+}
 
 export function back(): void {
   const to = past.pop();
