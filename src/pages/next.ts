@@ -1,11 +1,11 @@
 // What's next: the works orders to do and the parts to buy.
 
 import { Html, html, money, orderNumber, plural, type Value } from "../format.ts";
-import { and, card, deliveries, lacks, none, orderLink, packs, partLink, quote, sourceBadge, stepRow, thumb } from "../pieces.ts";
+import { and, asking, card, designLink, deliveries, lacks, none, orderLink, packs, partLink, quote, sourceBadge, stepRow, thumb } from "../pieces.ts";
 import { project } from "../project.ts";
 import { about } from "../screen.ts";
 import type { Order, Part, Status } from "../types.ts";
-import { isForeign, nextSteps, shopping, total } from "../work.ts";
+import { asksText, isForeign, nextSteps, shopping, total } from "../work.ts";
 
 export function next(): Html {
   const all = [...project.orders.values()];
@@ -33,6 +33,7 @@ export function next(): Html {
     </dl>
     <div class="cols">
       <div class="col">
+        ${asking().length > 0 && card("Waits for you", html`<ul class="rows">${asking().map((d) => html`<li data-design="${d.part}">${thumb(project.parts.get(d.part))}<span class="grow">${designLink(d)}${d.decisions.filter((x) => d.to_settle.includes(x.key)).map((x) => html`<br /><span class="muted">${x.question}</span>`)}</span><span class="muted">${asksText(d)}</span></li>`)}</ul>`, html`<span class="plain">Designs</span>`)}
         ${is("started").length > 0 && card("In progress", is("started").map((o) => html`<ul class="rows">${row(o, `${o.steps.filter((s) => s.done).length} of ${plural(o.steps.length, "step")}`)}</ul><ol class="steps" aria-label="Next steps of ${orderNumber(o.number)}">${nextSteps(o.steps).map((n) => stepRow(o, n))}</ol>`))}
         ${card("Ready to start", is("ready").length ? html`<ul class="rows">${is("ready").map((o) => row(o, o.stage))}</ul>` : none(all.length ? "Nothing. Everything left waits for parts or other orders." : "No works orders yet. Add the first one in Works orders."))}
         ${waiting.length > 0 && card("Waiting for parts", html`<ul class="rows">${waiting.map(({ o, buy, coming }) => row(o, and(buy.length > 0 && named(buy), coming.length > 0 && `${named(coming)} on the way`)))}</ul>`)}

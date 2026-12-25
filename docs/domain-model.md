@@ -63,11 +63,11 @@ An order without a kind still works, and only the rules for every order apply to
 
 ## Designing a part
 
-*New, but for requirements, findings, decisions and the phases that they need.* A user designs parts together with Claude: they talk in Claude Code, and JobView shows how far each design is and what it waits for. Claude writes through JobView's MCP server. JobView stays the only program that writes the project.
+*New, but for requirements, findings, decisions, the phases that they need, and the page that shows them.* A user designs parts together with Claude: they talk in Claude Code, and JobView shows how far each design is and what it waits for. Claude writes through JobView's MCP server. JobView stays the only program that writes the project.
 
 | Thing | What it is | Example |
 |---|---|---|
-| **Design** | The work of designing one made part. A `design` order asks for it | Lit button |
+| **Design** | The work of designing one made part. A `design` order asks for it: one that the making of the part waits for | Lit button |
 | **Phase** | How far a design is. Not a *stage*, which groups works orders | Checks |
 | **Requirement** | What the part has to do, with its source. Without a source it is an assumption | Cap 15.2 mm wide, from the panel's photo |
 | **Finding** | What was learned, and from where | The switch needs a hole of 14 mm |
@@ -89,6 +89,8 @@ An order without a kind still works, and only the rules for every order apply to
 | Released | The approved revision's files are the part's design files |
 
 The phase is worked out, not stored, so it can go back: a new question makes a design wait for its answer again. A failed trial leads to a new revision, which starts again at Model.
+
+**What waits for the user** is worked out too: each open question that has options, each assumption, and what the part has to do while there is no requirement. A question without options, or a finding without an answer, waits for whoever researches it.
 
 ### Rules
 

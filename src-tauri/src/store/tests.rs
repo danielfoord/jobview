@@ -847,6 +847,7 @@ fn a_design_has_a_file_of_its_own() {
     assert!(project::is_own("designs/box.toml") && !project::is_own("designs/notes.md"), "it is committed with the rest");
     let d = &s.state().unwrap().designs[0];
     assert_eq!((d.design.part.as_str(), d.phase.to_string(), &d.assumptions[..], d.missing.len()), ("box", "research".into(), &["R2".to_string()][..], 1));
+    assert!(d.to_settle.is_empty(), "D1 is decided, and D2 has no options to choose from");
     assert_eq!(d.design.requirements[0].text, "It holds four\nscrews");
     assert_eq!(d.design.decisions[0].decided_on.as_deref(), Some(today().as_str()));
 
@@ -911,6 +912,7 @@ fn a_design_is_corrected() {
         ]
     );
     let d = &d.state.designs[0];
+    assert_eq!(d.to_settle, ["D1"]);
     assert_eq!((d.phase.to_string(), d.missing.len(), d.assumptions.len(), d.not_known.len()), ("decisions".into(), 2, 0, 0));
     assert!(!text(&s, "designs/box.toml").contains("It stacks"));
 }

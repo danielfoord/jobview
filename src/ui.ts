@@ -6,6 +6,8 @@ export const ui = {
   page: "next",
   /** The works order that is showing. */
   openOrder: null as string | null,
+  /** The part whose design is showing. */
+  openDesign: null as string | null,
   /** The part in the panel at the side. */
   selected: null as string | null,
   /** Which of its rows is meant, if the part is in several places. */
@@ -18,12 +20,14 @@ export const ui = {
   searching: null as string | null,
   /** The comments that are being written, and what they were. */
   commenting: null as { of: { order: string } | { part: string }; was: string; text: string } | null,
+  /** What is being written in a design: why an option is chosen, or a requirement. A new one has no key. */
+  designing: null as { part: string; key: string; chosen: string; text: string; source: string } | null,
   /** Asked once whether to remove this model file. */
   removing: null as string | null,
 };
 
 /** Where the user came from. */
-export const past: { page: string; openOrder: string | null; selected: string | null }[] = [];
+export const past: { page: string; openOrder: string | null; openDesign: string | null; selected: string | null }[] = [];
 export const filter: Record<string, string> = { orders: "all", kind: "all", buying: "buy" };
 
 /** What is folded out in the bill of materials. */
@@ -48,4 +52,4 @@ export const opened = new Set<string>();
 export const docked = () => ui.page === "buying" || ui.page === "bom";
 
 /** The part that commands are about. */
-export const current = () => ui.selected ?? (ui.page === "orders" && ui.openOrder ? project.orders.get(ui.openOrder)?.makes : null) ?? null;
+export const current = () => ui.selected ?? (ui.page === "orders" && ui.openOrder ? project.orders.get(ui.openOrder)?.makes : ui.page === "designs" ? ui.openDesign : null) ?? null;

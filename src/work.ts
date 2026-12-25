@@ -1,10 +1,28 @@
 // What the pages say about works orders, ticked parts and recent projects, in words. No page is needed for it: see work.test.ts.
 import { day, orderNumber, plural, sum, today } from "./format.ts";
-import type { Part, Kind, Order, Recent, Status } from "./types.ts";
+import type { Design, Part, Phase, Kind, Order, Recent, Status } from "./types.ts";
 
 export const STATUS: Record<Status, string> = { waiting: "Waiting", ready: "Ready", started: "Started", done: "Done" };
 
 export const KIND: Record<Kind, string> = { decide: "Decide", design: "Design", print: "Print", solder: "Solder", assemble: "Assemble", check: "Check" };
+
+export const PHASE: Record<Phase, string> = { requirements: "Requirements", research: "Research", decisions: "Decisions", model: "Model" };
+
+/** How much of a design only the user can say: which option, whether an assumption is right, and what it is all for. */
+export const asks = (d: Design) => d.to_settle.length + d.assumptions.length + (d.requirements.length ? 0 : 1);
+export const asksText = (d: Design) =>
+  [d.to_settle.length && plural(d.to_settle.length, "question"), d.assumptions.length && plural(d.assumptions.length, "assumption"), !d.requirements.length && "what it has to do"].filter(Boolean).join(", ");
+
+type Way = Pick<Order, "key" | "kind" | "makes" | "after">;
+
+/** The orders to design a part: those that the making of it waits for. */
+export function designOrders<O extends Way>(part: string, all: O[]): O[] {
+  const first = new Set(all.filter((o) => o.makes === part).flatMap((o) => o.after));
+  return all.filter((o) => o.kind === "design" && first.has(o.key));
+}
+
+/** The parts that an order is about the design of: what waits for it makes them. Of any other order, what it makes. */
+export const designedIn = (o: Way, all: Way[]) => [...new Set((o.kind === "design" ? all.filter((l) => l.after.includes(o.key)) : [o]).flatMap((l) => l.makes ?? []))];
 
 /** The places of the steps to show in short: the last one that is ticked, and the next three. */
 export function nextSteps(steps: Order["steps"]): number[] {

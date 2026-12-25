@@ -731,6 +731,7 @@ mod tests {
             { "do": "add_decision", "question": "One gap or three?", "options": [{ "name": "One gap", "about": "Easier to print" }, { "name": "Three" }] },
         ]))
         .unwrap();
+        assert_eq!(v["to_settle"], json!(["D1"]));
         assert_eq!((stands(&v), &v["not_known"]), (("decisions".into(), vec!["D1 One gap or three? Nothing chosen yet".into()]), &json!(["F2"])));
         let v = change(json!([{ "do": "decide", "decision": "D1", "chosen": "one gap", "why": "It prints flat. The user chose." }])).unwrap();
         assert_eq!((stands(&v).0.as_str(), &v["decisions"][0]["chosen"]), ("model", &json!("One gap")));

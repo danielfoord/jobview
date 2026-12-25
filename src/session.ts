@@ -62,7 +62,7 @@ edit.start({
 
 /** Opens another project, or makes one. */
 export async function startAt(what: string): Promise<void> {
-  if (edit.waits() || ui.commenting) return say(ui.commenting ? "Save or cancel your comments first." : "Make or discard the changes that wait first.", true);
+  if (edit.waits() || ui.commenting || ui.designing) return say(ui.commenting || ui.designing ? "Save or cancel what you are writing first." : "Make or discard the changes that wait first.", true);
   const fail = async (e: unknown) => (project.state ? say(String(e), true) : fill(main, begin.screen(await api.start(), String(e))));
   if (what === "new") begin.create();
   else if (what === "open") await begin.open().catch(fail);

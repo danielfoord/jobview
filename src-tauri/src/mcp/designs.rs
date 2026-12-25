@@ -67,13 +67,14 @@ pub fn of<'a>(s: &'a State, part: &str) -> Option<&'a DesignView> {
 }
 
 pub fn brief(s: &State, d: &DesignView) -> Value {
-    json!({ "part": super::name(s, &d.design.part), "key": d.design.part, "phase": d.phase, "missing": d.missing, "assumptions": d.assumptions.len() })
+    json!({ "part": super::name(s, &d.design.part), "key": d.design.part, "phase": d.phase, "missing": d.missing, "assumptions": d.assumptions.len(), "to_settle": d.to_settle.len() })
 }
 
 pub fn whole(s: &State, part: &str) -> Res<Value> {
     let d = of(s, part).ok_or_else(|| format!("{} has no design yet. start_design begins one, for a part that is made.", super::name(s, part)))?;
     let mut v = brief(s, d);
     v["assumptions"] = json!(d.assumptions);
+    v["to_settle"] = json!(d.to_settle);
     v["not_known"] = json!(d.not_known);
     v["requirements"] = json!(d.design.requirements);
     v["findings"] = json!(d.design.findings);

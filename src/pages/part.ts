@@ -2,7 +2,7 @@
 
 import { amount, day, html, Html, money, today } from "../format.ts";
 import { modelCard } from "./model.ts";
-import { badge, coming, commentsCard, costText, gateName, orderLink, partLink, problemsOf, quote } from "../pieces.ts";
+import { badge, coming, commentsCard, costText, designLink, gateName, orderLink, partLink, phaseBadge, problemsOf, quote } from "../pieces.ts";
 import { makers, orderOf, project } from "../project.ts";
 import { about } from "../screen.ts";
 import type { Part } from "../types.ts";
@@ -14,12 +14,13 @@ export function partDetail(i: Part): Html {
   about(i.name);
   const uses = [...project.orders.values()].filter((o) => o.parts[i.key] || o.needs[i.key]);
   const bought = project.state.purchases.filter((p) => p.part === i.key);
+  const design = project.designs.get(i.key);
   return html`
     <header><div><p class="muted">${i.category}</p><h2>${i.name}</h2></div>${!docked() && html`<button class="icon" data-close aria-label="Close">✕</button>`}</header>
     ${modelCard(i)}
     ${problemsOf("part", i.key)}
     ${i.retired && html`<p class="note">${i.replaced_by && project.parts.has(i.replaced_by) ? html`Replaced by ${partLink(project.parts.get(i.replaced_by)!)}.` : "Not needed any more."}${i.bought > 0 && " What you bought of it stays recorded."}</p>`}
-    <div class="actions edits"><button class="small" data-edit-part="${i.key}">Change…</button>${i.key !== project.state.root && html`<button class="small" data-retire="${i.key}">${i.retired ? "Bring back…" : "Retire…"}</button>`}</div>
+    <div class="actions edits"><button class="small" data-edit-part="${i.key}">Change…</button>${i.key !== project.state.root && html`<button class="small" data-retire="${i.key}">${i.retired ? "Bring back…" : "Retire…"}</button>`}${i.made && !i.retired && !design && !i.models.length && html`<button class="small" data-start-design="${i.key}">Start a design</button>`}</div>
     <dl class="facts">
       ${i.mpn && html`<div><dt>Part number</dt><dd>${i.mpn}</dd></div>`}
       ${i.material && html`<div><dt>Material</dt><dd>${i.material}</dd></div>`}
@@ -31,6 +32,7 @@ export function partDetail(i: Part): Html {
       ${i.made && html`<div><dt>Cost of one</dt><dd>${costText(i)}</dd></div>`}
     </dl>
     ${commentsCard({ part: i.key }, i.comments)}
+    ${design && html`<section><div class="head"><span>Design</span></div><ul class="rows"><li><span class="grow">${designLink(design)}</span>${phaseBadge(design)}</li></ul></section>`}
     ${i.made && html`<section><div class="head"><span>Made by</span></div><ul class="rows">${makers(i.key).map((o) => html`<li><span class="grow">${orderLink(o)}</span>${badge(o.status)}</li>`)}</ul></section>`}
     ${i.on_board && html`<section><div class="head"><span>On the board</span></div><ul class="rows">${i.on_board.map((b) => html`<li><span class="grow">${b.parts.length ? b.parts.map((k) => html`<div>${partLink(project.parts.get(k)!)}</div>`) : html`<div class="bad">Unknown: ${b.mpn || b.value} ${footprint(b)}</div>`}<span class="muted">${b.references.join(", ")}</span></span><span class="muted">${b.references.length}</span></li>`)}</ul></section>`}
     ${!i.made && !i.released && i.packs_to_buy > 0 && html`<p class="note warn">Don't order yet. First finish ${project.orders.has(i.do_not_order_before!) ? orderLink(orderOf(i.do_not_order_before!)) : gateName(i)}.</p>`}
