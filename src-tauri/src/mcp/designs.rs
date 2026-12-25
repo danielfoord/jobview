@@ -1,7 +1,8 @@
 //! What the tools say of a design, and the changes that `change_design` takes.
 
 use super::edits::one;
-use crate::project::{DesignView, Phase, Res, State, Test};
+use crate::guide::guide;
+use crate::project::{DesignView, Res, State, Test};
 use serde_json::{Value, json};
 
 /// As a JSON schema: those of `DesignEdit`.
@@ -95,7 +96,8 @@ pub fn brief(s: &State, d: &DesignView) -> Value {
     json!({ "part": super::name(s, &d.design.part), "key": d.design.part, "phase": d.phase, "missing": d.missing, "assumptions": d.assumptions.len(), "to_settle": d.to_settle.len(), "to_review": d.to_review })
 }
 
-pub fn whole(s: &State, part: &str) -> Res<Value> {
+/// `rules`: the project's own for its designs.
+pub fn whole(s: &State, part: &str, rules: Res<Option<String>>) -> Res<Value> {
     let d = of(s, part).ok_or_else(|| format!("{} has no design yet. start_design begins one, for a part that is made.", super::name(s, part)))?;
     let mut v = brief(s, d);
     v["assumptions"] = json!(d.assumptions);
@@ -116,16 +118,7 @@ pub fn whole(s: &State, part: &str) -> Res<Value> {
     );
     v["changed_since"] = json!(d.changed);
     v["checks"] = json!(d.checks);
-    v["next"] = match d.phase {
-        Phase::Model => json!("No question is open, so the part can be drawn. Then add_revision."),
-        Phase::Checks => json!(
-            "Something is wrong with the newest revision, or not tested yet: `checks` has what, and who said so. If a test failed, put the files right and add_revision. JobView can only test whether it fits the printer once change_list has set_printer: ask the user which one they have. What JobView can't test, test yourself and use report_check. Never report a test that you didn't do."
-        ),
-        Phase::Review => json!("Ask the user to look at the revision in JobView's window, where only they can approve it or send it back."),
-        Phase::Approved => json!(
-            "The user has approved it, so the works orders that make it can start once nothing else holds them up. Don't change its files without a reason: that takes a new revision and a new approval."
-        ),
-        _ => Value::Null,
-    };
+    v["design_folder"] = json!(s.design);
+    v["guide"] = json!(guide(d, rules));
     Ok(v)
 }

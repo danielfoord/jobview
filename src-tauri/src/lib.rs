@@ -2,6 +2,7 @@ pub mod boardview;
 pub mod checks;
 pub mod claude;
 pub mod git;
+mod guide;
 pub mod import;
 pub mod link;
 pub mod log;

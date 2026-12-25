@@ -99,7 +99,7 @@ fn edits(what: Value) -> Change {
     serde_json::from_value(json!({ "do": "edit", "edits": what })).unwrap()
 }
 
-fn done(s: &mut Kept, what: Value) -> Done {
+pub(crate) fn done(s: &mut Kept, what: Value) -> Done {
     s.make(edits(what), false).unwrap()
 }
 
@@ -844,7 +844,7 @@ fn a_design_has_a_file_of_its_own() {
     let mut s = with_design();
     assert_eq!(written(&before, &s), ["designs/box.toml", "jobview.toml"]);
     assert!(text(&s, "jobview.toml").contains("format = 4"), "an older JobView can't read it");
-    assert!(project::is_own("designs/box.toml") && !project::is_own("designs/notes.md"), "it is committed with the rest");
+    assert!(project::is_own("designs/box.toml") && !project::is_own("designs/notes.md") && project::is_own(project::RULES), "it is committed with the rest");
     let d = &s.state().unwrap().designs[0];
     assert_eq!((d.design.part.as_str(), d.phase.to_string(), &d.assumptions[..], d.missing.len()), ("box", "research".into(), &["R2".to_string()][..], 1));
     assert!(d.to_settle.is_empty(), "D1 is decided, and D2 has no options to choose from");
@@ -923,7 +923,7 @@ fn sample(s: &Kept, from: &str, to: &str) {
 }
 
 /// A box in a repository, with a design in which no question is open, and all that its print takes.
-fn drawn() -> Kept {
+pub(crate) fn drawn() -> Kept {
     let mut s = store(&plan());
     let repository = s.path().parent().unwrap().to_path_buf();
     std::fs::create_dir(repository.join(".git")).unwrap();

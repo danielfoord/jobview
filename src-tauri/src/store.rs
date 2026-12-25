@@ -102,6 +102,11 @@ impl Store {
         Ok(self.view(&project))
     }
 
+    /// The project's own rules for its designs.
+    pub fn rules(&self) -> Res<Option<String>> {
+        self.folder.rules()
+    }
+
     fn view(&self, project: &Project) -> State {
         state(project, self.path())
     }

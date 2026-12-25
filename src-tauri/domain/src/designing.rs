@@ -1,6 +1,6 @@
 //! Designing a part: what it has to do, what was learned, and what was decided. How far that is follows from it.
 
-use crate::check::{CheckView, needed};
+use crate::check::{CheckView, Test, needed};
 use crate::design::Disk;
 use crate::order::Kind;
 use crate::revision::{Revision, Verdict, lacking};
@@ -154,6 +154,8 @@ pub struct DesignView {
     pub lacks: Vec<&'static str>,
     /// What has to be tested on the newest revision, and how that went.
     pub checks: Vec<CheckView>,
+    /// How it is made: the kinds of the orders that make it.
+    pub kinds: Vec<Kind>,
     /// The number of the revision that waits for the user.
     pub to_review: Option<u32>,
 }
@@ -224,6 +226,16 @@ impl Design {
 }
 
 impl DesignView {
+    /// All the files that a revision needs, in words.
+    pub fn files(&self) -> Vec<&'static str> {
+        lacking(&self.kinds, &[])
+    }
+
+    /// All that has to be tested on a revision, if it has a STEP file.
+    pub fn tests(&self) -> Vec<Test> {
+        needed(&self.kinds, true)
+    }
+
     /// `kinds`: of the orders that make the part.
     pub(crate) fn of(design: &Design, disk: &Disk, kinds: &[Kind]) -> Self {
         let files = design.revisions.last().map_or(&[][..], |r| &r.files);
@@ -238,6 +250,7 @@ impl DesignView {
             to_settle: design.decisions.iter().filter(|x| x.chosen.is_empty() && !x.options.is_empty()).map(|x| x.key.clone()).collect(),
             not_known: design.findings.iter().filter(|f| f.not_known).map(|f| f.key.clone()).collect(),
             to_review: design.revisions.last().filter(|_| phase == Phase::Review).map(|r| r.number),
+            kinds: kinds.to_vec(),
             changed,
             lacks,
             checks,
