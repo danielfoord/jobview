@@ -4,9 +4,9 @@ import { day, html, Html, plural, type Value } from "../format.ts";
 import { asking, badge, card, designName, linked, none, orderLink, phaseBadge, thumb } from "../pieces.ts";
 import { makers, project } from "../project.ts";
 import { about } from "../screen.ts";
-import type { Decision, Design, Finding, Phase, Requirement, Revision } from "../types.ts";
+import type { Check, Decision, Design, Finding, Phase, Requirement, Revision } from "../types.ts";
 import { found, ui } from "../ui.ts";
-import { asks, asksText, designOrders, PHASE } from "../work.ts";
+import { asks, asksText, checkText, designOrders, inTheWay, PHASE } from "../work.ts";
 
 export const shownDesigns = () => [...project.designs.values()].filter((d) => found(designName(d.part), PHASE[d.phase]));
 
@@ -56,6 +56,13 @@ const base = (file: string) => file.split("/").pop()!;
 const VERDICT = { approved: ["Approved", "done"], sent_back: ["Sent back", ""] } as const;
 const verdict = (r: Revision) => (r.verdict ? html`<span class="badge ${VERDICT[r.verdict][1]}">${VERDICT[r.verdict][0]}</span>` : "");
 
+function check(c: Check): Html {
+  const { badge, look, who } = checkText(c);
+  const unknown = c.test === "fits" && !c.outcome && !project.state.printer && "JobView doesn't know your printer yet. Tell Claude Code which one you have.";
+  const says = c.says || unknown;
+  return html`<li><span class="grow">${c.about}${says && html`<br /><span class="muted">${linked(says)}</span>`}${c.despite && html`<br /><span class="bad">JobView found: ${c.despite}</span>`}</span><span class="muted who">${who}</span><span class="badge ${look}">${badge}</span></li>`;
+}
+
 /** The newest revision beside the one before, and what the user says of it. */
 function revisions(d: Design): Html {
   const [last, before] = d.revisions.toReversed() as [Revision, Revision?];
@@ -75,9 +82,10 @@ function revisions(d: Design): Html {
     ${file && html`<div class="compare">${view(last)}${before && view(before)}</div>`}
     <div class="model-bar">${files.length > 1 && html`<div class="group" role="group" aria-label="File in the view">${files.map((f) => html`<button class="small" data-look="${f.file}" aria-pressed="${String(f === file)}" title="${f.file}">${base(f.file)}</button>`)}</div>`}${file && html`<button class="small" data-fit>Fit</button>`}</div>
     <ul class="files">${last.files.map((f) => html`<li><code>${f.file}</code>${d.changed.includes(f.file) && html` <span class="bad">changed since, or gone</span>`}</li>`)}</ul>
+    ${d.checks.length > 0 && html`<ul class="rows checks" aria-label="Checks">${d.checks.map(check)}</ul>`}
     ${sending
       ? html`<form id="send-back"><label class="wide">What has to be different? <textarea name="text" rows="2" required>${ui.designing!.text}</textarea></label><p class="actions"><button class="primary">Send it back</button><button type="button" data-leave>Cancel</button></p></form>`
-      : html`<div class="pad actions">${last.verdict !== "approved" && html`<button class="${d.to_review && "primary"}" data-approve="${last.number}" ${(changed || !(last.verdict || d.to_review)) && html`disabled`}>${last.verdict ? "Approve after all" : "Approve"}</button>`}${last.verdict !== "sent_back" && html`<button data-send-back="${last.number}">Send back…</button>`}<span class="muted">${why}</span></div>`}
+      : html`<div class="pad actions">${last.verdict !== "approved" && html`<button class="${d.to_review && "primary"}" data-approve="${last.number}" ${(changed || d.checks.some(inTheWay) || !(last.verdict || d.to_review)) && html`disabled`}>${last.verdict ? "Approve after all" : "Approve"}</button>`}${last.verdict !== "sent_back" && html`<button data-send-back="${last.number}">Send back…</button>`}<span class="muted">${why}</span></div>`}
     ${before && html`<ul class="rows earlier">${d.revisions.slice(0, -1).reverse().map((r) => html`<li><span class="number">${r.number}</span><span class="grow">${linked(r.what)}${r.comment && html`<br /><span class="muted">You said: ${linked(r.comment)}</span>`}</span>${verdict(r)}<span class="muted">${day(r.reviewed_on ?? r.made_on)}</span></li>`)}</ul>`}
   </section>`;
 }

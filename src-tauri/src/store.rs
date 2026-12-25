@@ -3,9 +3,11 @@
 //! Nothing is kept in memory. Each look reads the files, and each change reads them again behind a lock, so that the
 //! window, `jobview mcp` and an editor can all be at work on the same project.
 
-use crate::project::{self, Change, Changed, Folder, ModelView, Project, State, World, state};
+use crate::checks;
+use crate::project::{self, Change, Changed, DesignEdit, Folder, Found, ModelView, Printer, Project, State, Test, World, state};
 use kept::Earlier;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -19,6 +21,8 @@ pub struct Store {
     data: PathBuf,
     /// The files of revisions, as the state was worked out last. Once one changes, so does what can start.
     revised: Mutex<Vec<PathBuf>>,
+    /// What the tests of the change that is being made found, by what they were run on.
+    tested: Mutex<HashMap<String, Vec<(Test, Found)>>>,
 }
 
 /// What a change did, or would do.
@@ -66,7 +70,7 @@ impl Store {
         if !folder.is_project() {
             return Err(format!("There is no {} in {}, so it isn't a JobView project.", project::MAIN, folder.0.display()));
         }
-        Ok(Self { folder, data: data.into(), revised: Mutex::default() })
+        Ok(Self { folder, data: data.into(), revised: Mutex::default(), tested: Mutex::default() })
     }
 
     /// A new project in a folder that is new or empty.
@@ -139,6 +143,12 @@ impl Store {
 
     /// As `change`, but tells what it did too. A preview is the same up to the end, and then leaves everything as it was.
     pub fn make(&mut self, change: Change, preview: bool) -> Res<Done> {
+        let tests = |c: &DesignEdit| matches!(c, DesignEdit::AddRevision { .. } | DesignEdit::RunChecks {} | DesignEdit::ReportCheck { .. });
+        if matches!(&change, Change::Design { changes, .. } if changes.iter().any(tests)) {
+            // They can take longer than the window would wait for its turn, so they run before this one's.
+            self.tested.get_mut().unwrap_or_else(|e| e.into_inner()).clear();
+            self.folder.read()?.0.changed(change.clone(), self)?;
+        }
         let _lock = if preview { None } else { Some(project::lock(&self.data, self.path())?) };
         let (was, texts) = self.folder.read()?;
         let Changed { project, mut state, says, doubts } = was.changed(change, self)?;
@@ -168,6 +178,19 @@ impl World for Store {
     fn digest_of(&self, file: &str) -> Res<String> {
         let path = project::design(self.path()).join(file);
         project::digest_of(&path, &self.version_of(&path)?).ok_or_else(|| format!("Can't read {file}."))
+    }
+
+    fn run(&self, tests: &[Test], files: &[String], printer: Option<&Printer>) -> Vec<(Test, Found)> {
+        let design = project::design(self.path());
+        let versions: Vec<_> = files.iter().map(|f| self.version_of(&design.join(f))).collect();
+        let on = format!("{tests:?} {files:?} {versions:?} {printer:?}");
+        let known = || self.tested.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(found) = known().get(&on) {
+            return found.clone();
+        }
+        let found = checks::run(tests, design, files, printer);
+        known().insert(on, found.clone());
+        found
     }
 
     fn state(&self, project: &Project) -> State {

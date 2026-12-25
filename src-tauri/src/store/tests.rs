@@ -917,18 +917,25 @@ fn a_design_is_corrected() {
     assert!(!text(&s, "designs/box.toml").contains("It stacks"));
 }
 
+/// A file of `tests/data`, as one of the design.
+fn sample(s: &Kept, from: &str, to: &str) {
+    std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data").join(from), s.path().parent().unwrap().join(to)).unwrap();
+}
+
 /// A box in a repository, with a design in which no question is open, and all that its print takes.
 fn drawn() -> Kept {
     let mut s = store(&plan());
     let repository = s.path().parent().unwrap().to_path_buf();
     std::fs::create_dir(repository.join(".git")).unwrap();
-    for (name, says) in [("box.py", "draw()"), ("box.step", "DATA;1"), ("box.3mf", "one"), ("box.stl", "first")] {
+    for (name, says) in [("box.py", "draw()"), ("box.stl", "first")] {
         std::fs::write(repository.join(name), says).unwrap();
     }
+    sample(&s, "good.step", "box.step");
+    sample(&s, "good.3mf", "box.3mf");
     for (part, packs) in [("screw", 9.0), ("lid", 2.0), ("glue", 1.0)] {
         buy(&mut s, part, packs);
     }
-    done(&mut s, json!([{ "do": "change_order", "order": "WO-001", "kind": "print" }]));
+    done(&mut s, json!([{ "do": "change_order", "order": "WO-001", "kind": "print" }, { "do": "set_printer", "name": "Large one", "size": [250, 210, 220] }]));
     s.make(serde_json::from_value(json!({ "do": "start_design", "part": "box" })).unwrap(), false).unwrap();
     s.make(design(json!([{ "do": "add_requirement", "text": "It closes" }, { "do": "add_finding", "question": "How wide?", "answer": "9 mm", "source": "the user" }])), false)
         .unwrap();
@@ -970,7 +977,7 @@ fn an_order_starts_only_once_the_user_has_approved_the_files() {
 
     // Each of its files counts, and one that is as it was again is approved again.
     for name in FILES {
-        let was = std::fs::read_to_string(s.path().parent().unwrap().join(name)).unwrap();
+        let was = std::fs::read(s.path().parent().unwrap().join(name)).unwrap();
         let version = s.version();
         file(&s, name, "something else");
         assert_ne!(s.version(), version, "an open window hears of it");
@@ -979,7 +986,7 @@ fn an_order_starts_only_once_the_user_has_approved_the_files() {
         assert!(s.change(review(1, true, "")).unwrap_err().contains("has to be a new revision"));
         std::fs::remove_file(s.path().parent().unwrap().join(name)).unwrap();
         assert_eq!(stands(&s).1, Status::Waiting, "gone");
-        file(&s, name, &was);
+        std::fs::write(s.path().parent().unwrap().join(name), was).unwrap();
         assert_eq!(stands(&s).1, Status::Ready);
     }
     // A question that comes up later holds it up too.
@@ -1026,6 +1033,94 @@ fn a_revision_is_refused_if_it_cant_be_looked_at_or_says_nothing_new() {
     write(&s, "designs/box.toml", &good.replacen("number = 2", "number = 3", 1));
     let e = s.state().unwrap_err();
     assert!(e.contains("revision 3 should have the number 2") && !e.contains("line 1:"), "{e}");
+}
+
+fn report(test: &str, outcome: &str, says: &str) -> Change {
+    design(json!([{ "do": "report_check", "test": test, "outcome": outcome, "says": says }]))
+}
+
+/// The phase, and how each test of the newest revision went.
+fn tests_of(s: &Kept) -> (String, Vec<String>) {
+    let d = &s.state().unwrap().designs[0];
+    let ran = |c: &project::CheckView| c.check.as_ref().map_or("not tested".into(), |c| format!("{:?} by {:?}", c.outcome, c.by));
+    (d.phase.to_string(), d.checks.iter().map(ran).collect())
+}
+
+#[test]
+fn a_file_with_an_open_or_nameless_body_cant_go_to_review_as_passed() {
+    const FINE: &str = "Passed by JobView";
+    for (file, at, says) in [
+        ("open.step", 1, "Its bodies are closed: failed, JobView tested it. Open: flap"),
+        ("nameless.step", 2, "Each body has a name: failed, JobView tested it. Without a name: Product 3"),
+    ] {
+        let mut s = drawn();
+        sample(&s, file, "box.step");
+        let done = s.make(revision("The first", &FILES), false).unwrap();
+        assert_eq!(done.says, [format!("Revision 1 added. The user can't approve it yet. {says}")]);
+        let mut all = vec![FINE.to_string(); 4];
+        all[at] = "Failed by JobView".into();
+        assert_eq!(tests_of(&s), ("checks".into(), all));
+        assert_eq!(s.state().unwrap().designs[0].to_review, None);
+        assert!(s.change(review(1, true, "")).unwrap_err().contains("can't be approved yet"));
+        assert!(s.change(Change::Start { order: "WO-001".into() }).is_err());
+        // Saying so doesn't make it right.
+        let test = ["opens", "closed", "named"][at];
+        let e = s.make(report(test, "passed", "I looked"), false).unwrap_err();
+        assert!(e.contains("JobView tests that itself") && e.contains("It failed"), "{e}");
+        // Put right, it can.
+        sample(&s, "good.step", "box.step");
+        s.make(revision("Put right", &FILES), false).unwrap();
+        assert_eq!(tests_of(&s), ("review".into(), vec![FINE.to_string(); 4]));
+    }
+}
+
+#[test]
+fn what_is_assumed_keeps_what_jobview_found_beside_it() {
+    let mut s = drawn();
+    sample(&s, "open.step", "box.step");
+    s.make(revision("The first", &FILES), false).unwrap();
+    assert!(s.make(report("closed", "assumed", " "), false).unwrap_err().contains("Why it is assumed"));
+    assert!(s.make(report("clear", "passed", "I looked"), false).unwrap_err().contains("isn't tested on a part"));
+    let done = s.make(report("closed", "assumed", "The flap is only there to look at"), false).unwrap();
+    assert!(done.says[0].starts_with("Its bodies are closed: assumed. It waits for the user"), "{:?}", done.says);
+    let check = s.state().unwrap().designs[0].checks[1].check.clone().unwrap();
+    assert_eq!((check.says.as_str(), check.despite.as_str()), ("The flap is only there to look at", "Open: flap"));
+    // Testing it again leaves the reason.
+    s.make(design(json!([{ "do": "run_checks" }])), false).unwrap();
+    assert_eq!(tests_of(&s).1[1], "Assumed by Claude");
+    // What the user approved was without this.
+    s.make(review(1, true, ""), false).unwrap();
+    let done = s.make(report("closed", "assumed", "Something else"), false).unwrap();
+    assert!(done.says[0].contains("The user's approval was for before that"), "{:?}", done.says);
+    assert_eq!(tests_of(&s).0, "review");
+    s.make(review(1, false, "Close it"), false).unwrap();
+    assert!(s.make(report("closed", "assumed", "No"), false).unwrap_err().contains("was sent back"));
+}
+
+#[test]
+fn what_jobview_cant_test_is_reported_until_it_can() {
+    let mut s = drawn();
+    let mut p = s.folder.read().unwrap();
+    let was = p.0.clone();
+    p.0.about.printer = None;
+    s.folder.write(&was, &p.0, &p.1).unwrap();
+    s.make(revision("The first", &FILES), false).unwrap();
+    let stands = |s: &Kept| (tests_of(s).0, tests_of(s).1[3].clone());
+    assert_eq!(stands(&s), ("checks".into(), "not tested".into()));
+    s.make(report("fits", "failed", "The lid is 200 mm wide"), false).unwrap();
+    assert_eq!(stands(&s), ("checks".into(), "Failed by Claude".into()));
+    s.make(report("fits", "passed", "The user has a larger printer"), false).unwrap();
+    assert_eq!(stands(&s), ("review".into(), "Passed by Claude".into()));
+    // Now JobView knows the printer, and what it finds itself counts.
+    assert!(refused(&mut s, json!([{ "do": "set_printer", "name": "Small one", "size": [180, 0, 180] }])).contains("more than 0"));
+    done(&mut s, json!([{ "do": "set_printer", "name": "Small one", "size": [180, 180, 180] }]));
+    s.make(design(json!([{ "do": "run_checks" }])), false).unwrap();
+    assert_eq!(stands(&s), ("checks".into(), "Failed by JobView".into()));
+    assert!(s.state().unwrap().designs[0].missing[0].contains("Too large for the Small one, 180 × 180 × 180 mm: lid is 200 × 30 × 2 mm"));
+    assert!(text(&s, "jobview.toml").contains("format = 5"));
+    // Another file is another revision.
+    std::fs::write(s.path().parent().unwrap().join("box.py"), "draw(2)").unwrap();
+    assert!(s.make(design(json!([{ "do": "run_checks" }])), false).unwrap_err().contains("box.py changed"));
 }
 
 #[test]
@@ -1109,7 +1204,7 @@ fn a_broken_file_is_named_with_its_line_and_never_written_over() {
         ("parts.toml", "pack = 0.5", "pack = 0.5\nissue = 7", 0, "unknown field `issue`"),
         ("parts.toml", "key = \"glue\"", "key = \"Lid\"", 0, "another part with the key"),
         ("purchases.toml", "part = \"lid\"", "part = \"lid\"\npart = \"lid\"", 0, "duplicate key"),
-        ("jobview.toml", "format = 1", "format = 5", 0, "newer version"),
+        ("jobview.toml", "format = 1", "format = 6", 0, "newer version"),
     ] {
         let good = text(&s, name);
         assert!(good.contains(from), "{from} in {good}");

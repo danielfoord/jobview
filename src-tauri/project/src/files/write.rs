@@ -68,7 +68,8 @@ impl Folder {
         }
         // An older JobView can go on opening the project until something in it is new to that one.
         let format = match () {
-            () if !after.designs.is_empty() => FORMAT,
+            () if after.about.printer.is_some() || after.designs.iter().flat_map(|d| &d.revisions).any(|r| !r.checks.is_empty()) => FORMAT,
+            () if !after.designs.is_empty() => 4,
             () if after.parts.iter().any(|p| !p.fits.is_empty()) => 3,
             () if after.orders.iter().any(|o| o.kind.is_some()) || after.parts.iter().any(|p| p.bare_board || !p.material.is_empty()) => 2,
             () => 1,

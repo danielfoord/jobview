@@ -114,7 +114,7 @@ export interface Order {
 }
 
 /** How far a design is. */
-export type Phase = "requirements" | "research" | "decisions" | "model" | "review" | "approved";
+export type Phase = "requirements" | "research" | "decisions" | "model" | "checks" | "review" | "approved";
 
 /** What a part's design is based on: src-tauri/domain/src/designing.rs. */
 export interface Design {
@@ -135,8 +135,23 @@ export interface Design {
   not_known: string[];
   /** The files that aren't as they were in the newest revision, or are gone. */
   changed: string[];
+  /** What has to be tested on the newest revision. */
+  checks: Check[];
   /** The number of the revision that waits for the user. */
   to_review: number | null;
+}
+
+/** A test of the newest revision: src-tauri/domain/src/check.rs. */
+export interface Check {
+  test: string;
+  /** What holds if it passes. */
+  about: string;
+  /** Not there until somebody has tested it. */
+  outcome?: "passed" | "failed" | "assumed";
+  by?: "jobview" | "claude";
+  says?: string;
+  /** What JobView found, if it is assumed all the same. */
+  despite?: string;
 }
 
 /** A version of the design files: src-tauri/domain/src/revision.rs. */
@@ -200,6 +215,8 @@ export interface State {
   lines: { parent: string; child: string; quantity: number }[];
   orders: Order[];
   designs: Design[];
+  /** What prints are made on, if anybody said. */
+  printer: { name: string; size: [number, number, number] } | null;
   purchases: Purchase[];
   /** Parts still to buy without a source. */
   no_source: number;

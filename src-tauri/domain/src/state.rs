@@ -2,6 +2,7 @@
 
 use crate::Project;
 use crate::bill::{Line, lines_of, without_circles};
+use crate::check::Printer;
 use crate::component::{Component, on_board, parts_for};
 use crate::costs::{Money, costs};
 use crate::design::{Disk, ModelView};
@@ -24,6 +25,7 @@ pub struct State {
     /// Where the design's files are: the repository that the project is in.
     pub design: String,
     pub stages: Vec<String>,
+    pub printer: Option<Printer>,
     pub parts: Vec<PartView>,
     pub lines: Vec<Line>,
     pub orders: Vec<OrderView>,
@@ -63,6 +65,7 @@ impl State {
             project: disk.project.clone(),
             design: disk.design.clone(),
             stages: p.about.stages.clone(),
+            printer: p.about.printer.clone(),
             money: Money::of(&parts, &orders, &purchases),
             no_source: parts.iter().filter(|i| i.no_source).count(),
             problems: rules::problems(p, disk, &parts, &orders, &designs, &lines, &circles),

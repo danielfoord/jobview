@@ -115,10 +115,11 @@ Everything is [TOML](https://toml.io). What is empty, false or the usual is left
 
 | Field | |
 |---|---|
-| `format` | `4` once a part has a [design](#designs), which JobView 0.7 and older can't read. `3` once a part has `fits`, which JobView 0.6 and older can't read. `2` once a works order has a `kind` or a part a `material` or `bare_board`, which 0.5 and older can't. `1` before that |
+| `format` | `5` once the project has a `printer` or a revision has `checks`, and `4` once a part has a [design](#designs), which JobView 0.7 and older can't read. `3` once a part has `fits`, which JobView 0.6 and older can't read. `2` once a works order has a `kind` or a part a `material` or `bare_board`, which 0.5 and older can't. `1` before that |
 | `name`, `stages` | What it is called, and the stages of the work in their order |
 | `root` | The key of the part that the whole project makes |
 | `last_order` | The highest number that a works order ever had, so that none is used again |
+| `printer` | What prints are made on, to [test](#checks) whether they fit: `{ name = "Large one", size = [250, 210, 220] }`, the width, depth and height that it can print in mm |
 
 `parts.toml`, a `[[parts]]` for each
 
@@ -162,7 +163,7 @@ Everything is [TOML](https://toml.io). What is empty, false or the usual is left
 | `[[requirements]]` | What the part has to do: `key` (`"R1"`), `text`, and the `source` it comes from. Without a source it is an assumption |
 | `[[findings]]` | What the design depends on: `key` (`"F1"`), `question`, `answer`, and the `source` of the answer. `not_known = true` if somebody looked and it can't be found |
 | `[[decisions]]` | `key` (`"D1"`), `question`, `[[decisions.options]]` with `name` and `about`, then the option that was `chosen`, `why`, and `decided_on` |
-| `[[revisions]]` | The versions of the design files: `number` (from 1), `made_on`, `what` changed and why, `[[revisions.files]]` with `file` and its `digest`, then the `verdict` (`"approved"` or `"sent_back"`), `reviewed_on` and `comment` |
+| `[[revisions]]` | The versions of the design files: `number` (from 1), `made_on`, `what` changed and why, `[[revisions.files]]` with `file` and its `digest`, `[[revisions.checks]]` with the `test`, its `outcome` (`"passed"`, `"failed"` or `"assumed"`), `by` whom (`"jobview"` or `"claude"`) and what that one `says`, then the `verdict` (`"approved"` or `"sent_back"`), `reviewed_on` and `comment` |
 
 How far the design is isn't in the file: JobView [works it out](docs/domain-model.md#phases) from what is there.
 
@@ -249,6 +250,14 @@ What only you can say is counted beside Designs, and is on What's next as "Waits
 
 A revision is the design's files as they were at one time, with what changed and why. Claude Code adds one once no question is open, and only with all the files that the part needs: for a print, what it is drawn from, a STEP file and a 3MF file. **Only you can approve it, and only here.** Until then the works orders that make the part can't start. If one of the files changes afterwards, the approval no longer counts, and it takes a new revision. Works orders for parts without a design are as before.
 
+<a id="checks"></a>**Each revision is tested before you see it as waiting for you.** What is tested [follows from how the part is made](docs/domain-model.md#what-each-kind-needs). The page lists every test, how it went and who says so:
+
+- **Tested by JobView:** that the STEP file opens, that its bodies are closed and have names, that what is in the 3MF file fits the printer, and that each component on a board has a part number or a value. With [KiCad](https://www.kicad.org) 8 or newer on the computer, its electrical and design rules too: errors fail, warnings are only told.
+- **Reported:** Claude says that it passed. JobView can't test it here, such as whether two parts run into each other.
+- **Assumed:** nobody tested it, or it failed and there is a reason to go on. The reason is there, and so is what JobView found.
+
+You can't approve a revision while a test has failed or wasn't done. Whether a print fits can only be tested once JobView knows your printer: tell Claude Code which one you have.
+
 JobView keeps copies of the models of the last two revisions of each design on this computer, not in the project, so on another computer the one before may not be there to look at.
 
 A works order of the kind Design shows the designs of the parts whose making waits for it. A design shows those orders, and the ones that make the part.
@@ -329,6 +338,7 @@ The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (t
 | `src-tauri/domain/src/rules/` | The rules: `faults` are refused, `gaps` pointed out |
 | `src-tauri/domain/src/state.rs` | All of that together, which is what the pages and the MCP server show |
 | `src-tauri/project/src/files.rs`, `files/write.rs` | The files of a project: reading, checking and writing |
+| `src-tauri/src/checks.rs` | The tests of a revision that JobView runs itself |
 | `src-tauri/project/src/disk.rs`, `step.rs` | What is known of the design's files, and the names in a STEP file |
 | `src-tauri/project/src/kicad.rs`, `src-tauri/domain/src/component.rs` | The components on a KiCad board, and which part each is |
 | `src-tauri/project/src/find.rs` | From a file that is open in another program to its part |

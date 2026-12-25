@@ -1,17 +1,28 @@
 // What the pages say about works orders, ticked parts and recent projects, in words. No page is needed for it: see work.test.ts.
 import { day, orderNumber, plural, sum, today } from "./format.ts";
-import type { Design, Part, Phase, Kind, Order, Recent, Status } from "./types.ts";
+import type { Check, Design, Part, Phase, Kind, Order, Recent, Status } from "./types.ts";
 
 export const STATUS: Record<Status, string> = { waiting: "Waiting", ready: "Ready", started: "Started", done: "Done" };
 
 export const KIND: Record<Kind, string> = { decide: "Decide", design: "Design", print: "Print", solder: "Solder", assemble: "Assemble", check: "Check" };
 
-export const PHASE: Record<Phase, string> = { requirements: "Requirements", research: "Research", decisions: "Decisions", model: "Model", review: "Review", approved: "Approved" };
+export const PHASE: Record<Phase, string> = { requirements: "Requirements", research: "Research", decisions: "Decisions", model: "Model", checks: "Checks", review: "Review", approved: "Approved" };
 
 /** How much of a design only the user can say: which option, whether an assumption or a revision is right, and what it is all for. */
 export const asks = (d: Design) => d.to_settle.length + d.assumptions.length + (d.requirements.length ? 0 : 1) + (d.to_review ? 1 : 0);
 export const asksText = (d: Design) =>
   [d.to_review && `revision ${d.to_review}`, d.to_settle.length && plural(d.to_settle.length, "question"), d.assumptions.length && plural(d.assumptions.length, "assumption"), !d.requirements.length && "what it has to do"].filter(Boolean).join(", ");
+
+/** How a test went and who says so: what JobView tested itself never looks like what Claude reports. With the badge's class. */
+export function checkText({ outcome, by }: Pick<Check, "outcome" | "by">): { badge: string; look: string; who: string } {
+  if (!outcome) return { badge: "Not tested", look: "", who: "" };
+  if (outcome === "assumed") return { badge: "Assumed", look: "started", who: "Claude assumes it" };
+  const own = by === "jobview";
+  if (outcome === "failed") return { badge: "Failed", look: "wrong", who: own ? "Tested by JobView" : "Claude says so" };
+  return own ? { badge: "Passed", look: "done", who: "Tested by JobView" } : { badge: "Reported", look: "", who: "Claude says it passed" };
+}
+/** The user can't approve a revision with one of these. */
+export const inTheWay = (c: Pick<Check, "outcome">) => !c.outcome || c.outcome === "failed";
 
 type Way = Pick<Order, "key" | "kind" | "makes" | "after">;
 

@@ -102,6 +102,12 @@ pub fn changes() -> Value {
                 "was": text("What they were when you read them. The change is refused if somebody has changed them since") })
         ),
         one(
+            "set_printer",
+            "What the project's prints are made on, so that JobView can test whether they fit. Ask the user which printer they have, and take the size from its maker.",
+            &["name", "size"],
+            json!({ "name": text("Maker and model"), "size": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" }, "description": "Width, depth and height that it can print, in mm" } })
+        ),
+        one(
             "add_model",
             "A file that shows a part. Link the design's own file rather than a copy of it.",
             &["part", "path"],

@@ -1,4 +1,5 @@
 pub mod boardview;
+pub mod checks;
 pub mod claude;
 pub mod git;
 pub mod import;
