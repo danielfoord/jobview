@@ -1,6 +1,7 @@
 //! A part: a thing that a works order uses, needs or makes.
 
 use crate::Project;
+use crate::component::{Fit, OnBoard};
 use crate::costs::Cost;
 use crate::design::{DesignFile, Disk, ModelView, models_of};
 use crate::order::maybe_order;
@@ -34,6 +35,9 @@ pub struct Part {
     /// The maker's part number.
     #[serde(default)]
     pub mpn: String,
+    /// Which components on a circuit board it is, if they have no part number there: resistors, or connectors.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fits: Vec<Fit>,
     #[serde(default)]
     pub unit: String,
     /// How many come together. Prices are for one pack.
@@ -91,6 +95,8 @@ pub struct PartView {
     pub cost: Cost,
     /// The project's own first, then those of the design.
     pub models: Vec<ModelView>,
+    /// Of a circuit board: what is soldered to it. None if it is no board, or its file can't be read.
+    pub on_board: Option<Vec<OnBoard>>,
     /// Where it can be bought. The first is the one it is bought from.
     pub sources: Vec<Source>,
     /// None for what is made.
@@ -130,6 +136,7 @@ impl PartView {
             released: part.do_not_order_before.as_ref().is_none_or(|g| stock.is_done(g)),
             cost: Cost::default(),
             models,
+            on_board: None,
             no_source: packs_to_buy > 0.0 && matches!(sourcing, Some(Sourcing::NoShop | Sourcing::NothingFound)),
             sources,
             sourcing,

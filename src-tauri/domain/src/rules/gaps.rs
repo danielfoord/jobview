@@ -2,7 +2,7 @@
 
 use super::{List, Problem};
 use crate::design::is_step;
-use crate::order::{Kind, OrderView};
+use crate::order::{Kind, OrderView, Status};
 use crate::part::PartView;
 use crate::values::NEAR;
 use std::collections::HashSet;
@@ -40,6 +40,13 @@ fn made_by(o: &OrderView, what: &str) -> Option<Problem> {
 const MATERIAL: &str = "If it is filament, set its material, such as PLA. If not, let an “assemble” order take it.";
 const ANOTHER_KIND: &str = "Take that out of the order, or give the order another kind.";
 const DESIGN_FILES: &str = "Add it to the part's `design_files` in parts.toml.";
+
+fn a_few(all: &[String], between: &str) -> String {
+    const MOST: usize = 5;
+    let more = all.len().saturating_sub(MOST);
+    let first = all[..all.len() - more].join(between);
+    if more == 0 { first } else { format!("{first} and {more} more") }
+}
 
 impl List<'_> {
     /// What it uses up, but for what isn't in the list: that is named already.
@@ -160,10 +167,59 @@ impl List<'_> {
             }
             _ => all.push(of_order(o, format!("{} takes more than one bare board: {}.", o.title(), boards.join(", ")), "Make an order for each board.")),
         }
+        all.extend(self.soldered(o));
         // One that isn't there is named for itself.
         if let Some(i) = self.makes(o).filter(|i| i.models.iter().all(|m| m.path.is_some() && m.board.is_none())) {
             let todo = "Add the `.kicad_pcb`, or a STEP file with the same name beside it, to the part's `design_files` in parts.toml.";
             all.push(of_item(i, format!("{} has no KiCad board among its design files.", i.part.name), todo));
+        }
+        all
+    }
+
+    /// The other half of rule 10: what is on the board and what the order takes.
+    fn soldered(&self, o: &OrderView) -> Vec<Problem> {
+        let mut all = Vec::new();
+        let Some((i, on_board)) = self.makes(o).and_then(|i| Some((i, i.on_board.as_ref()?))) else { return all };
+        let several = on_board.iter().filter(|b| b.parts.len() > 1);
+        let unknown: Vec<_> = on_board.iter().filter(|b| b.parts.is_empty()).collect();
+        // About the board, so only once if several orders make it.
+        if self.orders.iter().find(|x| x.order.makes == o.order.makes).is_some_and(|x| x.order.key == o.order.key) {
+            for b in several.clone() {
+                let text = format!("On {}, {} can be {}.", i.part.name, a_few(&b.references, ", "), b.parts.iter().map(|k| self.part(k)).collect::<Vec<_>>().join(" or "));
+                all.push(of_item(i, text, "Let only one of them have that part number, or fit that value and footprint."));
+            }
+            if !unknown.is_empty() {
+                let each: Vec<_> = unknown
+                    .iter()
+                    .map(|b| {
+                        format!(
+                            "{} ({})",
+                            a_few(&b.references, ", "),
+                            [&b.mpn, &b.value, &b.footprint].into_iter().filter(|t| !t.is_empty()).cloned().collect::<Vec<_>>().join(", ")
+                        )
+                    })
+                    .collect();
+                let text = format!("{} has components that are no part on the list: {}.", i.part.name, a_few(&each, "; "));
+                all.push(of_item(i, text, "Give the part its part number as on the board, or say which value and footprint it fits."));
+            }
+        }
+        if o.status == Status::Done {
+            return all;
+        }
+        let there = |k: &str| on_board.iter().filter(|b| b.parts == [k]).map(|b| b.references.len()).sum::<usize>() as f64 * o.order.quantity;
+        let known = on_board.iter().filter_map(|b| if let [k] = &b.parts[..] { Some(k.as_str()) } else { None });
+        // Solder and the like aren't on the board. And what seems not to be may be what nobody knows there.
+        let counted = |k: &&str| self.by_key.get(k).is_some_and(|i| !i.part.bare_board && !i.part.made && i.part.unit.is_empty());
+        let sure = unknown.is_empty() && several.count() == 0;
+        let gone = o.order.parts.keys().map(String::as_str).filter(|k| sure && there(k) == 0.0).filter(counted);
+        let differ = known.chain(gone).filter_map(|k| {
+            let (takes, has) = (o.order.parts.get(k).copied().unwrap_or(0.0), there(k));
+            ((takes - has).abs() > NEAR).then(|| format!("{takes} of {}, not {has}", self.part(k)))
+        });
+        let differ: Vec<_> = differ.collect();
+        if !differ.is_empty() {
+            let boards = if o.order.quantity == 1.0 { "the board has".into() } else { format!("its {} boards have", o.order.quantity) };
+            all.push(of_order(o, format!("{} doesn't take what {boards}: {}.", o.title(), a_few(&differ, "; ")), "Correct the parts of the order, or the board."));
         }
         all
     }

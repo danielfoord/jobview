@@ -794,6 +794,21 @@ fn a_kind_makes_the_project_one_for_newer_versions() {
 }
 
 #[test]
+fn a_part_says_what_it_fits_on_a_board() {
+    let mut s = store(&plan());
+    let r10k = json!({ "value": " 10k ", "footprint": "lib:R_0603" });
+    let d = done(&mut s, json!([{ "do": "change_part", "part": "Screw", "fits": [r10k, r10k, { "footprint": "lib:Plug" }] }]));
+    assert_eq!(d.says, ["Screw: fits 10k lib:R_0603, lib:Plug"]);
+    assert!(text(&s, "jobview.toml").contains("format = 3"), "an older JobView can't read it");
+    assert!(text(&s, "parts.toml").contains("footprint = \"lib:Plug\""));
+    let new = json!({ "do": "add_part", "name": "Ohm", "category": "Things", "fits": [r10k] });
+    assert_eq!(part(&done(&mut s, json!([new])).state, "Ohm").part.fits[0].value, "10k");
+    assert_eq!(done(&mut s, json!([{ "do": "change_part", "part": "Screw", "fits": [] }])).says, ["Screw: fits nowhere on a board"]);
+    assert!(refused(&mut s, json!([{ "do": "change_part", "part": "Screw", "fits": [{ "value": "10k", "footprint": " " }] }])).contains("on which footprint 10k goes"));
+    assert!(refused(&mut s, json!([{ "do": "change_part", "part": "Box", "fits": [r10k] }])).contains("is made"));
+}
+
+#[test]
 fn a_change_that_breaks_a_rule_is_made_and_said() {
     let mut s = store(&plan());
     let filament = json!({ "do": "add_part", "name": "White", "category": "Things", "material": " PLA ", "orders": [{ "order": "WO-003", "quantity": 5 }] });
@@ -830,7 +845,7 @@ fn a_broken_file_is_named_with_its_line_and_never_written_over() {
         ("parts.toml", "pack = 0.5", "pack = 0.5\nissue = 7", 0, "unknown field `issue`"),
         ("parts.toml", "key = \"glue\"", "key = \"Lid\"", 0, "another part with the key"),
         ("purchases.toml", "part = \"lid\"", "part = \"lid\"\npart = \"lid\"", 0, "duplicate key"),
-        ("jobview.toml", "format = 1", "format = 3", 0, "newer version"),
+        ("jobview.toml", "format = 1", "format = 4", 0, "newer version"),
     ] {
         let good = text(&s, name);
         assert!(good.contains(from), "{from} in {good}");

@@ -495,6 +495,11 @@ fn whole_part(s: &State, i: &PartView) -> Value {
     v["comments"] = json!(i.part.comments);
     v["material"] = json!(i.part.material);
     v["bare_board"] = json!(i.part.bare_board);
+    v["fits"] = json!(i.part.fits);
+    v["on_the_board"] = json!(i.on_board.as_ref().map(|all| all
+        .iter()
+        .map(|b| json!({ "references": b.references, "value": b.value, "footprint": b.footprint, "maker_part_number": b.mpn, "part": match &b.parts[..] { [] => json!(null), [one] => json!(name(s, one)), all => json!(all.iter().map(|k| name(s, k)).collect::<Vec<_>>()) } }))
+        .collect::<Vec<_>>()));
     v["problems"] = json!(s.problems.iter().filter(|p| p.part.as_ref() == Some(&i.part.key)).map(|p| &p.text).collect::<Vec<_>>());
     v["replaced_by"] = json!(i.part.replaced_by.as_ref().map(|k| name(s, k)));
     v["models"] = json!(

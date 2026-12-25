@@ -75,3 +75,12 @@ test("a part is retired with or without another in its place", () => {
   assert.deepEqual(retirement(screw, { how: "replaced", by: "Bolt", each: "2" }), [{ do: "retire_part", part: "screw", replaced_by: "Bolt", each: 2 }]);
   assert.deepEqual(retirement(screw, { how: "replaced", by: "" }), []);
 });
+
+test("what a part fits on a board is a line each, with the footprint at the end", () => {
+  const fits = [{ value: "3.9 1%", footprint: "R:R_0805" }, { footprint: "J:Plug" }];
+  const form = { ...part, material: "", fits: "3.9 1% R:R_0805\n\n J:Plug " };
+  assert.deepEqual(changedPart(screw, "", form), [{ do: "change_part", part: "screw", fits }]);
+  assert.deepEqual(changedPart({ ...screw, fits }, "", form), [], "nothing differs");
+  assert.deepEqual(changedPart({ ...screw, fits }, "", { ...form, fits: "" }), [{ do: "change_part", part: "screw", fits: [] }]);
+  assert.throws(() => changedPart(screw, "", { ...form, fits: "10k" }), /footprint at the end/);
+});

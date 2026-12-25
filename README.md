@@ -115,7 +115,7 @@ Everything is [TOML](https://toml.io). What is empty, false or the usual is left
 
 | Field | |
 |---|---|
-| `format` | `2` once a works order has a `kind` or a part a `material` or `bare_board`, which JobView 0.5 and older can't read. `1` before that |
+| `format` | `3` once a part has `fits`, which JobView 0.6 and older can't read. `2` once a works order has a `kind` or a part a `material` or `bare_board`, which 0.5 and older can't. `1` before that |
 | `name`, `stages` | What it is called, and the stages of the work in their order |
 | `root` | The key of the part that the whole project makes |
 | `last_order` | The highest number that a works order ever had, so that none is used again |
@@ -133,6 +133,7 @@ Everything is [TOML](https://toml.io). What is empty, false or the usual is left
 | `trial`, `shared` | A trial piece. One that is enough for every order, like a roll of tape |
 | `material` | Of filament: `"PLA"`, `"PETG"`. All that one print takes has the same |
 | `bare_board` | `true` for a circuit board without its components |
+| `fits` | `[{ value = "10k", footprint = "Resistor_SMD:R_0603_1608Metric" }]`: which components on a KiCad board it is, if they have no `MPN` there. Without `value`, any value will do, as for a connector |
 | `comments` | Markdown |
 | `sources` | `[[parts.sources]]` with `shop`, `url`, `price` of a pack, `currency` if not `GBP`, and `checked_on`. The first is the one you buy from. Leave out a price you don't know |
 | `searched` | `{ on = "2026-12-20", note = "Two shops" }`: looked for, and found nothing |
@@ -203,6 +204,12 @@ Any part can show a STEP, STL, OBJ or 3MF file, to turn and zoom.
 - A part that sits in a bigger assembly is shown in orange, with the rest see-through.
 - **Open in StepView** opens the file there and selects the part. That needs a StepView that knows `stepview://` links; an older one just opens the file. On Windows and Linux the file opens in the app that your system has for it, without selecting.
 - **Open in BoardView** shows the circuit board that a STEP file was exported from, in [BoardView](https://github.com/danielfoord/boardview). It is there if a `.kicad_pcb` with the same name is in the same folder or the one above, inside the repository. There is nothing to set up. A part or a works order whose own file is a KiCad file (`.kicad_pcb`, `.kicad_sch` or `.kicad_pro`) has it too. On Windows and Linux it opens in the app that your system has for such files.
+
+### What is on a circuit board
+
+For a part with a KiCad board, JobView lists the components on it and which part each is. A component is found by its `MPN` field, which is the part number here. One without, such as a resistor, goes by its value and footprint: "Change…" at the part has a field for those, and Claude Code can fill them in. What is marked in KiCad as not in the bill of materials or not to be populated is left out.
+
+It points out components that it doesn't know, those that could be two parts, and a works order that takes another number than its boards have.
 
 ### Links from other apps
 
@@ -292,6 +299,7 @@ The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (t
 | `src-tauri/domain/src/state.rs` | All of that together, which is what the pages and the MCP server show |
 | `src-tauri/project/src/files.rs`, `files/write.rs` | The files of a project: reading, checking and writing |
 | `src-tauri/project/src/disk.rs`, `step.rs` | What is known of the design's files, and the names in a STEP file |
+| `src-tauri/project/src/kicad.rs`, `src-tauri/domain/src/component.rs` | The components on a KiCad board, and which part each is |
 | `src-tauri/project/src/find.rs` | From a file that is open in another program to its part |
 | `src-tauri/domain/src/changes/` | Every change, and whether it is allowed: `parts`, `orders`, `work`, `buying`, `models` and `comments` |
 | `src-tauri/src/store.rs` | Locking, reading and writing the project around a change |

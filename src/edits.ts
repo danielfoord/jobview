@@ -1,4 +1,4 @@
-import type { Edit, Part, Kind, Order } from "./types.ts";
+import type { Edit, Fit, Part, Kind, Order } from "./types.ts";
 
 // From what is written in a form to the changes it stands for. Only what differs is sent: the rest may have been
 // changed by Claude Code meanwhile.
@@ -21,6 +21,14 @@ export function readNumber(text: string, what: string): number {
 const lines = (text: string) => text.split("\n").map((s) => s.trim()).filter(Boolean);
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((s, n) => s === b[n]);
 
+/** One a line: the value, if it matters, and the footprint. */
+export const writeFits = (fits: Fit[] = []) => fits.map((f) => [f.value, f.footprint].filter(Boolean).join(" ")).join("\n");
+const readFits = (text: string): Fit[] => lines(text).map((l) => {
+  const [, value = "", footprint] = /^(?:(.*)\s)?(\S+:\S+)$/.exec(l) ?? [];
+  if (!footprint) throw `Write “${l}” with its footprint at the end, like 10k Resistor_SMD:R_0603_1608Metric.`;
+  return value.trim() ? { value: value.trim(), footprint } : { footprint };
+});
+
 /** Those of `now` that differ from `was`. */
 function differing<T extends object>(was: T, now: T): Partial<T> {
   return Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== (was as Record<string, unknown>)[k])) as Partial<T>;
@@ -30,7 +38,7 @@ export function newPart(f: Fields, uses: { order: string; quantity: string }[]):
   if (!f.name?.trim()) return [];
   const orders = uses.filter((u) => u.order.trim()).map((u) => ({ order: u.order.trim(), quantity: readNumber(u.quantity, `how many ${u.order.trim()} takes`) }));
   return [{
-    do: "add_part", name: f.name.trim(), category: f.category!.trim(), mpn: f.mpn!.trim(), unit: f.unit!.trim(), pack: readNumber(f.pack || "1", "the pack size"), material: (f.material ?? "").trim(), bare_board: f.bare_board === "on", comments: f.comments!.trim(),
+    do: "add_part", name: f.name.trim(), category: f.category!.trim(), mpn: f.mpn!.trim(), unit: f.unit!.trim(), pack: readNumber(f.pack || "1", "the pack size"), material: (f.material ?? "").trim(), bare_board: f.bare_board === "on", fits: readFits(f.fits ?? ""), comments: f.comments!.trim(),
     do_not_order_before: f.gate!.trim() || null, price: f.price!.trim() ? readNumber(f.price!.replace("£", ""), "the price") : null, shop: f.shop!.trim(), url: f.url!.trim(), orders,
   }];
 }
@@ -45,7 +53,8 @@ export function changedPart(i: Part, gate: string, f: Fields): Edit[] {
     material: bought ? f.material!.trim() : i.material, bare_board: bought ? f.bare_board === "on" : i.bare_board,
     do_not_order_before: f.gate === undefined ? was.do_not_order_before : f.gate.trim() || null,
   };
-  const change = differing(was, now);
+  const change: Partial<typeof now> & { fits?: Fit[] } = differing(was, now);
+  if (f.fits !== undefined && !same(lines(f.fits), lines(writeFits(i.fits)))) change.fits = readFits(f.fits);
   return Object.keys(change).length ? [{ do: "change_part", part: i.key, ...change }] : [];
 }
 

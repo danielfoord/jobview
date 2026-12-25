@@ -33,7 +33,8 @@ const PURCHASES: &str = "purchases.toml";
 const ORDERS: &str = "orders";
 pub(crate) const MODELS: &str = "models";
 /// The newest that this reads. 2: a works order can have a `kind`, and a part a `material` or `bare_board`.
-const FORMAT: i64 = 2;
+/// 3: a part can have `fits`.
+const FORMAT: i64 = 3;
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

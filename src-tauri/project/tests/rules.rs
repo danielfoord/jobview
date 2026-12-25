@@ -134,6 +134,65 @@ fn rule_10_a_board_has_its_kicad_board() {
     assert_eq!(gone, ["USB board has no KiCad board among its design files."]);
 }
 
+/// The sensor board takes a TH-1 and a CON-4, which has no part number on the board.
+const SENSOR: [&str; 4] = ["U1", "Weather", "lib:TH", "th-1"];
+const PLUG: [&str; 4] = ["J1", "TO MAIN", "lib:Plug_4", ""];
+const FITS_PLUG: &str = "mpn = \"CON-4\"\nfits = [{ footprint = \"lib:Plug_4\" }]";
+
+fn plug_fits(r: &Repository) {
+    r.change(PARTS, "mpn = \"CON-4\"", FITS_PLUG);
+}
+
+#[test]
+fn rule_10_what_is_on_a_board_is_known() {
+    let on = |on: &[[&str; 4]]| {
+        told(|r| {
+            plug_fits(r);
+            r.board("sensor", on);
+        })
+    };
+    assert_eq!(on(&[SENSOR, PLUG]), [""; 0]);
+    let r10 = |n: &'static str| [n, "10k", "lib:R_0603", ""];
+    assert_eq!(on(&[SENSOR, PLUG, r10("R10"), r10("R2")]), ["Sensor board has components that are no part on the list: R2, R10 (10k, lib:R_0603)."]);
+    assert_eq!(
+        told(|r| r.board("sensor", &[SENSOR, PLUG])),
+        ["Sensor board has components that are no part on the list: J1 (TO MAIN, lib:Plug_4)."],
+        "and not that it takes a plug too many"
+    );
+    let two = told(|r| {
+        plug_fits(r);
+        r.change(PARTS, "mpn = \"USB-C\"", "mpn = \"USB-C\"\nfits = [{ footprint = \"lib:Plug_4\" }]");
+        r.board("sensor", &[SENSOR, PLUG]);
+    });
+    assert_eq!(two, ["On Sensor board, J1 can be Connector: 4-way or USB socket."]);
+    // The value decides, if a part names it.
+    let r = Repository::new();
+    plug_fits(&r);
+    r.change(PARTS, "mpn = \"USB-C\"", "mpn = \"USB-C\"\nfits = [{ value = \"USB\", footprint = \"lib:Plug_4\" }]");
+    r.board("sensor", &[SENSOR, PLUG, ["J2", "USB", "lib:Plug_4", ""]]);
+    let state = r.state();
+    let board = state.parts.iter().find(|i| i.part.key == "sensor-board").unwrap().on_board.as_ref().unwrap();
+    assert_eq!(
+        board.iter().map(|b| (b.references.join("+"), b.parts.join("+"))).collect::<Vec<_>>(),
+        [("J1", "CON-4"), ("J2", "USB-C"), ("U1", "TH-1")].map(|(a, b)| (a.into(), b.into()))
+    );
+}
+
+#[test]
+fn rule_10_an_order_takes_what_is_on_its_boards() {
+    let on = |quantity: &str, on: &[[&str; 4]]| {
+        told(|r| {
+            plug_fits(r);
+            r.change(&order(8), "[parts]", &format!("quantity = {quantity}\n\n[parts]"));
+            r.board("sensor", on);
+        })
+    };
+    let says = |all: &[String], text: &str| assert!(all.iter().any(|t| t == text), "{all:?}");
+    says(&on("1", &[SENSOR, PLUG, ["U2", "Weather", "lib:TH", "TH-1"]]), "WO-008 Sensor board doesn't take what the board has: 1 of Sensor: rain and warmth, not 2.");
+    says(&on("3", &[SENSOR, PLUG]), "WO-008 Sensor board doesn't take what its 3 boards have: 1 of Connector: 4-way, not 3; 1 of Sensor: rain and warmth, not 3.");
+    says(&on("1", &[PLUG]), "WO-008 Sensor board doesn't take what the board has: 1 of Sensor: rain and warmth, not 0.");
+}
+
 #[test]
 fn rule_11_a_decision_a_design_and_a_check_make_and_use_nothing() {
     assert_eq!(

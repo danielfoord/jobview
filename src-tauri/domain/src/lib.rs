@@ -6,6 +6,7 @@
 
 mod bill;
 mod changes;
+mod component;
 mod costs;
 mod design;
 mod order;
@@ -20,6 +21,7 @@ mod values;
 
 pub use bill::Line;
 pub use changes::{Bought, Change, Changed, Comments, Edit, ModelRef, Need, NewOrder, NewPart, OrderChange, PartChange, Quote, Use, World, find_order, find_part};
+pub use component::{Component, Fit, OnBoard};
 pub use costs::{Cost, Money};
 pub use design::{DesignFile, Disk, ModelFile, ModelView, OnDisk, is_kicad, is_model, is_step};
 pub use order::{Kind, Order, OrderView, Progress, Status, Step, Wait, number_of, order_key};

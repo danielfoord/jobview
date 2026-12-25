@@ -16,6 +16,10 @@ pub fn changes() -> Value {
     let after = json!({ "type": "array", "items": order, "description": "The works orders that must be done first. All of them" });
     let material = text("For filament only: PLA, PETG and so on. All the filament of one print has the same");
     let bare = json!({ "type": "boolean", "description": "true for a circuit board without its components" });
+    let fits = json!({ "type": "array", "description": "Which components on circuit boards it is, if they have no part number there: `on_the_board` from get_part of a board has them. All of them. Empty for none", "items": {
+        "type": "object", "additionalProperties": false, "required": ["footprint"],
+        "properties": { "value": text("As on the board, such as 10k. Leave it out if any will do, as for a connector, whose value says what it is for"), "footprint": text("With its library, such as Resistor_SMD:R_0603_1608Metric") },
+    } });
     let kind = json!({ "enum": ["decide", "design", "print", "solder", "assemble", "check", null], "description": "What sort of work it is. print: one print file, from filament. solder: components onto a circuit board. assemble: other parts put together. decide, design and check make nothing. null if none of them fits, such as sawing" });
     let steps = json!({ "type": "array", "items": { "type": "string" }, "description": "All of them, in order. A tick stays with a step that is worded the same" });
     let needs = json!({ "type": "array", "minItems": 1, "items": {
@@ -42,7 +46,7 @@ pub fn changes() -> Value {
                 "name": text("With the size or value that tells it from others"),
                 "category": text("Such as Fixings or Electronics: use one that list_parts gives. For a made part, the stage it is made in"),
                 "made": { "type": "boolean", "description": "Made by a works order, which has to be added too. false if left out" },
-                "mpn": text("The maker's part number"), "unit": text("Such as m or g. Empty for pieces"), "pack": number("How many come together. 1 if left out"), "material": material, "bare_board": bare,
+                "mpn": text("The maker's part number"), "unit": text("Such as m or g. Empty for pieces"), "pack": number("How many come together. 1 if left out"), "material": material, "bare_board": bare, "fits": fits,
                 "price": number("Pounds for one pack, from a shop's page or as the user says. Leave it out if unknown: never an estimate"),
                 "shop": text("Where to buy it"), "url": text("The shop's page, https://"), "comments": comments, "do_not_order_before": gate,
                 "orders": { "type": "array", "description": "The works orders that take it", "items": {
@@ -54,7 +58,7 @@ pub fn changes() -> Value {
             "change_part",
             "Only what is given changes. How many are needed is up to the works orders: set_order_parts. Another pack size makes the price unknown, until set_price sets the one for that pack.",
             &["part"],
-            json!({ "part": part, "name": text("The new name"), "category": text("The new kind"), "mpn": text("The maker's part number"), "unit": text("Such as m or g. Empty for pieces"), "pack": number("How many come together"), "material": material, "bare_board": bare,
+            json!({ "part": part, "name": text("The new name"), "category": text("The new kind"), "mpn": text("The maker's part number"), "unit": text("Such as m or g. Empty for pieces"), "pack": number("How many come together"), "material": material, "bare_board": bare, "fits": fits,
                 "do_not_order_before": gate }),
         ),
         one(

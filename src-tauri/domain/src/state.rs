@@ -2,6 +2,7 @@
 
 use crate::Project;
 use crate::bill::{Line, lines_of, without_circles};
+use crate::component::{Component, on_board, parts_for};
 use crate::costs::{Money, costs};
 use crate::design::{Disk, ModelView};
 use crate::order::{OrderView, Status, in_order_of_work, settle};
@@ -45,6 +46,10 @@ impl State {
         for i in &mut parts {
             i.cost = costs[&i.part.key];
         }
+        let boards: Vec<_> = parts.iter().map(|i| i.models.iter().find_map(|m| disk.components.get(m.board.as_ref()?)).map(|c| on_board(&parts, c))).collect();
+        for (i, board) in parts.iter_mut().zip(boards) {
+            i.on_board = board;
+        }
         let (lines, circles) = without_circles(lines);
         Self {
             name: p.about.name.clone(),
@@ -84,6 +89,15 @@ impl State {
         });
         // The first of those that are equally close.
         smallest.min_by_key(|(_, close)| std::cmp::Reverse(*close)).map(|(i, _)| *i)
+    }
+
+    /// The part that a component on a circuit board is: by its part number, or else by its value and footprint. None if
+    /// nobody knows, or if it can be several.
+    pub fn part_on_board(&self, component: &Component) -> Option<&PartView> {
+        match parts_for(&self.parts, component)[..] {
+            [one] => Some(one),
+            _ => None,
+        }
     }
 
     /// The works orders that make a part, in the order of work.

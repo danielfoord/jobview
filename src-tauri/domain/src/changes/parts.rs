@@ -5,6 +5,7 @@ use super::buying::{self, Quote};
 use super::given;
 use super::meant::{above_zero, any_part, category, find_order, free_name, live_part, number, open_order, or_none, part_mut, stage, text};
 use super::orders::{put, remove_order};
+use crate::component::Fit;
 use crate::part::Part;
 use crate::values::{POUNDS, new_key};
 use crate::{Project, State};
@@ -23,6 +24,7 @@ pub struct NewPart {
     /// Of filament.
     pub material: String,
     pub bare_board: bool,
+    pub fits: Vec<Fit>,
     /// Markdown.
     pub comments: String,
     pub do_not_order_before: Option<String>,
@@ -52,14 +54,17 @@ pub struct PartChange {
     pub pack: Option<f64>,
     pub material: Option<String>,
     pub bare_board: Option<bool>,
+    /// All of them.
+    pub fits: Option<Vec<Fit>>,
     #[serde(deserialize_with = "given")]
     pub do_not_order_before: Option<Option<String>>,
 }
 
 pub(crate) fn add_part(p: &mut Project, now: &State, new: NewPart, today: &str) -> Res<String> {
     let name = free_name(now, &new.name, "")?;
-    if new.made && (new.pack.is_some() || new.bare_board || !new.material.is_empty() || new.price.is_some() || !new.shop.is_empty() || !new.url.is_empty()) {
-        return Err(format!("{name} is made, so it has no pack, material, price or shop."));
+    if new.made && (new.pack.is_some() || new.bare_board || !new.fits.is_empty() || !new.material.is_empty() || new.price.is_some() || !new.shop.is_empty() || !new.url.is_empty())
+    {
+        return Err(format!("{name} is made, so it has no pack, material, price or shop, and fits nowhere on a board."));
     }
     let gate = new.do_not_order_before.map(|o| find_order(now, &o).map(|o| o.order.key.clone())).transpose()?;
     // Not one that was ever used, or it would come with another part's purchases.
@@ -75,6 +80,7 @@ pub(crate) fn add_part(p: &mut Project, now: &State, new: NewPart, today: &str) 
         pack: above_zero(new.pack.unwrap_or(1.0), "The pack size")?,
         material: new.material.trim().into(),
         bare_board: new.bare_board,
+        fits: fits(new.fits)?,
         comments: text(&new.comments),
         do_not_order_before: gate,
         ..Default::default()
@@ -114,8 +120,8 @@ pub(crate) fn change_part(p: &mut Project, now: &State, change: PartChange) -> R
         to.unit = unit.trim().into();
         said.push(format!("unit {}", or_none(&to.unit)));
     }
-    if i.made && (change.material.is_some() || change.bare_board == Some(true)) {
-        return Err(format!("{} is made. A material is for filament, and a bare board is bought.", i.name));
+    if i.made && (change.material.is_some() || change.bare_board == Some(true) || change.fits.as_ref().is_some_and(|f| !f.is_empty())) {
+        return Err(format!("{} is made. A material is for filament, and a bare board and components are bought.", i.name));
     }
     if let Some(material) = change.material {
         to.material = material.trim().into();
@@ -124,6 +130,10 @@ pub(crate) fn change_part(p: &mut Project, now: &State, change: PartChange) -> R
     if let Some(bare) = change.bare_board {
         to.bare_board = bare;
         said.push(if bare { "a bare circuit board" } else { "not a bare circuit board" }.into());
+    }
+    if let Some(all) = change.fits {
+        to.fits = fits(all)?;
+        said.push(if to.fits.is_empty() { "fits nowhere on a board".into() } else { format!("fits {}", to.fits.iter().map(Fit::to_string).collect::<Vec<_>>().join(", ")) });
     }
     if let Some(pack) = change.pack.filter(|p| *p != i.pack) {
         if i.made {
@@ -145,6 +155,20 @@ pub(crate) fn change_part(p: &mut Project, now: &State, change: PartChange) -> R
         return Err(format!("Nothing would change about {}.", i.name));
     }
     Ok(format!("{}: {}", i.name, said.join(", ")))
+}
+
+fn fits(all: Vec<Fit>) -> Res<Vec<Fit>> {
+    let mut good: Vec<Fit> = Vec::new();
+    for f in all {
+        let f = Fit { value: f.value.trim().into(), footprint: f.footprint.trim().into() };
+        if f.footprint.is_empty() {
+            return Err(format!("Say on which footprint {} goes, such as Resistor_SMD:R_0603_1608Metric.", or_none(&f.value)));
+        }
+        if !good.contains(&f) {
+            good.push(f);
+        }
+    }
+    Ok(good)
 }
 
 pub(crate) fn retire(p: &mut Project, now: &State, part: &str, by: Option<String>, each: Option<f64>) -> Res<String> {

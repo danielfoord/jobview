@@ -155,7 +155,7 @@ JobView refuses a change that breaks a rule marked **must**. For the others, suc
 **`solder`**
 
 9. It takes one kind of bare board (`bare_board`), and components. Nothing in it is made.
-10. What it makes has the KiCad board as a design file, or a STEP file that was exported from it. *New:* each component on it is known as a part, or is listed as unknown.
+10. What it makes has the KiCad board as a design file, or a STEP file that was exported from it. Each component on it is known as a part, or is listed as unknown, and the order takes as many of each as its boards have.
 
 **`decide`, `design`, `check`**
 
@@ -172,7 +172,7 @@ Each program knows its own names. A design file connects them to a part.
 | Program | What you click | How it finds the part |
 |---|---|---|
 | StepView | A body with a name, in a STEP file | The part whose design file is this file and names this body. If a print and an assembly both do, the print: the smallest wins. Between others, the one with the longer name |
-| BoardView | A component such as `U3`, on a KiCad board | Its `MPN` field is the `mpn` of a part. *New:* a component without one, such as a resistor, goes by value and footprint, which the part lists under `fits`. Who made a resistor doesn't matter |
+| BoardView | A component such as `U3`, on a KiCad board | Its `MPN` field is the `mpn` of a part. A component without one, such as a resistor, goes by value and footprint, which the part lists under `fits`. Who made a resistor doesn't matter. If the value only says what a connector is for, the part lists the footprint alone |
 | Printer | A print file | The order whose `file` it is |
 
 ## Who does what

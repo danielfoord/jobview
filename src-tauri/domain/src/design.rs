@@ -1,6 +1,7 @@
 //! The design's files, and which part they show. What is on the disk is looked up by whoever has one, and told here.
 
 use crate::Project;
+use crate::component::Component;
 use crate::part::Part;
 use crate::values::{digest, inside};
 use serde::{Deserialize, Serialize};
@@ -61,6 +62,8 @@ pub struct Disk {
     /// Models in the project of which the design has a file with the same name and other contents: the whole path of the
     /// model, and the path in the design.
     pub outdated: HashMap<PathBuf, String>,
+    /// What is soldered to the design's circuit boards, by the whole path of the board.
+    pub components: HashMap<String, Arc<Vec<Component>>>,
 }
 
 #[derive(Debug, Clone, Default)]
