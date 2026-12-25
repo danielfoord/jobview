@@ -25,7 +25,7 @@ export function draw(): void {
   if (ui.openDesign && !project.designs.has(ui.openDesign)) ui.openDesign = null;
   // What it was about is gone, or was decided meanwhile.
   const about = ui.designing && project.designs.get(ui.designing.part);
-  if (ui.designing && !(about && (!ui.designing.key || about.requirements.some((r) => r.key === ui.designing!.key) || about.to_settle.includes(ui.designing.key)))) ui.designing = null;
+  if (ui.designing && !(about && (!ui.designing.key || about.requirements.some((r) => r.key === ui.designing!.key) || about.to_settle.includes(ui.designing.key) || about.revisions.at(-1)?.number === Number(ui.designing.key)))) ui.designing = null;
   if (ui.page === "designs") ui.openDesign ??= (asking()[0] ?? shownDesigns()[0])?.part ?? null;
   drawNav();
   drawTools();

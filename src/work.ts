@@ -6,12 +6,12 @@ export const STATUS: Record<Status, string> = { waiting: "Waiting", ready: "Read
 
 export const KIND: Record<Kind, string> = { decide: "Decide", design: "Design", print: "Print", solder: "Solder", assemble: "Assemble", check: "Check" };
 
-export const PHASE: Record<Phase, string> = { requirements: "Requirements", research: "Research", decisions: "Decisions", model: "Model" };
+export const PHASE: Record<Phase, string> = { requirements: "Requirements", research: "Research", decisions: "Decisions", model: "Model", review: "Review", approved: "Approved" };
 
-/** How much of a design only the user can say: which option, whether an assumption is right, and what it is all for. */
-export const asks = (d: Design) => d.to_settle.length + d.assumptions.length + (d.requirements.length ? 0 : 1);
+/** How much of a design only the user can say: which option, whether an assumption or a revision is right, and what it is all for. */
+export const asks = (d: Design) => d.to_settle.length + d.assumptions.length + (d.requirements.length ? 0 : 1) + (d.to_review ? 1 : 0);
 export const asksText = (d: Design) =>
-  [d.to_settle.length && plural(d.to_settle.length, "question"), d.assumptions.length && plural(d.assumptions.length, "assumption"), !d.requirements.length && "what it has to do"].filter(Boolean).join(", ");
+  [d.to_review && `revision ${d.to_review}`, d.to_settle.length && plural(d.to_settle.length, "question"), d.assumptions.length && plural(d.assumptions.length, "assumption"), !d.requirements.length && "what it has to do"].filter(Boolean).join(", ");
 
 type Way = Pick<Order, "key" | "kind" | "makes" | "after">;
 
@@ -40,6 +40,8 @@ export interface Lacking {
   make: unknown[];
   orders: { number: number }[];
   holds: string[];
+  /** Those that aren't approved. */
+  designs: unknown[];
   gone: string[];
 }
 
@@ -50,22 +52,23 @@ export interface Lacking {
 export function stateText(o: Pick<Order, "status" | "steps" | "no_source">, l: Lacking, short = false): string {
   if (o.status === "started") return `Started${o.steps.length ? `, ${o.steps.filter((s) => s.done).length} of ${plural(o.steps.length, "step")}` : ""}`;
   if (o.status !== "waiting") return STATUS[o.status];
-  const kinds = [l.gone, l.holds, l.orders, l.make, l.buy, l.coming].filter((k) => k.length).length;
+  const kinds = [l.gone, l.holds, l.designs, l.orders, l.make, l.buy, l.coming].filter((k) => k.length).length;
   if (short && kinds > 1) {
-    const none = { gone: [], holds: [], orders: [], make: [], buy: [], now: [], coming: [] };
-    const first = l.now.length ? "buy" : (["gone", "holds", "orders", "make", "buy", "coming"] as const).find((k) => l[k].length)!;
+    const none = { gone: [], holds: [], designs: [], orders: [], make: [], buy: [], now: [], coming: [] };
+    const first = l.now.length ? "buy" : (["gone", "holds", "designs", "orders", "make", "buy", "coming"] as const).find((k) => l[k].length)!;
     return stateText({ ...o, no_source: [] }, { ...none, [first]: l[first] });
   }
   const source = !short && o.no_source.length > 0 && `${o.no_source.length} without a source`;
   if (kinds === 1) {
     if (l.holds.length) return "Not designed yet";
+    if (l.designs.length) return "Waits for its design";
     if (l.make.length) return `${plural(l.make.length, "part")} to make`;
     if (l.buy.length) return [`${plural(l.buy.length, "part")} to buy`, source].filter(Boolean).join(", ");
     if (l.coming.length) return `${plural(l.coming.length, "part")} on the way`;
   }
   if (!kinds) return STATUS.waiting;
   const first = l.orders.map((a) => orderNumber(a.number));
-  return `Waits for ${[l.gone.length && "something that isn't in the list", l.holds.length && "a design", first.length > 3 ? plural(first.length, "order") : first.join(", "), l.make.length && `${l.make.length} to make`, l.buy.length && `${l.buy.length} to buy`, source, l.coming.length && `${l.coming.length} on the way`].filter(Boolean).join(", ")}`;
+  return `Waits for ${[l.gone.length && "something that isn't in the list", l.holds.length ? "a design" : l.designs.length && "its design", first.length > 3 ? plural(first.length, "order") : first.join(", "), l.make.length && `${l.make.length} to make`, l.buy.length && `${l.buy.length} to buy`, source, l.coming.length && `${l.coming.length} on the way`].filter(Boolean).join(", ")}`;
 }
 
 /** The one thing to do next with an order, if there is one. */

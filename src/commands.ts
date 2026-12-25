@@ -44,8 +44,8 @@ async function command(id: string): Promise<void> {
   else if (id === "retire-part") edit.openRetire(part);
   else if (id === "add-model") await chooseModel(part);
   else if (id === "stepview") {
-    const shown = document.querySelector<HTMLElement>(`[data-stepview="${CSS.escape(part)}"]`);
-    if (shown) await openInStepView(part, Number(shown.dataset.n));
+    const shown = document.querySelector<HTMLElement>(`[data-stepview="${CSS.escape(part)}"][data-n]`);
+    if (shown) await openInStepView({ part, n: Number(shown.dataset.n) });
     else say("That part has no file for StepView.");
   }
 }

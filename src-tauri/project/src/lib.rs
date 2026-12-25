@@ -18,6 +18,7 @@
 
 mod boards;
 mod copies;
+mod digest;
 mod disk;
 mod files;
 mod find;
@@ -25,6 +26,7 @@ mod kicad;
 mod step;
 
 pub use boards::board_of;
+pub use digest::digest_of;
 pub use disk::in_design;
 pub use files::*;
 pub use find::Find;

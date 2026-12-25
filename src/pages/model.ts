@@ -4,7 +4,7 @@ import * as api from "../api.ts";
 import { Html, html } from "../format.ts";
 import { partOf } from "../project.ts";
 import { after } from "../thumbs.ts";
-import type { Part } from "../types.ts";
+import type { ModelOf, Part } from "../types.ts";
 import { chosen, ui } from "../ui.ts";
 import { Viewer } from "../viewer.ts";
 
@@ -27,36 +27,49 @@ export function modelCard(i: Part): Html {
     </div></div>`;
 }
 
-/** The 3D view of the page and that of the side panel. Drawing the page again keeps them, turned as they were. */
-export const views = new Map<HTMLElement, { viewer: Viewer; shows: string }>();
+/** The 3D views of a page, by its element and their place in it. Drawing the page again keeps them, turned as they were. */
+export const views = new Map<string, { viewer: Viewer; shows: string }>();
+const viewsIn = (where: HTMLElement) => [...where.querySelectorAll(".view .viewer")].flatMap((el) => [...views.values()].filter((v) => v.viewer.el === el));
+export const fit = (where: HTMLElement) => viewsIn(where)[0]?.viewer.fit();
+
+/** What a view asks for: `key` is another once its file has changed. */
+function asked({ dataset: d }: HTMLElement): { of: ModelOf; key: string; parts: string[] } {
+  if (d.revision) return { of: { part: d.view!, revision: Number(d.revision), file: d.file! }, key: d.digest!, parts: [] };
+  const m = partOf(d.view!).models[Number(d.n)]!;
+  return { of: { part: d.view!, n: Number(d.n) }, key: `${m.path}\n${m.version}`, parts: m.parts };
+}
 
 export function place(where: HTMLElement): void {
-  const slot = where.querySelector<HTMLElement>("[data-view]");
-  if (!slot) return;
-  const [part, n] = [slot.dataset.view!, Number(slot.dataset.n)];
-  const m = partOf(part).models[n]!;
-  let view = views.get(where);
-  if (!view) views.set(where, (view = { viewer: new Viewer(), shows: "" }));
+  const slots = [...where.querySelectorAll<HTMLElement>("[data-view]")];
+  slots.forEach((slot, at) => fillView(where, slot, at));
+  Viewer.together(slots.length > 1 ? viewsIn(where).map((v) => v.viewer) : []);
+}
+
+function fillView(where: HTMLElement, slot: HTMLElement, place: number): void {
+  const { of, key, parts } = asked(slot);
+  const id = `${where.id} ${place}`;
+  let view = views.get(id);
+  if (!view) views.set(id, (view = { viewer: new Viewer(), shows: "" }));
   const { viewer } = view;
   slot.prepend(viewer.el);
-  const shows = [m.path, m.version, ...m.parts].join("\n");
+  const shows = [key, ...parts].join("\n");
   if (view.shows === shows) return;
   view.shows = shows;
   viewer.clear();
   const tell = (text: string) => {
-    const at = where.querySelector("[data-view]");
+    const at = where.querySelectorAll("[data-view]")[place];
     if (view.shows !== shows || !at) return;
     at.querySelector("p")?.remove();
     if (text) at.append(Object.assign(document.createElement("p"), { textContent: text }));
   };
   tell("Loading…");
   // Not for each part that the arrow keys pass by.
-  const loading = new Promise((r) => setTimeout(r, 120)).then(() => (view.shows === shows ? api.model(part, n, m) : Promise.reject("")));
+  const loading = new Promise((r) => setTimeout(r, 120)).then(() => (view.shows === shows ? api.model(of, key) : Promise.reject("")));
   after(loading);
   loading.then(
     (model) => {
       if (view.shows !== shows) return; // another one was chosen meanwhile
-      viewer.show(model, m.parts, "ghost");
+      viewer.show(model, parts, "ghost");
       tell("");
     },
     (e) => {

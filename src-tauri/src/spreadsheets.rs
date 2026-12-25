@@ -107,6 +107,7 @@ pub fn export(state: &State, what: &str) -> Result<String, String> {
                     .map(|w| match w {
                         Wait::Order { order } => number(order),
                         Wait::Hold { text } => text.clone(),
+                        Wait::Design { part } => format!("The design of {}", names[part.as_str()].part.name),
                         Wait::Part { part, short, .. } => format!("{short} × {}", names[part.as_str()].part.name),
                         Wait::Missing { key } => format!("{key} (not in the list)"),
                     })

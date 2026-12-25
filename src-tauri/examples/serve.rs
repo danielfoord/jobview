@@ -123,7 +123,7 @@ fn call(body: &[u8], served: &Served) -> Result<Vec<u8>, String> {
             jobview_lib::git_act(&project, &given("what"), &given("text")).map(|()| vec![])
         }
         "mesh" | "show" => {
-            let model = s.model(&given("part"), args["n"].as_u64().unwrap_or_default() as usize)?;
+            let model = s.model(&serde_json::from_value(args["of"].clone()).map_err(|e| e.to_string())?)?;
             drop(store);
             if command == "mesh" { stepview::mesh(&model) } else { stepview::show(&model).map(|()| vec![]) }
         }

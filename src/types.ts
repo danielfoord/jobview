@@ -8,6 +8,8 @@ export type Wait =
   | { kind: "order"; order: string }
   | { kind: "part"; part: string; short: number; coming: number }
   | { kind: "hold"; text: string }
+  /** The design of the part that it makes isn't approved. */
+  | { kind: "design"; part: string }
   | { kind: "missing"; key: string };
 
 export interface Part {
@@ -112,7 +114,7 @@ export interface Order {
 }
 
 /** How far a design is. */
-export type Phase = "requirements" | "research" | "decisions" | "model";
+export type Phase = "requirements" | "research" | "decisions" | "model" | "review" | "approved";
 
 /** What a part's design is based on: src-tauri/domain/src/designing.rs. */
 export interface Design {
@@ -121,6 +123,8 @@ export interface Design {
   requirements: Requirement[];
   findings: Finding[];
   decisions: Decision[];
+  /** The newest last. */
+  revisions: Revision[];
   phase: Phase;
   /** What the phase still needs, in words. */
   missing: string[];
@@ -129,7 +133,26 @@ export interface Design {
   /** The keys of the open questions that have options. */
   to_settle: string[];
   not_known: string[];
+  /** The files that aren't as they were in the newest revision, or are gone. */
+  changed: string[];
+  /** The number of the revision that waits for the user. */
+  to_review: number | null;
 }
+
+/** A version of the design files: src-tauri/domain/src/revision.rs. */
+export interface Revision {
+  number: number;
+  made_on: string;
+  what: string;
+  /** Not there while it waits for the user. */
+  verdict?: "approved" | "sent_back";
+  reviewed_on?: string;
+  comment: string;
+  files: { file: string; digest: string }[];
+}
+
+/** What to show in a 3D view: one of a part's models by its place, or a file as it was in a revision. */
+export type ModelOf = { part: string; n: number } | { part: string; revision: number; file: string };
 
 export interface Requirement {
   key: string;
@@ -293,7 +316,8 @@ export type Change =
   | { do: "remove_model"; id: number }
   | { do: "edit"; edits: Edit[] }
   | { do: "start_design"; part: string }
-  | { do: "design"; part: string; changes: DesignEdit[] };
+  | { do: "design"; part: string; changes: DesignEdit[] }
+  | { do: "review"; part: string; revision: number; approved: boolean; comment: string };
 
 /** Those that the window makes: src-tauri/domain/src/changes/designing.rs. What is left out stays as it is. */
 export type DesignEdit =

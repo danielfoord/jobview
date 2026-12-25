@@ -10,6 +10,7 @@ mod meant;
 mod models;
 mod orders;
 mod parts;
+mod revisions;
 mod work;
 
 pub use buying::{Bought, Quote};
@@ -43,6 +44,9 @@ pub trait World {
     /// The path in the design of a file that is there, whether given whole or from the design's folder. None if it is
     /// somewhere else, or among the project's own copies.
     fn in_design(&self, file: &Path) -> Option<String>;
+
+    /// Another once the contents of this file of the design change. An error if it can't be read.
+    fn digest_of(&self, file: &str) -> Res<String>;
 
     /// What a project comes to, with its files as they are now.
     fn state(&self, project: &Project) -> State;
@@ -131,6 +135,15 @@ pub enum Change {
         part: String,
         changes: Vec<DesignEdit>,
     },
+    /// What the user says of a revision. Only the window sends it: the MCP server has no tool that does.
+    Review {
+        part: String,
+        /// The one that was looked at.
+        revision: u32,
+        approved: bool,
+        #[serde(default)]
+        comment: String,
+    },
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -217,7 +230,8 @@ fn make(p: &mut Project, now: &State, change: Change, world: &impl World) -> Res
     match change {
         Change::Edit { edits } => edit_all(p, now, edits, world),
         Change::StartDesign { part } => designing::start(p, now, &part).map(|says| vec![says]),
-        Change::Design { part, changes } => designing::change_all(p, now, &part, changes, &world.today()),
+        Change::Design { part, changes } => designing::change_all(p, now, &part, changes, world),
+        Change::Review { part, revision, approved, comment } => revisions::review(p, now, &part, revision, approved, &comment, &world.today()).map(|says| vec![says]),
         change => record(p, now, change, world).map(|()| vec![]),
     }
 }
@@ -244,7 +258,7 @@ fn record(p: &mut Project, now: &State, change: Change, world: &impl World) -> R
             let of = now.parts.iter().find(|i| i.models.iter().any(|m| m.id == Some(id))).ok_or("There is no such model file.")?;
             models::drop_model(p, of, Some(ModelRef::Id(id))).map(drop)
         }
-        Change::Edit { .. } | Change::StartDesign { .. } | Change::Design { .. } => make(p, now, change, world).map(drop),
+        Change::Edit { .. } | Change::StartDesign { .. } | Change::Design { .. } | Change::Review { .. } => make(p, now, change, world).map(drop),
     }
 }
 

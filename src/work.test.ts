@@ -4,7 +4,7 @@ import { asks, asksText, designedIn, designOrders, type Lacking, lastOpened, mai
 import type { Design, Kind, Part, Source, Status } from "./types.ts";
 
 const steps = (ticks: string) => [...ticks].map((t, n) => ({ text: `${n}`, done: t === "x" }));
-const lacks = (some: Partial<Lacking>): Lacking => ({ buy: [], now: [], coming: [], make: [], orders: [], holds: [], gone: [], ...some });
+const lacks = (some: Partial<Lacking>): Lacking => ({ buy: [], now: [], coming: [], make: [], orders: [], holds: [], designs: [], gone: [], ...some });
 const order = (status: Status, ticks = "", no_source: string[] = []) => ({ status, steps: steps(ticks), no_source });
 
 test("What's next has the last ticked step and the next three", () => {
@@ -28,6 +28,9 @@ test("the state of an order is in words", () => {
   assert.equal(stateText(order("waiting"), lacks({ make: [1] })), "1 part to make");
   assert.equal(stateText(order("waiting"), lacks({ coming: [1, 2] })), "2 parts on the way");
   assert.equal(stateText(order("waiting"), lacks({ holds: ["Nobody has drawn it."] })), "Not designed yet");
+  assert.equal(stateText(order("waiting"), lacks({ designs: [1] })), "Waits for its design");
+  assert.equal(stateText(order("waiting"), lacks({ designs: [1], buy: [1] })), "Waits for its design, 1 to buy");
+  assert.equal(stateText(order("waiting"), lacks({ designs: [1], buy: [1] }), true), "Waits for its design");
   assert.equal(stateText(order("waiting"), lacks({ orders: [{ number: 1 }, { number: 12 }] })), "Waits for WO-001, WO-012");
   assert.equal(stateText(order("waiting"), lacks({ orders: [1, 2, 3, 4].map((number) => ({ number })) })), "Waits for 4 orders");
   assert.equal(stateText(order("waiting"), lacks({ gone: ["x"] })), "Waits for something that isn't in the list");
@@ -107,6 +110,8 @@ test("a design asks for what only the user can say", () => {
   assert.equal(asks(design({ to_settle: ["D1", "D3"], assumptions: ["R1"] })), 3);
   assert.equal(asksText(design({ to_settle: ["D1", "D3"], assumptions: ["R1"] })), "2 questions, 1 assumption");
   assert.equal(asksText(design({ requirements: [] })), "what it has to do");
+  assert.equal(asks(design({ to_review: 2 })), 1);
+  assert.equal(asksText(design({ to_review: 2, assumptions: ["R1"] })), "revision 2, 1 assumption");
 });
 
 test("a design order is about the parts whose making waits for it", () => {

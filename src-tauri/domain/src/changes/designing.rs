@@ -1,8 +1,9 @@
 //! Changing what a design is based on: its requirements, findings and decisions.
 
-use super::Res;
 use super::meant::{any_part, filled, live_part};
+use super::{Res, World, revisions};
 use crate::designing::{Choice, Decision, Design, Finding, LETTERS, Requirement, number_in};
+use crate::order::Kind;
 use crate::{Project, State};
 use serde::Deserialize;
 
@@ -52,6 +53,13 @@ pub enum DesignEdit {
     Reopen {
         decision: String,
     },
+    /// The files as they are now, for the user to look at.
+    AddRevision {
+        /// What changed, and why.
+        what: String,
+        /// All of them, by their paths in the design.
+        files: Vec<String>,
+    },
     /// Takes out a requirement, a finding or a decision that was a mistake.
     Remove {
         key: String,
@@ -73,8 +81,9 @@ pub(crate) fn start(p: &mut Project, now: &State, part: &str) -> Res<String> {
 }
 
 /// One after the other, all of them or none. Says what each did.
-pub(crate) fn change_all(p: &mut Project, now: &State, part: &str, changes: Vec<DesignEdit>, today: &str) -> Res<Vec<String>> {
+pub(crate) fn change_all(p: &mut Project, now: &State, part: &str, changes: Vec<DesignEdit>, world: &impl World) -> Res<Vec<String>> {
     let part = &any_part(now, part)?.part;
+    let kinds: Vec<_> = now.makers(&part.key).filter_map(|o| o.order.kind).collect();
     let design = p.designs.iter_mut().find(|d| d.part == part.key).ok_or_else(|| format!("{} has no design yet. Start one first.", part.name))?;
     let of = changes.len();
     if of == 0 {
@@ -83,7 +92,7 @@ pub(crate) fn change_all(p: &mut Project, now: &State, part: &str, changes: Vec<
     let numbered = |n: usize, e: String| if of == 1 { e } else { format!("Change {} of {of}: {e}", n + 1) };
     // A number that this call took away isn't given to something else in it.
     let mut last = LETTERS.map(|l| keys(design).filter_map(|k| number_in(k, l)).max().unwrap_or(0));
-    changes.into_iter().enumerate().map(|(n, c)| change(design, c, &mut last, today).map_err(|e| numbered(n, e))).collect()
+    changes.into_iter().enumerate().map(|(n, c)| change(design, c, &mut last, &kinds, world).map_err(|e| numbered(n, e))).collect()
 }
 
 fn keys(d: &Design) -> impl Iterator<Item = &str> {
@@ -91,7 +100,7 @@ fn keys(d: &Design) -> impl Iterator<Item = &str> {
     requirements.chain(d.findings.iter().map(|f| f.key.as_str())).chain(d.decisions.iter().map(|x| x.key.as_str()))
 }
 
-fn change(d: &mut Design, change: DesignEdit, last: &mut [u32; 3], today: &str) -> Res<String> {
+fn change(d: &mut Design, change: DesignEdit, last: &mut [u32; 3], kinds: &[Kind], world: &impl World) -> Res<String> {
     let mut next = |of: usize| {
         last[of] += 1;
         format!("{}{}", LETTERS[of], last[of])
@@ -176,7 +185,7 @@ fn change(d: &mut Design, change: DesignEdit, last: &mut [u32; 3], today: &str) 
                 return Err(format!("“{}” isn't an option of {}{}.", chosen.trim(), x.key, between(&x.options)));
             };
             let why = filled(&why, "Why it was chosen")?;
-            (x.chosen, x.why, x.decided_on) = (option.name.clone(), why, Some(today.into()));
+            (x.chosen, x.why, x.decided_on) = (option.name.clone(), why, Some(world.today()));
             Ok(format!("{} decided: {} {}", x.key, x.question, x.chosen))
         }
         DesignEdit::Reopen { decision } => {
@@ -188,6 +197,7 @@ fn change(d: &mut Design, change: DesignEdit, last: &mut [u32; 3], today: &str) 
             (x.why, x.decided_on) = (String::new(), None);
             Ok(format!("{} is open again: {} It was {was}.", x.key, x.question))
         }
+        DesignEdit::AddRevision { what, files } => revisions::add(d, &what, &files, kinds, world),
         DesignEdit::Remove { key } => {
             let Some(key) = keys(d).find(|k| is(k, &key)).map(String::from) else {
                 return Err(format!("There is no {} in this design.", key.trim()));

@@ -2058,6 +2058,7 @@ dependencies = [
  "indexmap 2.15.0",
  "jobview-domain",
  "serde",
+ "sha2",
  "toml",
 ]
 

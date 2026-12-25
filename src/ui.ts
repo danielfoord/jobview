@@ -20,8 +20,13 @@ export const ui = {
   searching: null as string | null,
   /** The comments that are being written, and what they were. */
   commenting: null as { of: { order: string } | { part: string }; was: string; text: string } | null,
-  /** What is being written in a design: why an option is chosen, or a requirement. A new one has no key. */
+  /**
+   * What is being written in a design: why an option is chosen, a requirement, or why a revision is sent back, which has its number as the key. A new
+   * requirement has no key.
+   */
   designing: null as { part: string; key: string; chosen: string; text: string; source: string } | null,
+  /** Which file of a revision is in its 3D view. The first model if none was chosen. */
+  looking: null as string | null,
   /** Asked once whether to remove this model file. */
   removing: null as string | null,
 };

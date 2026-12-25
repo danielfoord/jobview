@@ -4,8 +4,12 @@
 //! window, `jobview mcp` and an editor can all be at work on the same project.
 
 use crate::project::{self, Change, Changed, Folder, ModelView, Project, State, World, state};
+use kept::Earlier;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+mod kept;
 
 type Res<T> = Result<T, String>;
 
@@ -13,6 +17,8 @@ pub struct Store {
     folder: Folder,
     /// Where JobView keeps what is of this computer: its settings and locks.
     data: PathBuf,
+    /// The files of revisions, as the state was worked out last. Once one changes, so does what can start.
+    revised: Mutex<Vec<PathBuf>>,
 }
 
 /// What a change did, or would do.
@@ -23,6 +29,22 @@ pub struct Done {
     pub says: Vec<String>,
     /// What it brings that is worth a second look.
     pub doubts: Vec<String>,
+}
+
+/// Which model the page wants to see.
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+pub enum ModelOf {
+    Part {
+        part: String,
+        n: usize,
+    },
+    /// A file as it was in a revision of the part's design.
+    Revision {
+        part: String,
+        revision: u32,
+        file: String,
+    },
 }
 
 /// What the page wants to see the circuit board of.
@@ -44,7 +66,7 @@ impl Store {
         if !folder.is_project() {
             return Err(format!("There is no {} in {}, so it isn't a JobView project.", project::MAIN, folder.0.display()));
         }
-        Ok(Self { folder, data: data.into() })
+        Ok(Self { folder, data: data.into(), revised: Mutex::default() })
     }
 
     /// A new project in a folder that is new or empty.
@@ -64,21 +86,39 @@ impl Store {
 
     /// Other once somebody, such as `jobview mcp` or an editor, has changed the project.
     pub fn version(&self) -> i64 {
-        self.folder.stamp()
+        let revised = self.revised.lock().unwrap_or_else(|e| e.into_inner());
+        let versions = revised.iter().map(|f| std::fs::metadata(f).map(|m| project::version(&m)).unwrap_or_default());
+        project::digest(&versions.chain([self.folder.stamp().to_string()]).collect::<Vec<_>>().join("\n"))
     }
 
     pub fn state(&self) -> Res<State> {
-        Ok(self.view(&self.folder.read()?.0))
+        let project = self.folder.read()?.0;
+        let files = project.designs.iter().filter_map(|d| d.revisions.last()).flat_map(|r| &r.files);
+        *self.revised.lock().unwrap_or_else(|e| e.into_inner()) = files.map(|f| project::design(self.path()).join(&f.file)).collect();
+        Ok(self.view(&project))
     }
 
     fn view(&self, project: &Project) -> State {
         state(project, self.path())
     }
 
-    /// The file of a part's model, by its place in the list.
-    pub fn model(&self, part: &str, n: usize) -> Res<ModelView> {
+    fn earlier(&self) -> Earlier {
+        Earlier::of(&self.data, self.path())
+    }
+
+    /// The file of a part's model, by its place in the list, or one of a revision as it was.
+    pub fn model(&self, of: &ModelOf) -> Res<ModelView> {
+        let (part, n) = match of {
+            ModelOf::Part { part, n } => (part, *n),
+            ModelOf::Revision { part, revision, file } => {
+                let project = self.folder.read()?.0;
+                let revision = project.designs.iter().find(|d| d.part == *part).and_then(|d| d.revisions.iter().find(|r| r.number == *revision));
+                let kept = revision.and_then(|r| r.files.iter().find(|f| f.file == *file)).ok_or("That revision has no such file.")?;
+                return self.earlier().find(kept, project::design(self.path()));
+            }
+        };
         let state = self.state()?;
-        let found = state.parts.into_iter().find(|i| i.part.key == part).and_then(|i| i.models.into_iter().nth(n));
+        let found = state.parts.into_iter().find(|i| i.part.key == *part).and_then(|i| i.models.into_iter().nth(n));
         found.filter(|m| m.path.is_some()).ok_or_else(|| "That model file isn't there.".into())
     }
 
@@ -103,6 +143,7 @@ impl Store {
         let (was, texts) = self.folder.read()?;
         let Changed { project, mut state, says, doubts } = was.changed(change, self)?;
         if !preview {
+            self.earlier().keep(&was, &project, project::design(self.path()))?;
             self.folder.write(&was, &project, &texts)?;
             state = self.state()?;
         }
@@ -122,6 +163,11 @@ impl World for Store {
 
     fn in_design(&self, file: &Path) -> Option<String> {
         project::in_design(self.path(), file)
+    }
+
+    fn digest_of(&self, file: &str) -> Res<String> {
+        let path = project::design(self.path()).join(file);
+        project::digest_of(&path, &self.version_of(&path)?).ok_or_else(|| format!("Can't read {file}."))
     }
 
     fn state(&self, project: &Project) -> State {

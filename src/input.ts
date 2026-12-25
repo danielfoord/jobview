@@ -9,7 +9,7 @@ import { draw, drawDetail, drawList, drawMain, fill } from "./draw.ts";
 import * as edit from "./edit.ts";
 import { money, readMoney, today } from "./format.ts";
 import { drawTools } from "./frame.ts";
-import { views } from "./pages/model.ts";
+import { fit } from "./pages/model.ts";
 import { lacks } from "./pieces.ts";
 import { openProblems } from "./problems.ts";
 import { orderOf, partOf, project } from "./project.ts";
@@ -147,6 +147,13 @@ document.addEventListener("click", async (event) => {
     if (await design({ do: "change_requirement", requirement: d.accept, source: THE_USER })) say(`${d.accept} accepted.`);
   } else if (d.openAgain) {
     if (await design({ do: "reopen", decision: d.openAgain })) say(`${d.openAgain} is open again.`);
+  } else if (d.approve) {
+    if (await apply({ do: "review", part: ui.openDesign!, revision: Number(d.approve), approved: true, comment: "" })) say(`Revision ${d.approve} approved.`);
+  } else if (d.sendBack) {
+    write({ key: d.sendBack, chosen: "", text: "", source: "" });
+  } else if (d.look) {
+    ui.looking = d.look;
+    drawMain();
   } else if ("problems" in d) {
     openProblems();
   } else if ("log" in d) {
@@ -158,13 +165,13 @@ document.addEventListener("click", async (event) => {
     drawMain();
     drawDetail();
   } else if (d.stepview) {
-    await openInStepView(d.stepview, Number(d.n));
+    await openInStepView(d.revision ? { part: d.stepview, revision: Number(d.revision), file: d.file! } : { part: d.stepview, n: Number(d.n) });
   } else if (d.boardview) {
     await openInBoardView({ part: d.boardview, n: Number(d.n) });
   } else if (d.boardOf) {
     await openInBoardView({ order: d.boardOf });
   } else if ("fit" in d) {
-    views.get(at.closest<HTMLElement>("#main, #detail")!)?.viewer.fit();
+    fit(at.closest<HTMLElement>("#main, #detail")!);
   } else if (d.editPart !== undefined) {
     edit.openPart(d.editPart || null);
   } else if (d.retire) {
@@ -217,7 +224,7 @@ const THE_USER = "the user";
 function write(what: Omit<NonNullable<typeof ui.designing>, "part">): void {
   ui.designing = { part: ui.openDesign!, ...what };
   drawMain();
-  main.querySelector<HTMLElement>("#settle textarea, #requirement textarea")?.focus();
+  main.querySelector<HTMLElement>("#settle textarea, #requirement textarea, #send-back textarea")?.focus();
 }
 
 document.addEventListener("toggle", (event) => {
@@ -239,7 +246,7 @@ document.addEventListener("input", (event) => {
   if (at.closest("dialog")) return;
   if (at.closest("#commit, #remote")) return changes.write(at.name, at.value);
   if (at.name === "comments" && ui.commenting) ui.commenting.text = at.value;
-  if (at.closest("#settle, #requirement") && ui.designing) ui.designing[at.name as "text" | "source"] = at.value;
+  if (at.closest("#settle, #requirement, #send-back") && ui.designing) ui.designing[at.name as "text" | "source"] = at.value;
   if (at.id !== "search") return;
   ui.search = at.value;
   shut.clear();
@@ -284,6 +291,13 @@ document.addEventListener("submit", async (event) => {
     if (text.trim() !== was && !(await apply({ do: "edit", edits: [{ do: "set_comments", ...of, text, was }] }, false))) return;
     ui.commenting = null;
     return draw();
+  }
+  if (form.id === "send-back" && ui.designing) {
+    const { part, key, text } = ui.designing;
+    if (!(await apply({ do: "review", part, revision: Number(key), approved: false, comment: text }, false))) return;
+    ui.designing = null;
+    draw();
+    return say(`Revision ${key} sent back.`);
   }
   if ((form.id === "settle" || form.id === "requirement") && ui.designing) {
     const { part, key, chosen, text, source } = ui.designing;

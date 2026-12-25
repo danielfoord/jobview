@@ -162,6 +162,7 @@ Everything is [TOML](https://toml.io). What is empty, false or the usual is left
 | `[[requirements]]` | What the part has to do: `key` (`"R1"`), `text`, and the `source` it comes from. Without a source it is an assumption |
 | `[[findings]]` | What the design depends on: `key` (`"F1"`), `question`, `answer`, and the `source` of the answer. `not_known = true` if somebody looked and it can't be found |
 | `[[decisions]]` | `key` (`"D1"`), `question`, `[[decisions.options]]` with `name` and `about`, then the option that was `chosen`, `why`, and `decided_on` |
+| `[[revisions]]` | The versions of the design files: `number` (from 1), `made_on`, `what` changed and why, `[[revisions.files]]` with `file` and its `digest`, then the `verdict` (`"approved"` or `"sent_back"`), `reviewed_on` and `comment` |
 
 How far the design is isn't in the file: JobView [works it out](docs/domain-model.md#phases) from what is there.
 
@@ -237,13 +238,18 @@ When the design changes, change the list: in the window, or by asking Claude Cod
 
 ## Designs in the window
 
-Designs has every part that is being designed, and how far each is. One design shows its requirements, findings and questions, each with where it comes from, and what it still needs. Begin one with "Start a design" beside a part that is made and has no model yet, or with Claude Code.
+Designs has every part that is being designed, and how far each is. One design shows its revisions, requirements, findings and questions, each with where it comes from, and what it still needs. Begin one with "Start a design" beside a part that is made and has no model yet, or with Claude Code.
 
 What only you can say is counted beside Designs, and is on What's next as "Waits for you":
 
 - **A question with options:** "Choose…" at an option, and write why. "Open again" takes that back.
 - **An assumption**, which is a requirement without a source. "Accept" makes you its source. If it isn't right, "Change…" it.
 - **What the part has to do**, if there is no requirement yet. "Add…" one.
+- **A revision:** look at its model, next to the one before, then "Approve" it or "Send back…" with what has to be different.
+
+A revision is the design's files as they were at one time, with what changed and why. Claude Code adds one once no question is open, and only with all the files that the part needs: for a print, what it is drawn from, a STEP file and a 3MF file. **Only you can approve it, and only here.** Until then the works orders that make the part can't start. If one of the files changes afterwards, the approval no longer counts, and it takes a new revision. Works orders for parts without a design are as before.
+
+JobView keeps copies of the models of the last two revisions of each design on this computer, not in the project, so on another computer the one before may not be there to look at.
 
 A works order of the kind Design shows the designs of the parts whose making waits for it. A design shows those orders, and the ones that make the part.
 

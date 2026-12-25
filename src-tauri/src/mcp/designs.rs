@@ -1,7 +1,7 @@
 //! What the tools say of a design, and the changes that `change_design` takes.
 
 use super::edits::one;
-use crate::project::{DesignView, Res, State};
+use crate::project::{DesignView, Phase, Res, State};
 use serde_json::{Value, json};
 
 /// As a JSON schema: those of `DesignEdit`.
@@ -57,6 +57,15 @@ pub fn changes() -> Value {
             json!({ "decision": decision, "chosen": text("The name of the option"), "why": text("The reason, and who chose") })
         ),
         one("reopen", "Takes a decision back, so that the question is open again.", &["decision"], json!({ "decision": decision })),
+        one(
+            "add_revision",
+            "The design files as they are now, for the user to look at and approve or send back. Only once no question is open. It is refused if a file is missing that the way the part is made needs. Any later change to one of the files takes a new revision.",
+            &["what", "files"],
+            json!({
+                "what": text("What changed since the one before, and why"),
+                "files": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "All of its files, by their paths from the design's folder: what it is drawn from and what comes out of that, such as lid.py, lid.step and lid.3mf" },
+            })
+        ),
         one("remove", "Takes out what was entered by mistake.", &["key"], json!({ "key": text("Of a requirement, a finding or a decision, such as R1") })),
     ])
 }
@@ -67,7 +76,7 @@ pub fn of<'a>(s: &'a State, part: &str) -> Option<&'a DesignView> {
 }
 
 pub fn brief(s: &State, d: &DesignView) -> Value {
-    json!({ "part": super::name(s, &d.design.part), "key": d.design.part, "phase": d.phase, "missing": d.missing, "assumptions": d.assumptions.len(), "to_settle": d.to_settle.len() })
+    json!({ "part": super::name(s, &d.design.part), "key": d.design.part, "phase": d.phase, "missing": d.missing, "assumptions": d.assumptions.len(), "to_settle": d.to_settle.len(), "to_review": d.to_review })
 }
 
 pub fn whole(s: &State, part: &str) -> Res<Value> {
@@ -79,8 +88,24 @@ pub fn whole(s: &State, part: &str) -> Res<Value> {
     v["requirements"] = json!(d.design.requirements);
     v["findings"] = json!(d.design.findings);
     v["decisions"] = json!(d.design.decisions);
-    if d.phase == crate::project::Phase::Model {
-        v["next"] = json!("No question is open, so the part can be drawn. This version of JobView keeps no revisions of the design files yet.");
-    }
+    v["revisions"] = json!(
+        d.design
+            .revisions
+            .iter()
+            .map(|r| json!({
+                "number": r.number, "made_on": r.made_on, "what": r.what, "files": r.files.iter().map(|f| &f.file).collect::<Vec<_>>(),
+                "verdict": r.verdict, "reviewed_on": r.reviewed_on, "comment": r.comment,
+            }))
+            .collect::<Vec<_>>()
+    );
+    v["changed_since"] = json!(d.changed);
+    v["next"] = match d.phase {
+        Phase::Model => json!("No question is open, so the part can be drawn. Then add_revision."),
+        Phase::Review => json!("Ask the user to look at the revision in JobView's window, where only they can approve it or send it back."),
+        Phase::Approved => json!(
+            "The user has approved it, so the works orders that make it can start once nothing else holds them up. Don't change its files without a reason: that takes a new revision and a new approval."
+        ),
+        _ => Value::Null,
+    };
     Ok(v)
 }

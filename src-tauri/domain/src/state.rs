@@ -5,7 +5,7 @@ use crate::bill::{Line, lines_of, without_circles};
 use crate::component::{Component, on_board, parts_for};
 use crate::costs::{Money, costs};
 use crate::design::{Disk, ModelView};
-use crate::designing::DesignView;
+use crate::designing::{DesignView, Phase};
 use crate::order::{OrderView, Status, in_order_of_work, settle};
 use crate::part::{PartState, PartView};
 use crate::purchase::{Purchase, numbered};
@@ -43,7 +43,10 @@ impl State {
         let mut orders: Vec<_> = in_order_of_work(p).into_iter().map(|o| OrderView::of(o, disk)).collect();
         let stock = Stock::of(&orders, &purchases);
         let mut parts: Vec<_> = p.parts.iter().map(|part| PartView::of(part, p, disk, &stock)).collect();
-        settle(&mut orders, &parts, &stock);
+        let kinds = |part: &str| orders.iter().filter(|o| o.order.makes.as_deref() == Some(part)).filter_map(|o| o.order.kind).collect::<Vec<_>>();
+        let designs: Vec<_> = p.designs.iter().map(|d| DesignView::of(d, disk, &kinds(&d.part))).collect();
+        let open = designs.iter().filter(|d| d.phase != Phase::Approved).map(|d| d.design.part.as_str()).collect();
+        settle(&mut orders, &parts, &stock, &open);
         let lines = lines_of(p);
         let costs = costs(&parts, &lines, &orders);
         for i in &mut parts {
@@ -60,12 +63,12 @@ impl State {
             project: disk.project.clone(),
             design: disk.design.clone(),
             stages: p.about.stages.clone(),
-            designs: p.designs.iter().map(DesignView::of).collect(),
             money: Money::of(&parts, &orders, &purchases),
             no_source: parts.iter().filter(|i| i.no_source).count(),
-            problems: rules::problems(p, disk, &parts, &orders, &lines, &circles),
+            problems: rules::problems(p, disk, &parts, &orders, &designs, &lines, &circles),
             parts,
             lines,
+            designs,
             orders,
             purchases,
         }

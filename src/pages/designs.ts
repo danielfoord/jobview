@@ -4,7 +4,7 @@ import { day, html, Html, plural, type Value } from "../format.ts";
 import { asking, badge, card, designName, linked, none, orderLink, phaseBadge, thumb } from "../pieces.ts";
 import { makers, project } from "../project.ts";
 import { about } from "../screen.ts";
-import type { Decision, Design, Finding, Phase, Requirement } from "../types.ts";
+import type { Decision, Design, Finding, Phase, Requirement, Revision } from "../types.ts";
 import { found, ui } from "../ui.ts";
 import { asks, asksText, designOrders, PHASE } from "../work.ts";
 
@@ -23,7 +23,7 @@ export const noDesigns = html`<div class="pad"><p>A design keeps what a part is 
 /** Which phases are behind it, and which one it is in. */
 function phases(now: Phase): Html {
   const all = Object.keys(PHASE) as Phase[];
-  return html`<ol class="phases" aria-label="Phases">${all.map((p, n) => html`<li class="${n < all.indexOf(now) && "done"}" ${p === now && html`aria-current="step"`}>${PHASE[p]}</li>`)}</ol>`;
+  return html`<ol class="phases" aria-label="Phases">${all.map((p, n) => html`<li class="${(n < all.indexOf(now) || p === "approved") && all.indexOf(now) >= n && "done"}" ${p === now && html`aria-current="step"`}>${PHASE[p]}</li>`)}</ol>`;
 }
 
 export function designPage(d: Design): Html {
@@ -36,17 +36,50 @@ export function designPage(d: Design): Html {
     <header class="doc">${part?.models.length ? thumb(part) : ""}<div class="grow"><h1>${designName(d.part)}</h1>${phaseBadge(d)}<p class="muted">${n ? `Waits for you: ${asksText(d)}` : "Nothing waits for you"}</p></div>
       <div class="actions">${part && html`<button data-part="${d.part}">Show the part</button>`}</div></header>
     ${phases(d.phase)}
+    ${d.revisions.length > 0 && revisions(d)}
     <div class="cols order">
       <div class="col">
         ${card("Questions", d.decisions.length ? html`<ul class="entries">${[...d.decisions].sort((a, b) => Number(!!a.chosen) - Number(!!b.chosen)).map((x) => question(d, x))}</ul>` : none("None so far."))}
         ${card("Requirements", html`${d.requirements.length ? html`<ul class="entries">${d.requirements.map((r) => requirement(d, r))}</ul>` : none("None yet. What does the part have to do?")}${writing(d, "") && requirementForm()}`, !writing(d, "") && html`<button class="small" data-requirement="">Add…</button>`)}
       </div>
       <div class="col">
-        ${card("Still needed", html`<ul class="entries">${d.missing.map((m) => html`<li>${m}</li>`)}</ul>`, html`<span class="plain">${PHASE[d.phase]}</span>`)}
+        ${d.missing.length > 0 && card("Still needed", html`<ul class="entries">${d.missing.map((m) => html`<li>${m}</li>`)}</ul>`, html`<span class="plain">${PHASE[d.phase]}</span>`)}
         ${card("Findings", d.findings.length ? html`<ul class="entries">${d.findings.map(finding)}</ul>` : none("Nothing yet that the design depends on."))}
         ${orders.length > 0 && card("Works orders", html`<ul class="rows">${orders.map((o) => html`<li><span class="grow">${orderLink(o)}</span>${badge(o.status)}</li>`)}</ul>`)}
       </div>
     </div>`;
+}
+
+/** What JobView can show: src-tauri/domain/src/design.rs. The STEP file first, which has the true shape. */
+const models = (r: Revision) => r.files.filter((f) => /\.(step|stp|stl|obj|3mf)$/i.test(f.file)).sort((a, b) => Number(!/\.ste?p$/i.test(a.file)) - Number(!/\.ste?p$/i.test(b.file)));
+const base = (file: string) => file.split("/").pop()!;
+const VERDICT = { approved: ["Approved", "done"], sent_back: ["Sent back", ""] } as const;
+const verdict = (r: Revision) => (r.verdict ? html`<span class="badge ${VERDICT[r.verdict][1]}">${VERDICT[r.verdict][0]}</span>` : "");
+
+/** The newest revision beside the one before, and what the user says of it. */
+function revisions(d: Design): Html {
+  const [last, before] = d.revisions.toReversed() as [Revision, Revision?];
+  const files = models(last);
+  const file = files.find((f) => f.file === ui.looking) ?? files[0];
+  const changed = d.changed.length > 0;
+  const view = (r: Revision) => {
+    const it = r === last ? file : (models(r).find((f) => f.file === file?.file) ?? models(r)[0]);
+    return html`<figure><div class="view" ${it && html`data-view="${d.part}" data-revision="${r.number}" data-file="${it.file}" data-digest="${it.digest}"`}>${!it && html`<p>It has no model.</p>`}</div><figcaption><span>Revision ${r.number}</span>${it && html`<button class="small" data-stepview="${d.part}" data-revision="${r.number}" data-file="${it.file}"><svg aria-hidden="true"><use href="#stepview"/></svg>Open in StepView</button>`}</figcaption></figure>`;
+  };
+  const state = changed ? html`<span class="badge started">Changed since</span>` : d.to_review ? html`<span class="badge started">Waits for you</span>` : verdict(last);
+  const why = changed ? "Its files changed, so there has to be a new revision." : d.to_review ? "The works orders that make it can start once you approve." : last.verdict ? "" : "It can't be approved yet: see what is still needed.";
+  const sending = writing(d, String(last.number));
+  return html`<section class="card revision">
+    <div class="head"><span>Revision ${last.number}</span><span class="plain">${day(last.made_on)}</span></div>
+    <div class="pad"><p class="asked"><b>${linked(last.what)}</b>${state}</p>${last.comment && html`<p class="muted">You said: ${linked(last.comment)}</p>`}</div>
+    ${file && html`<div class="compare">${view(last)}${before && view(before)}</div>`}
+    <div class="model-bar">${files.length > 1 && html`<div class="group" role="group" aria-label="File in the view">${files.map((f) => html`<button class="small" data-look="${f.file}" aria-pressed="${String(f === file)}" title="${f.file}">${base(f.file)}</button>`)}</div>`}${file && html`<button class="small" data-fit>Fit</button>`}</div>
+    <ul class="files">${last.files.map((f) => html`<li><code>${f.file}</code>${d.changed.includes(f.file) && html` <span class="bad">changed since, or gone</span>`}</li>`)}</ul>
+    ${sending
+      ? html`<form id="send-back"><label class="wide">What has to be different? <textarea name="text" rows="2" required>${ui.designing!.text}</textarea></label><p class="actions"><button class="primary">Send it back</button><button type="button" data-leave>Cancel</button></p></form>`
+      : html`<div class="pad actions">${last.verdict !== "approved" && html`<button class="${d.to_review && "primary"}" data-approve="${last.number}" ${(changed || !(last.verdict || d.to_review)) && html`disabled`}>${last.verdict ? "Approve after all" : "Approve"}</button>`}${last.verdict !== "sent_back" && html`<button data-send-back="${last.number}">Send back…</button>`}<span class="muted">${why}</span></div>`}
+    ${before && html`<ul class="rows earlier">${d.revisions.slice(0, -1).reverse().map((r) => html`<li><span class="number">${r.number}</span><span class="grow">${linked(r.what)}${r.comment && html`<br /><span class="muted">You said: ${linked(r.comment)}</span>`}</span>${verdict(r)}<span class="muted">${day(r.reviewed_on ?? r.made_on)}</span></li>`)}</ul>`}
+  </section>`;
 }
 
 /** The user is writing about this one of the design. */
