@@ -1,11 +1,19 @@
 //! `change_list`: one tool for every change to the list itself, so that several are made together or not at all.
 
-use crate::project::Edit;
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 type Res<T> = Result<T, String>;
 
-/// The changes it takes, as a JSON schema: those of [`Edit`].
+/// One kind of change, as a JSON schema.
+pub fn one(what: &str, about: &str, required: &[&str], properties: Value) -> Value {
+    let mut all = json!({ "do": { "const": what } });
+    all.as_object_mut().unwrap().extend(properties.as_object().unwrap().clone());
+    let required: Vec<_> = ["do"].iter().chain(required).collect();
+    json!({ "type": "object", "description": about, "properties": all, "required": required, "additionalProperties": false })
+}
+
+/// The changes it takes, as a JSON schema: those of `Edit`.
 pub fn changes() -> Value {
     let text = |about: &str| json!({ "type": "string", "description": about });
     let number = |about: &str| json!({ "type": "number", "description": about });
@@ -31,12 +39,6 @@ pub fn changes() -> Value {
         "A STEP, STL, OBJ, 3MF or KiCad file. One in the design's repository, by its path from `design_folder` or its whole path, is linked: JobView always shows it as it is there. Any other, by its whole path, is copied into the project, and a KiCad file can't be",
     );
     let names = json!({ "type": "array", "items": { "type": "string" }, "description": "Only for a file of the design: which things in it are this part, by the start of their names in the STEP file. JobView shows them in orange. Left out: the whole file, or as it was if it is the same file" });
-    let one = |what: &str, about: &str, required: &[&str], properties: Value| {
-        let mut all = json!({ "do": { "const": what } });
-        all.as_object_mut().unwrap().extend(properties.as_object().unwrap().clone());
-        let required: Vec<_> = ["do"].iter().chain(required).collect();
-        json!({ "type": "object", "description": about, "properties": all, "required": required, "additionalProperties": false })
-    };
     json!([
         one(
             "add_part",
@@ -121,7 +123,7 @@ pub fn changes() -> Value {
 }
 
 /// Says which change is wrong: with many, the reason alone doesn't tell.
-pub fn read(changes: Vec<Value>) -> Res<Vec<Edit>> {
+pub fn read<T: DeserializeOwned>(changes: Vec<Value>) -> Res<Vec<T>> {
     let of = changes.len();
     changes.into_iter().enumerate().map(|(n, c)| serde_json::from_value(c).map_err(|e| if of == 1 { e.to_string() } else { format!("Change {}: {e}", n + 1) })).collect()
 }

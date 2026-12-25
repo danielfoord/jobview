@@ -5,6 +5,7 @@ use crate::bill::{Line, lines_of, without_circles};
 use crate::component::{Component, on_board, parts_for};
 use crate::costs::{Money, costs};
 use crate::design::{Disk, ModelView};
+use crate::designing::DesignView;
 use crate::order::{OrderView, Status, in_order_of_work, settle};
 use crate::part::{PartState, PartView};
 use crate::purchase::{Purchase, numbered};
@@ -27,6 +28,8 @@ pub struct State {
     pub lines: Vec<Line>,
     pub orders: Vec<OrderView>,
     pub purchases: Vec<Purchase>,
+    /// How far the design of each part is that has one.
+    pub designs: Vec<DesignView>,
     pub money: Money,
     /// Parts still to buy without a shop or a link.
     pub no_source: usize,
@@ -57,6 +60,7 @@ impl State {
             project: disk.project.clone(),
             design: disk.design.clone(),
             stages: p.about.stages.clone(),
+            designs: p.designs.iter().map(DesignView::of).collect(),
             money: Money::of(&parts, &orders, &purchases),
             no_source: parts.iter().filter(|i| i.no_source).count(),
             problems: rules::problems(p, disk, &parts, &orders, &lines, &circles),

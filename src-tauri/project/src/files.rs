@@ -5,6 +5,7 @@
 //! parts.toml         every part, and where it can be bought
 //! purchases.toml     what was bought
 //! orders/WO-001.toml one for each works order
+//! designs/<part>.toml what the design of a part is based on
 //! models/<part>/     3D models of a part, each under its own name
 //! ```
 //!
@@ -12,7 +13,7 @@
 //! content changes are written, so the ones that somebody laid out by hand stay as they are.
 
 use indexmap::IndexMap;
-use jobview_domain::{About, ModelFile, Order, Part, Project, Purchase, digest, is_key, is_model, number_of, order_key};
+use jobview_domain::{About, Design, ModelFile, Order, Part, Project, Purchase, digest, is_key, is_model, number_of, order_key};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -31,10 +32,11 @@ pub const MAIN: &str = "jobview.toml";
 const PARTS: &str = "parts.toml";
 const PURCHASES: &str = "purchases.toml";
 const ORDERS: &str = "orders";
+const DESIGNS: &str = "designs";
 pub(crate) const MODELS: &str = "models";
 /// The newest that this reads. 2: a works order can have a `kind`, and a part a `material` or `bare_board`.
-/// 3: a part can have `fits`.
-const FORMAT: i64 = 3;
+/// 3: a part can have `fits`. 4: a part can have a design.
+const FORMAT: i64 = 4;
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -168,6 +170,30 @@ impl Folder {
             }
         }
         p.orders.sort_by_key(|o| number_of(&o.key));
+        let files = names(&self.0.join(DESIGNS), DESIGNS).unwrap_or_else(|e| {
+            wrong.push(e);
+            vec![]
+        });
+        for name in files.iter().filter(|n| n.ends_with(".toml")) {
+            let shown = format!("{DESIGNS}/{name}");
+            let part = name.trim_end_matches(".toml");
+            if !is_key(part) {
+                wrong.push(format!("{shown}: a design's file is named after the key of its part, such as lid.toml"));
+                continue;
+            }
+            if let Some((design, text)) = take::<Design>(&shown, self.text(&shown, &mut texts), &mut wrong) {
+                let mut seen = HashMap::new();
+                let keys = design.requirements.iter().map(|r| &r.key).chain(design.findings.iter().map(|f| &f.key)).chain(design.decisions.iter().map(|d| &d.key));
+                for key in keys {
+                    let n = seen.entry(key.clone()).and_modify(|n| *n += 1).or_insert(0);
+                    if *n > 0 {
+                        wrong.push(format!("{shown}, line {}: {key} is there twice", line_of(&text, &format!("\"{key}\""), *n)));
+                    }
+                }
+                p.designs.push(Design { part: part.into(), ..design });
+            }
+        }
+        p.designs.sort_by(|a, b| a.part.cmp(&b.part));
         p.models = self.models().unwrap_or_else(|e| {
             wrong.push(e);
             IndexMap::new()
@@ -204,8 +230,10 @@ impl Folder {
         for name in [MAIN, PARTS, PURCHASES, ".git/HEAD", ".git/index", ".git/logs/HEAD"] {
             look(self.0.join(name));
         }
-        for file in names(&self.0.join(ORDERS), ORDERS).unwrap_or_default() {
-            look(self.0.join(ORDERS).join(file));
+        for dir in [ORDERS, DESIGNS] {
+            for file in names(&self.0.join(dir), dir).unwrap_or_default() {
+                look(self.0.join(dir).join(file));
+            }
         }
         for part in names(&self.0.join(MODELS), MODELS).unwrap_or_default() {
             let dir = self.0.join(MODELS).join(part);
@@ -233,6 +261,7 @@ pub fn is_own(path: &str) -> bool {
     match path.split('/').collect::<Vec<_>>()[..] {
         [name] => [MAIN, PARTS, PURCHASES].contains(&name),
         [ORDERS, name] => name.strip_suffix(".toml").and_then(number_of).is_some(),
+        [DESIGNS, name] => name.strip_suffix(".toml").is_some_and(is_key),
         [MODELS, part, name] => is_key(part) && !name.starts_with('.') && is_model(Path::new(name)),
         _ => false,
     }

@@ -115,7 +115,7 @@ Everything is [TOML](https://toml.io). What is empty, false or the usual is left
 
 | Field | |
 |---|---|
-| `format` | `3` once a part has `fits`, which JobView 0.6 and older can't read. `2` once a works order has a `kind` or a part a `material` or `bare_board`, which 0.5 and older can't. `1` before that |
+| `format` | `4` once a part has a [design](#designs), which JobView 0.7 and older can't read. `3` once a part has `fits`, which JobView 0.6 and older can't read. `2` once a works order has a `kind` or a part a `material` or `bare_board`, which 0.5 and older can't. `1` before that |
 | `name`, `stages` | What it is called, and the stages of the work in their order |
 | `root` | The key of the part that the whole project makes |
 | `last_order` | The highest number that a works order ever had, so that none is used again |
@@ -154,6 +154,16 @@ Everything is [TOML](https://toml.io). What is empty, false or the usual is left
 | `[parts]` | What it uses up for all that it makes: `screws = 48` |
 | `[needs]` | What it needs and doesn't use up |
 | `[[steps]]` | `text`, and `done = true` once ticked |
+
+<a id="designs"></a>`designs/lid.toml`, one for each made part that is being designed, named after the part's `key`
+
+| Field | |
+|---|---|
+| `[[requirements]]` | What the part has to do: `key` (`"R1"`), `text`, and the `source` it comes from. Without a source it is an assumption |
+| `[[findings]]` | What the design depends on: `key` (`"F1"`), `question`, `answer`, and the `source` of the answer. `not_known = true` if somebody looked and it can't be found |
+| `[[decisions]]` | `key` (`"D1"`), `question`, `[[decisions.options]]` with `name` and `about`, then the option that was `chosen`, `why`, and `decided_on` |
+
+How far the design is isn't in the file: JobView [works it out](docs/domain-model.md#phases) from what is there.
 
 `purchases.toml`, a `[[purchases]]` for each: `part`, `quantity` in pieces (not packs), `paid` in pounds for all of it, `shop`, `ordered_on` and `arrived_on`. Dates are text like `"2026-12-23"`.
 
@@ -250,7 +260,10 @@ Then, while working on the project, ask for example:
 - "The panel screws arrived. Record it."
 - "The panels use M3 × 12 screws now instead of M3 × 10. Change the list."
 - "Which parts have no source? Find me a shop for each, and note those that you can't find."
+- "Let's design the lid. It has to close without screws. What do you need to know?"
 - "I finished step 3 of WO-019. The regulator gives 3.31 V: note that."
+
+A design is kept as you talk: what the part has to do, what was found out, and what was decided, each with where it comes from. Claude Code sees what is still missing. The window doesn't show designs yet.
 
 It has the app's rules: an order that isn't ready can't be started, and nothing is ever ordered. An open window shows a change within a second; it doesn't have to be open.
 

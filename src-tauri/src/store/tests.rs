@@ -730,7 +730,7 @@ fn full() -> Kept {
 
 #[test]
 fn what_is_read_and_written_again_is_the_same_text() {
-    for s in [full(), observatory()] {
+    for s in [full(), observatory(), with_design()] {
         let (project, _) = s.folder.read().unwrap();
         let again = keep(&project);
         assert_eq!(files(&again), files(&s));
@@ -808,6 +808,139 @@ fn a_part_says_what_it_fits_on_a_board() {
     assert!(refused(&mut s, json!([{ "do": "change_part", "part": "Box", "fits": [r10k] }])).contains("is made"));
 }
 
+/// As the page and the MCP server send them.
+fn design(what: Value) -> Change {
+    serde_json::from_value(json!({ "do": "design", "part": "Box", "changes": what })).unwrap()
+}
+
+/// The files that aren't as they were.
+fn written(before: &std::collections::BTreeMap<String, Vec<u8>>, s: &Store) -> Vec<String> {
+    files(s).into_iter().filter(|(name, text)| before.get(name) != Some(text)).map(|(name, _)| name).collect()
+}
+
+/// A box with a design in which one of everything is settled, and one is open.
+fn with_design() -> Kept {
+    let mut s = store(&plan());
+    s.make(serde_json::from_value(json!({ "do": "start_design", "part": "box" })).unwrap(), false).unwrap();
+    let all = json!([
+        { "do": "add_requirement", "text": "It holds four\nscrews", "source": "the user" },
+        { "do": "add_requirement", "text": "It fits a shelf" },
+        { "do": "add_finding", "question": "How long is a screw?", "answer": "12 mm", "source": "its \"drawing\"" },
+        { "do": "add_finding", "question": "How heavy is it?" },
+        { "do": "add_decision", "question": "Round or square?", "options": [{ "name": "Round" }, { "name": "Square", "about": "Stacks" }] },
+        { "do": "decide", "decision": "d1", "chosen": "square", "why": "It stacks" },
+        { "do": "add_decision", "question": "A handle?" },
+    ]);
+    s.make(design(all), false).unwrap();
+    s
+}
+
+#[test]
+fn a_design_has_a_file_of_its_own() {
+    let mut s = store(&plan());
+    let before = files(&s);
+    s.make(serde_json::from_value(json!({ "do": "start_design", "part": "Box" })).unwrap(), true).unwrap();
+    assert_eq!(files(&s), before, "a preview writes nothing");
+    let mut s = with_design();
+    assert_eq!(written(&before, &s), ["designs/box.toml", "jobview.toml"]);
+    assert!(text(&s, "jobview.toml").contains("format = 4"), "an older JobView can't read it");
+    assert!(project::is_own("designs/box.toml") && !project::is_own("designs/notes.md"), "it is committed with the rest");
+    let d = &s.state().unwrap().designs[0];
+    assert_eq!((d.design.part.as_str(), d.phase.to_string(), &d.assumptions[..], d.missing.len()), ("box", "research".into(), &["R2".to_string()][..], 1));
+    assert_eq!(d.design.requirements[0].text, "It holds four\nscrews");
+    assert_eq!(d.design.decisions[0].decided_on.as_deref(), Some(today().as_str()));
+
+    // The other file of a design isn't touched, so two people can each change one.
+    s.make(serde_json::from_value(json!({ "do": "start_design", "part": "Crate" })).unwrap(), false).unwrap();
+    let before = files(&s);
+    s.make(design(json!([{ "do": "change_finding", "finding": "F2", "not_known": true }])), false).unwrap();
+    assert_eq!(written(&before, &s), ["designs/box.toml"]);
+    let s = s.state().unwrap();
+    assert_eq!(s.designs.iter().map(|d| (d.design.part.as_str(), d.phase.to_string())).collect::<Vec<_>>(), [("box", "decisions".into()), ("crate", "requirements".into())]);
+    assert_eq!(s.designs[0].missing, ["D2 A handle? No options yet"]);
+}
+
+#[test]
+fn a_design_refuses_what_has_no_ground() {
+    let mut s = with_design();
+    let before = files(&s);
+    let good = json!({ "do": "add_requirement", "text": "It is blue" });
+    for (bad, why) in [
+        (json!({ "do": "add_finding", "question": "How wide is it?", "answer": "15 mm" }), "Where is the answer from?"),
+        (json!({ "do": "add_finding", "question": "How wide?", "answer": "15 mm", "source": "a guess", "not_known": true }), "can't be marked as not known"),
+        (json!({ "do": "add_requirement", "text": " " }), "can't be empty"),
+        (json!({ "do": "change_requirement", "requirement": "R9", "text": "x" }), "There is no requirement R9"),
+        (json!({ "do": "change_requirement", "requirement": "R1", "source": "the user" }), "R1 says that already"),
+        (json!({ "do": "decide", "decision": "D2", "chosen": "Yes", "why": "x" }), "isn't an option of D2"),
+        (json!({ "do": "decide", "decision": "D1", "chosen": "Round", "why": "x" }), "D1 is decided: Square. Reopen it first."),
+        (json!({ "do": "change_decision", "decision": "D1", "question": "x" }), "Reopen it first"),
+        (json!({ "do": "change_decision", "decision": "D2", "options": [{ "name": "Yes" }, { "name": "yes" }] }), "there twice"),
+        (json!({ "do": "reopen", "decision": "D2" }), "open already"),
+        (json!({ "do": "remove", "key": "F7" }), "There is no F7"),
+    ] {
+        let e = s.make(design(json!([good, bad])), false).unwrap_err();
+        assert!(e.starts_with("Change 2 of 2: ") && e.contains(why), "{why}: {e}");
+    }
+    assert_eq!(files(&s), before, "all of a call or nothing");
+    let start = |part: &str| serde_json::from_value::<Change>(json!({ "do": "start_design", "part": part })).unwrap();
+    assert!(s.make(start("Box"), false).unwrap_err().contains("has a design already"));
+    assert!(s.make(start("Lid"), false).unwrap_err().contains("is bought"));
+}
+
+#[test]
+fn a_design_is_corrected() {
+    let mut s = with_design();
+    let changes = json!([
+        { "do": "remove", "key": "r2" },
+        { "do": "add_requirement", "text": "It is blue" },
+        { "do": "change_finding", "finding": "F2", "not_known": true },
+        { "do": "change_finding", "finding": "F2", "answer": "80 g", "source": "the scales" },
+        { "do": "change_requirement", "requirement": "R3", "source": "the user" },
+        { "do": "reopen", "decision": "D1" },
+    ]);
+    let d = s.make(design(changes), false).unwrap();
+    assert_eq!(
+        d.says,
+        [
+            "R2 removed",
+            "R3 added: It is blue, an assumption",
+            "F2: How heavy is it? Not known",
+            "F2: How heavy is it? 80 g, from the scales",
+            "R3: It is blue, from the user",
+            "D1 is open again: Round or square? It was Square.",
+        ]
+    );
+    let d = &d.state.designs[0];
+    assert_eq!((d.phase.to_string(), d.missing.len(), d.assumptions.len(), d.not_known.len()), ("decisions".into(), 2, 0, 0));
+    assert!(!text(&s, "designs/box.toml").contains("It stacks"));
+}
+
+#[test]
+fn a_design_that_was_edited_by_hand_is_checked() {
+    let mut s = with_design();
+    let good = text(&s, "designs/box.toml");
+    for (from, to, why) in [
+        ("key = \"R2\"", "key = \"R1\"", "R1 is there twice"),
+        ("key = \"R2\"", "key = \"F2\"", "such as \"R1\""),
+        ("key = \"D2\"", "key = \"D2\"\ncolour = \"red\"", "unknown field `colour`"),
+    ] {
+        let bad = good.replacen(from, to, 1);
+        write(&s, "designs/box.toml", &bad);
+        let line = bad.lines().zip(good.lines()).position(|(a, b)| a != b).unwrap() + 1;
+        let e = s.state().unwrap_err();
+        assert!(e.starts_with("designs/box.toml, line ") && e.contains(why), "{e}");
+        assert!((line..=line + 1).any(|n| e.contains(&format!("line {n}:"))), "{line} {e}");
+    }
+    // What can be read and isn't finished is said, and stops nothing.
+    write(&s, "designs/box.toml", &good.replacen("chosen = \"Square\"", "chosen = \"Oval\"", 1));
+    s.make(design(json!([{ "do": "change_finding", "finding": "F2", "not_known": true }])), false).unwrap();
+    assert!(s.state().unwrap().designs[0].missing[0].starts_with("D1 Round or square? What is chosen isn't"));
+    write(&s, "designs/nobody.toml", "");
+    write(&s, "designs/lid.toml", "");
+    let all: Vec<_> = s.state().unwrap().problems.into_iter().map(|p| p.text).collect();
+    assert!(all.iter().any(|p| p.contains("designs/nobody.toml is for a part that isn't")) && all.iter().any(|p| p == "Lid has a design, but is bought."), "{all:?}");
+}
+
 #[test]
 fn a_change_that_breaks_a_rule_is_made_and_said() {
     let mut s = store(&plan());
@@ -845,7 +978,7 @@ fn a_broken_file_is_named_with_its_line_and_never_written_over() {
         ("parts.toml", "pack = 0.5", "pack = 0.5\nissue = 7", 0, "unknown field `issue`"),
         ("parts.toml", "key = \"glue\"", "key = \"Lid\"", 0, "another part with the key"),
         ("purchases.toml", "part = \"lid\"", "part = \"lid\"\npart = \"lid\"", 0, "duplicate key"),
-        ("jobview.toml", "format = 1", "format = 4", 0, "newer version"),
+        ("jobview.toml", "format = 1", "format = 5", 0, "newer version"),
     ] {
         let good = text(&s, name);
         assert!(good.contains(from), "{from} in {good}");

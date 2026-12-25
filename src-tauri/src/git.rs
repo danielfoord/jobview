@@ -92,7 +92,7 @@ fn unpushed(git: &Git) -> &'static [&'static str] {
 }
 
 /// JobView's own files, for git to look at only those.
-const OWN: [&str; 5] = ["jobview.toml", "parts.toml", "purchases.toml", "orders", "models"];
+const OWN: [&str; 6] = ["jobview.toml", "parts.toml", "purchases.toml", "orders", "designs", "models"];
 
 pub fn view(project: &Path) -> View {
     let Some(git) = Git::of(project) else { return View::default() };
@@ -120,7 +120,7 @@ fn files(git: &Git) -> Res<(Vec<Changed>, Vec<String>)> {
     for entry in all.split('\0').filter(|e| e.len() > 3) {
         let (Some(how), Some(path)) = (entry.get(..2), entry.get(3..).and_then(|p| p.strip_prefix(prefix.as_str()))) else { continue };
         // A folder that is ignored is said as a whole.
-        if how == "!!" && (is_own(path) || matches!(path, "orders/" | "models/")) {
+        if how == "!!" && (is_own(path) || matches!(path, "orders/" | "designs/" | "models/")) {
             ignored.push(path.into());
         } else if how != "!!" && is_own(path) {
             let how = match how {

@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use std::io::{BufRead, Write};
 use std::path::Path;
 
+mod designs;
 mod edits;
 
 type Res<T> = Result<T, String>;
@@ -24,6 +25,8 @@ When a design changes in a way that changes what it takes, change the list with 
 Put all that belongs together in one call. Call it with `preview` first, show the user what it says it would do, with the doubts and the money, and call it again with `preview` false only once they agree. \
 Take quantities and part numbers from the design or the user, never from a guess. \
 Every part and works order has `comments`, one text in Markdown: what to know about it, measurements, decisions, and links to what is discussed elsewhere. \
+A made part can have a design: what it has to do, what was learned, and what was decided, each with where it comes from. Use it whenever you and the user work out a part: `start_design`, then `change_design` as you go, one fact at a time, not all at the end. \
+Each answer has the phase the design is in and what is `missing` before the next one: work on that. A size that nobody gave or measured is an assumption or not known, never a finding. \
 In `overview`, `uncommitted` has the project's files that aren't in git yet. Commit them only if the user asks. \
 If `overview` lists `problems`, the parts list has a fault: tell the user once. If a tool says that a file can't be read, show the user the file, the line and the reason: nothing can be recorded until it is right. \
 A source is a real shop or page that sells the part, never a guess. A price in another currency is kept as quoted: never convert it. Totals are in pounds and count such parts as `foreign`. \
@@ -100,7 +103,7 @@ fn tools() -> Value {
             "name": name,
             "description": description,
             "inputSchema": { "type": "object", "properties": properties, "required": required, "additionalProperties": false },
-            "annotations": { "readOnlyHint": reads, "destructiveHint": name.starts_with("remove_") || name == "change_list", "openWorldHint": false },
+            "annotations": { "readOnlyHint": reads, "destructiveHint": name.starts_with("remove_") || name.starts_with("change_"), "openWorldHint": false },
         })
     };
     json!([
@@ -143,6 +146,27 @@ fn tools() -> Value {
                 "preview": { "type": "boolean", "description": "true, also if left out: only tells what would happen. false makes the changes: only after the user has agreed to the preview" },
             }),
             &["changes"],
+            false
+        ),
+        tool(
+            "get_design",
+            "The design of a made part: its phase, what is missing before the next one, and its requirements, findings and decisions.",
+            json!({ "part": part }),
+            &["part"],
+            true
+        ),
+        tool(
+            "start_design",
+            "Begin the design of a part that is made. If the part isn't in the list yet, add it first with change_list.",
+            json!({ "part": part }),
+            &["part"],
+            false
+        ),
+        tool(
+            "change_design",
+            "Record what a design is based on: requirements, findings and decisions. The changes are made in order, all of them or none if one is refused. New ones are numbered R1, F1, D1 and so on. It gives what each did, and how the design stands.",
+            json!({ "part": part, "changes": { "type": "array", "minItems": 1, "items": { "oneOf": designs::changes() } } }),
+            &["part", "changes"],
             false
         ),
         tool(
@@ -215,6 +239,9 @@ enum Call {
     ListParts { show: Option<Show>, search: Option<String> },
     GetPart { part: String },
     ChangeList { changes: Vec<Value>, preview: Option<bool> },
+    GetDesign { part: String },
+    StartDesign { part: String },
+    ChangeDesign { part: String, changes: Vec<Value> },
     SetOrderStatus { order: String, action: Action },
     TickSteps { order: String, steps: Vec<usize>, done: Option<bool> },
     RecordPurchases { lines: Vec<Line>, date: Option<String>, arrived: Option<bool> },
@@ -310,6 +337,18 @@ fn call(store: &mut Store, name: &str, mut arguments: Value) -> Res<Value> {
             let preview = preview.unwrap_or(true);
             let done = store.make(Change::Edit { edits: edits::read(changes)? }, preview)?;
             changed(&s, &done, preview)
+        }
+        Call::GetDesign { part } => designs::whole(&s, &find_part(&s, &part, "part", |_| true)?.part.key)?,
+        Call::StartDesign { part } => {
+            let part = find_part(&s, &part, "part", |_| true)?.part.key.clone();
+            designs::whole(&store.change(Change::StartDesign { part: part.clone() })?, &part)?
+        }
+        Call::ChangeDesign { part, changes } => {
+            let part = find_part(&s, &part, "part", |_| true)?.part.key.clone();
+            let done = store.make(Change::Design { part: part.clone(), changes: edits::read(changes)? }, false)?;
+            let mut v = designs::whole(&done.state, &part)?;
+            v["changes"] = json!(done.says);
+            v
         }
         Call::SetOrderStatus { order, action } => {
             let order = find_order(&s, &order)?.order.key.clone();
@@ -493,6 +532,7 @@ fn whole_part(s: &State, i: &PartView) -> Value {
     v["made_by"] = json!(orders(&|o| o.order.makes.as_ref() == Some(&i.part.key)));
     v["maker_part_number"] = json!(i.part.mpn);
     v["comments"] = json!(i.part.comments);
+    v["design"] = json!(designs::of(s, &i.part.key).map(|d| designs::brief(s, d)));
     v["material"] = json!(i.part.material);
     v["bare_board"] = json!(i.part.bare_board);
     v["fits"] = json!(i.part.fits);
@@ -522,6 +562,7 @@ fn overview(s: &State) -> Value {
         "orders": { "waiting": of(Status::Waiting).count(), "ready": of(Status::Ready).count(), "started": of(Status::Started).count(), "done": of(Status::Done).count() },
         "ready": of(Status::Ready).map(|o| brief(s, o)).collect::<Vec<_>>(),
         "started": of(Status::Started).map(|o| brief(s, o)).collect::<Vec<_>>(),
+        "designs": s.designs.iter().map(|d| designs::brief(s, d)).collect::<Vec<_>>(),
         "on_the_way": coming, "money": s.money, "uncommitted": git.changed, "unpushed_commits": git.unpushed, "parts_without_a_source": s.no_source, "problems": s.problems.iter().map(|p| &p.text).collect::<Vec<_>>(),
     })
 }
@@ -530,6 +571,7 @@ fn overview(s: &State) -> Value {
 mod tests {
     use super::*;
 
+    use crate::project::{DesignEdit, Edit};
     use crate::store::tests::{Kept, observatory};
 
     fn store() -> Kept {
@@ -660,6 +702,45 @@ mod tests {
         assert_ne!(ask(&mut s, "get_order", json!({ "order": "WO-001" })).unwrap()["name"], "Ask again");
     }
 
+    /// From nothing to where no question is open, as Claude does it.
+    #[test]
+    fn a_design_goes_through_its_phases() {
+        let mut s = store();
+        let part = "A lit button";
+        ask(&mut s, "change_list", json!({ "changes": [{ "do": "add_part", "name": part, "category": "Panels", "made": true }], "preview": false })).unwrap();
+        assert!(ask(&mut s, "get_design", json!({ "part": part })).unwrap_err().contains("start_design"));
+        assert!(ask(&mut s, "start_design", json!({ "part": "mouse" })).unwrap_err().contains("is bought"));
+        let stands = |v: &Value| (v["phase"].as_str().unwrap().to_string(), v["missing"].as_array().unwrap().iter().map(|m| m.as_str().unwrap().to_string()).collect::<Vec<_>>());
+        let mut change = |changes: Value| ask(&mut s, "change_design", json!({ "part": part, "changes": changes }));
+        assert!(change(json!([{ "do": "add_requirement", "text": "It lights" }])).unwrap_err().contains("no design yet"));
+
+        assert_eq!(stands(&ask(&mut s, "start_design", json!({ "part": part })).unwrap()).0, "requirements");
+        let mut change = |changes: Value| ask(&mut s, "change_design", json!({ "part": part, "changes": changes }));
+        let v = change(
+            json!([{ "do": "add_requirement", "text": "The cap is 15 mm wide", "source": "the user" }, { "do": "add_requirement", "text": "It is as bright as the others" }]),
+        )
+        .unwrap();
+        assert_eq!(v["changes"], json!(["R1 added: The cap is 15 mm wide, from the user", "R2 added: It is as bright as the others, an assumption"]));
+        assert_eq!((stands(&v).0.as_str(), &v["assumptions"]), ("research", &json!(["R2"])));
+
+        let v = change(json!([{ "do": "add_finding", "question": "What hole does the switch need?" }, { "do": "add_finding", "question": "How hot does the lamp get?" }])).unwrap();
+        assert_eq!(stands(&v), ("research".into(), vec!["F1 What hole does the switch need? No answer yet".into(), "F2 How hot does the lamp get? No answer yet".into()]));
+        let v = change(json!([
+            { "do": "change_finding", "finding": "F1", "answer": "14 mm", "source": "its drawing" },
+            { "do": "change_finding", "finding": "F2", "not_known": true },
+            { "do": "add_decision", "question": "One gap or three?", "options": [{ "name": "One gap", "about": "Easier to print" }, { "name": "Three" }] },
+        ]))
+        .unwrap();
+        assert_eq!((stands(&v), &v["not_known"]), (("decisions".into(), vec!["D1 One gap or three? Nothing chosen yet".into()]), &json!(["F2"])));
+        let v = change(json!([{ "do": "decide", "decision": "D1", "chosen": "one gap", "why": "It prints flat. The user chose." }])).unwrap();
+        assert_eq!((stands(&v).0.as_str(), &v["decisions"][0]["chosen"]), ("model", &json!("One gap")));
+        assert!(v["next"].as_str().unwrap().contains("No question is open"));
+
+        let there = ask(&mut s, "overview", json!({})).unwrap()["designs"].clone();
+        assert_eq!((&there[0]["part"], &there[0]["phase"], &there[0]["assumptions"]), (&json!(part), &json!("model"), &json!(1)));
+        assert_eq!(ask(&mut s, "get_part", json!({ "part": part })).unwrap()["design"]["phase"], "model");
+    }
+
     /// The schema is written by hand, so it could name a field that isn't there, or leave one out.
     #[test]
     fn the_schema_has_the_fields_of_each_change() {
@@ -676,17 +757,21 @@ mod tests {
                 _ => panic!("{of}"),
             }
         }
-        for one in edits::changes().as_array().unwrap() {
+        type Read = fn(Vec<Value>) -> Res<()>;
+        let list: Read = |v| edits::read::<Edit>(v).map(drop);
+        let design: Read = |v| edits::read::<DesignEdit>(v).map(drop);
+        let all = [(edits::changes(), list), (designs::changes(), design)];
+        for (one, read) in all.iter().flat_map(|(all, read)| all.as_array().unwrap().iter().map(move |one| (one, read))) {
             let mut whole = sample(one);
-            edits::read(vec![whole.clone()]).unwrap_or_else(|e| panic!("{e}: {whole}"));
+            read(vec![whole.clone()]).unwrap_or_else(|e| panic!("{e}: {whole}"));
             // Serde names every field it knows when it meets one that it doesn't.
             whole["nonsense"] = json!(1);
-            let e = edits::read(vec![whole.clone()]).unwrap_err();
+            let e = read(vec![whole.clone()]).unwrap_err();
             let known = e.split("expected ").nth(1).unwrap().split('`').skip(1).step_by(2).map(String::from).collect::<std::collections::BTreeSet<_>>();
             let told = one["properties"].as_object().unwrap().keys().filter(|k| *k != "do").cloned().collect();
             assert_eq!(known, told, "{}", one["properties"]["do"]);
             let needed: serde_json::Map<_, _> = one["required"].as_array().unwrap().iter().map(|k| (k.as_str().unwrap().to_string(), whole[k.as_str().unwrap()].clone())).collect();
-            edits::read(vec![needed.into()]).unwrap();
+            read(vec![needed.into()]).unwrap();
         }
     }
 

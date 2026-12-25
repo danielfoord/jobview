@@ -68,7 +68,8 @@ impl Folder {
         }
         // An older JobView can go on opening the project until something in it is new to that one.
         let format = match () {
-            () if after.parts.iter().any(|p| !p.fits.is_empty()) => FORMAT,
+            () if !after.designs.is_empty() => FORMAT,
+            () if after.parts.iter().any(|p| !p.fits.is_empty()) => 3,
             () if after.orders.iter().any(|o| o.kind.is_some()) || after.parts.iter().any(|p| p.bare_board || !p.material.is_empty()) => 2,
             () => 1,
         };
@@ -94,6 +95,16 @@ impl Folder {
             }
             put.push((name, Content::Text(content)));
         }
+        for d in after.designs.iter().filter(|d| !before.designs.contains(d)) {
+            let name = format!("{DESIGNS}/{}.toml", d.part);
+            let mut content = toml::Table::try_from(d).map_err(|e| e.to_string())?;
+            content.remove("part");
+            let content = text_of(&content)?;
+            if (Design { part: d.part.clone(), ..parse(&name, &content)? }) != *d {
+                return Err(format!("{name} can't be written so that it reads the same."));
+            }
+            put.push((name, Content::Text(content)));
+        }
         if before.purchases != after.purchases {
             let bought = Purchases { purchases: after.purchases.clone() };
             let content = text_of(&bought)?;
@@ -103,6 +114,7 @@ impl Folder {
             put.push((PURCHASES.into(), Content::Text(content)));
         }
         drop.extend(before.orders.iter().filter(|o| !after.orders.iter().any(|x| x.key == o.key)).map(|o| format!("{ORDERS}/{}.toml", o.key)));
+        drop.extend(before.designs.iter().filter(|d| !after.designs.iter().any(|x| x.part == d.part)).map(|d| format!("{DESIGNS}/{}.toml", d.part)));
         for (part, files) in &before.models {
             let new = after.models.get(part).map_or(&[][..], |f| f);
             drop.extend(files.iter().filter(|f| !new.iter().any(|x| x.name == f.name)).map(|f| model(part, &f.name)));

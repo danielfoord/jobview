@@ -17,6 +17,7 @@ erDiagram
     PART ||--o{ SOURCE : "is sold by"
     PART ||--o{ PURCHASE : "was bought in"
     PART ||--o{ DESIGN_FILE : "is drawn in"
+    PART |o--o| DESIGN : "is worked out in"
 ```
 
 | Thing | What it is | Example |
@@ -62,7 +63,7 @@ An order without a kind still works, and only the rules for every order apply to
 
 ## Designing a part
 
-*New, all of it.* A user designs parts together with Claude: they talk in Claude Code, and JobView shows how far each design is and what it waits for. Claude writes through JobView's MCP server. JobView stays the only program that writes the project.
+*New, but for requirements, findings, decisions and the phases that they need.* A user designs parts together with Claude: they talk in Claude Code, and JobView shows how far each design is and what it waits for. Claude writes through JobView's MCP server. JobView stays the only program that writes the project.
 
 | Thing | What it is | Example |
 |---|---|---|
@@ -78,16 +79,16 @@ An order without a kind still works, and only the rules for every order apply to
 
 | Phase | Done when |
 |---|---|
-| Requirements | Each one has a source, or is marked as an assumption |
-| Research | What the design depends on has been found, or is listed as not known |
-| Decisions | No question is open |
+| Requirements | There is one. Without a source it counts as an assumption |
+| Research | What the design depends on is listed, and each has an answer with its source, or is marked as not known |
+| Decisions | No question is open. There may be none |
 | Model | There is a revision, with the files that its kind needs |
 | Checks | Every check that its kind needs has passed on this revision, or is marked as assumed |
 | Review | The user has approved this revision |
 | Trial piece | It was made and measured, and each assumption was settled. Skipped if the user says that none is needed |
 | Released | The approved revision's files are the part's design files |
 
-The phase is worked out, not stored. A failed trial leads to a new revision, which starts again at Model.
+The phase is worked out, not stored, so it can go back: a new question makes a design wait for its answer again. A failed trial leads to a new revision, which starts again at Model.
 
 ### Rules
 
