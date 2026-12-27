@@ -2,7 +2,7 @@ use super::*;
 use crate::store::tests::{Kept, done, drawn};
 use serde_json::json;
 
-const PHASES: [Phase; 7] = [Phase::Requirements, Phase::Research, Phase::Decisions, Phase::Model, Phase::Checks, Phase::Review, Phase::Approved];
+const PHASES: [Phase; 8] = [Phase::Requirements, Phase::Research, Phase::Decisions, Phase::Model, Phase::Checks, Phase::Review, Phase::Trial, Phase::Released];
 
 fn said(s: &Kept) -> String {
     guide(&s.state().unwrap().designs[0], s.rules())
@@ -25,7 +25,7 @@ fn each_phase_has_its_guide() {
         let name = text.lines().next().unwrap().trim_start_matches("# ").to_lowercase();
         assert_eq!(name, phase.to_string());
         assert!(seen.insert(name));
-        assert_eq!(text.contains("# A printed part"), !matches!(phase, Phase::Review | Phase::Approved), "{phase}: only while something is drawn");
+        assert_eq!(text.contains("# A printed part"), !matches!(phase, Phase::Review | Phase::Trial | Phase::Released), "{phase}: only while something is drawn");
     }
 }
 

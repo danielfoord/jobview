@@ -58,6 +58,11 @@ impl List<'_> {
         self.by_key.get(o.order.makes.as_deref()?).copied()
     }
 
+    /// It isn't designed, or the files of its design aren't released.
+    fn has_no_files_yet(&self, o: &OrderView) -> bool {
+        !o.order.hold.is_empty() || o.order.makes.as_deref().is_some_and(|k| self.unreleased.contains(k))
+    }
+
     /// Rules 3 and 4.
     fn made_and_taken(&self) -> Vec<Problem> {
         let mut all = Vec::new();
@@ -101,7 +106,7 @@ impl List<'_> {
             all.push(of_order(o, text, "Make an order for each material, or change the filament."));
         }
         // Until it is designed there are no files.
-        if !o.order.hold.is_empty() {
+        if self.has_no_files_yet(o) {
             return all;
         }
         let file = o.order.file.as_str();
@@ -125,7 +130,9 @@ impl List<'_> {
         let mut all = Vec::new();
         let prints: Vec<_> = self.orders.iter().filter(|o| o.order.kind == Some(Kind::Print) && !o.order.file.is_empty()).collect();
         for (n, o) in prints.iter().enumerate() {
-            let Some(first) = prints[..n].iter().find(|x| x.order.file == o.order.file) else { continue };
+            // The trial piece of a design comes first anyway.
+            let trial = |x: &OrderView| x.order.makes == o.order.makes && self.makes_trial(x);
+            let Some(first) = prints[..n].iter().find(|x| x.order.file == o.order.file && !trial(x)) else { continue };
             if first.order.makes != o.order.makes {
                 let text = format!("{} and {} print the same file, but make different parts.", first.title(), o.title());
                 all.push(of_order(o, text, "One print file makes one part. Correct the file or the part of one of them."));
@@ -135,6 +142,11 @@ impl List<'_> {
             }
         }
         all
+    }
+
+    fn makes_trial(&self, o: &OrderView) -> bool {
+        let Some(part) = o.order.makes.as_deref().filter(|k| self.designed.contains(k)) else { return false };
+        self.orders.iter().find(|x| x.order.makes.as_deref() == Some(part)).is_some_and(|x| x.order.key == o.order.key)
     }
 
     fn comes_after(&self, o: &OrderView, key: &str) -> bool {
@@ -151,7 +163,7 @@ impl List<'_> {
     /// Rules 9 and 10.
     fn solder(&self, o: &OrderView) -> Vec<Problem> {
         let mut all: Vec<_> = made_by(o, "is a board to solder").into_iter().collect();
-        if !o.order.hold.is_empty() {
+        if self.has_no_files_yet(o) {
             return all;
         }
         let uses = self.uses(o);

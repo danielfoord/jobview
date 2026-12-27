@@ -27,7 +27,7 @@ Take quantities and part numbers from the design or the user, never from a guess
 Every part and works order has `comments`, one text in Markdown: what to know about it, measurements, decisions, and links to what is discussed elsewhere. \
 A made part can have a design: what it has to do, what was learned, and what was decided, each with where it comes from. Use it whenever you and the user work out a part: `start_design`, then `change_design` as you go, one fact at a time, not all at the end. \
 Each answer has the phase the design is in, what is `missing` before the next one, and a `guide` to both: work on what is missing, and follow the guide, which changes with the phase. For a design that was begun earlier, ask for it with `get_design` first. A size that nobody gave or measured is an assumption or not known, never a finding. \
-The works orders that make the part wait until the user has approved the newest revision of its files. Only the user can, in JobView's window: no tool does it, and never write it into the files yourself. \
+The works orders that make the part wait until the user has approved the newest revision of its files. Only the user can, in JobView's window: no tool does it, and never write it into the files yourself. Then the first piece is made and measured, before the rest: record how that went with `record_trial`, only as the user tells you. \
 In `overview`, `uncommitted` has the project's files that aren't in git yet. Commit them only if the user asks. \
 If `overview` lists `problems`, the parts list has a fault: tell the user once. If a tool says that a file can't be read, show the user the file, the line and the reason: nothing can be recorded until it is right. \
 A source is a real shop or page that sells the part, never a guess. A price in another currency is kept as quoted: never convert it. Totals are in pounds and count such parts as `foreign`. \
@@ -482,6 +482,7 @@ fn wait(s: &State, w: &Wait) -> String {
         Wait::Part { part, short, .. } => format!("{short} of {}", name(s, part)),
         Wait::Hold { text } => text.clone(),
         Wait::Design { part } => format!("the design of {}, until the user has approved it", name(s, part)),
+        Wait::Trial { part } => format!("the trial piece of {}, which another works order makes first", name(s, part)),
         Wait::Missing { key } => format!("{key}, which isn't in the list"),
     }
 }
@@ -779,10 +780,12 @@ mod tests {
             }
         }
         // What an answer has, and values.
-        there.extend(["design_folder", "missing", "checks", "preview", "assumed", "print", "solder", "assemble", "MPN"].map(|k| json!(k).to_string()));
+        there.extend(
+            ["design_folder", "missing", "checks", "preview", "assumed", "print", "solder", "assemble", "MPN", "not_known", "failed", "skipped"].map(|k| json!(k).to_string()),
+        );
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/guide");
         let guides: Vec<_> = std::fs::read_dir(folder).unwrap().map(|f| f.unwrap().path()).filter(|f| f.extension().is_some_and(|e| e == "md")).collect();
-        assert_eq!(guides.len(), 11);
+        assert_eq!(guides.len(), 12);
         for file in guides {
             let text = std::fs::read_to_string(&file).unwrap();
             for name in text.split('`').skip(1).step_by(2) {

@@ -116,7 +116,7 @@ Everything is [TOML](https://toml.io). What is empty, false or the usual is left
 
 | Field | |
 |---|---|
-| `format` | `5` once the project has a `printer` or a revision has `checks`, and `4` once a part has a [design](#designs), which JobView 0.7 and older can't read. `3` once a part has `fits`, which JobView 0.6 and older can't read. `2` once a works order has a `kind` or a part a `material` or `bare_board`, which 0.5 and older can't. `1` before that |
+| `format` | `6` once a revision has a `trial`, `5` once the project has a `printer` or a revision has `checks`, and `4` once a part has a [design](#designs), which JobView 0.7 and older can't read. `3` once a part has `fits`, which JobView 0.6 and older can't read. `2` once a works order has a `kind` or a part a `material` or `bare_board`, which 0.5 and older can't. `1` before that |
 | `name`, `stages` | What it is called, and the stages of the work in their order |
 | `root` | The key of the part that the whole project makes |
 | `last_order` | The highest number that a works order ever had, so that none is used again |
@@ -164,7 +164,7 @@ Everything is [TOML](https://toml.io). What is empty, false or the usual is left
 | `[[requirements]]` | What the part has to do: `key` (`"R1"`), `text`, and the `source` it comes from. Without a source it is an assumption |
 | `[[findings]]` | What the design depends on: `key` (`"F1"`), `question`, `answer`, and the `source` of the answer. `not_known = true` if somebody looked and it can't be found |
 | `[[decisions]]` | `key` (`"D1"`), `question`, `[[decisions.options]]` with `name` and `about`, then the option that was `chosen`, `why`, and `decided_on` |
-| `[[revisions]]` | The versions of the design files: `number` (from 1), `made_on`, `what` changed and why, `[[revisions.files]]` with `file` and its `digest`, `[[revisions.checks]]` with the `test`, its `outcome` (`"passed"`, `"failed"` or `"assumed"`), `by` whom (`"jobview"` or `"claude"`) and what that one `says`, then the `verdict` (`"approved"` or `"sent_back"`), `reviewed_on` and `comment` |
+| `[[revisions]]` | The versions of the design files: `number` (from 1), `made_on`, `what` changed and why, `[[revisions.files]]` with `file` and its `digest`, `[[revisions.checks]]` with the `test`, its `outcome` (`"passed"`, `"failed"` or `"assumed"`), `by` whom (`"jobview"` or `"claude"`) and what that one `says`, then the `verdict` (`"approved"` or `"sent_back"`), `reviewed_on` and `comment`, and `[revisions.trial]` with the `outcome` of the trial piece (`"passed"`, `"failed"` or `"skipped"`), `on` which day, and what it `says` |
 
 <a id="design-rules"></a>`design-rules.md` is yours to write, in plain Markdown. JobView never changes it, but commits it with the rest. It has what holds for the design of every part, such as:
 
@@ -258,8 +258,9 @@ What only you can say is counted beside Designs, and is on What's next as "Waits
 - **An assumption**, which is a requirement without a source. "Accept" makes you its source. If it isn't right, "Change…" it.
 - **What the part has to do**, if there is no requirement yet. "Add…" one.
 - **A revision:** look at its model, next to the one before, then "Approve" it or "Send back…" with what has to be different.
+- **A trial piece:** make the first one, measure it, and say how it is.
 
-A revision is the design's files as they were at one time, with what changed and why. Claude Code adds one once no question is open, and only with all the files that the part needs: for a print, what it is drawn from, a STEP file and a 3MF file. **Only you can approve it, and only here.** Until then the works orders that make the part can't start. If one of the files changes afterwards, the approval no longer counts, and it takes a new revision. Works orders for parts without a design are as before.
+A revision is the design's files as they were at one time, with what changed and why. Claude Code adds one once no question is open, and only with all the files that the part needs: for a print, what it is drawn from, a STEP file and a 3MF file. **Only you can approve it, and only here.** Until then no works order that makes the part can start, and after that only the first. If one of the files changes afterwards, the approval no longer counts, and it takes a new revision. Works orders for parts without a design are as before.
 
 <a id="checks"></a>**Each revision is tested before you see it as waiting for you.** What is tested [follows from how the part is made](docs/domain-model.md#what-each-kind-needs). The page lists every test, how it went and who says so:
 
@@ -268,6 +269,12 @@ A revision is the design's files as they were at one time, with what changed and
 - **Assumed:** nobody tested it, or it failed and there is a reason to go on. The reason is there, and so is what JobView found.
 
 You can't approve a revision while a test has failed or wasn't done. Whether a print fits can only be tested once JobView knows your printer: tell Claude Code which one you have.
+
+<a id="trial-pieces"></a>**Then the first one is made, and measured.** That is the trial piece. A works order that makes several can begin with one. Any other order for the part waits until you say how it is, here or to Claude Code:
+
+- **It is right:** give what you measured for each assumption, which settles it. The design is released: its STEP, 3MF or KiCad files become the part's design files, in place of those of the revision before, and a print order that has no file gets its print file. All the orders can start.
+- **It isn't right:** say what is wrong. The order goes back to not started with its steps unticked, unless what it made was used already, and the design needs a new revision.
+- **None needed:** say why. The design is released as it is, and what was assumed stays in sight.
 
 JobView keeps copies of the models of the last two revisions of each design on this computer, not in the project, so on another computer the one before may not be there to look at.
 
@@ -299,6 +306,7 @@ Then, while working on the project, ask for example:
 - "The panels use M3 × 12 screws now instead of M3 × 10. Change the list."
 - "Which parts have no source? Find me a shop for each, and note those that you can't find."
 - "Let's design the lid. It has to close without screws. What do you need to know?"
+- "The first hook is printed. It is 32 mm wide and holds, but the hole is too tight."
 - "I finished step 3 of WO-019. The regulator gives 3.31 V: note that."
 
 A design is kept as you talk: what the part has to do, what was found out, and what was decided, each with where it comes from. Claude Code sees what is still missing, and the window shows it on [Designs](#designs-in-the-window). With it comes a guide for the phase that the design is in and for the way the part is made: what to ask you, which files to make and how they are tested. What holds for all your parts goes into [`design-rules.md`](#design-rules).

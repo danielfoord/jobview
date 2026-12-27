@@ -66,7 +66,7 @@ fn stands(r: &Revision, making: &Making) -> String {
 }
 
 /// The newest revision, if its files are still what they were and it wasn't sent back.
-fn testable<'a>(d: &'a mut Design, world: &impl World) -> Res<&'a mut Revision> {
+pub(super) fn testable<'a>(d: &'a mut Design, world: &impl World) -> Res<&'a mut Revision> {
     let last = d.revisions.last_mut().ok_or("There is no revision to test yet.")?;
     if last.verdict == Some(Verdict::SentBack) {
         return Err(format!("Revision {} was sent back. Test the next one.", last.number));

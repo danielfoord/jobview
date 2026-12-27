@@ -10,6 +10,8 @@ export type Wait =
   | { kind: "hold"; text: string }
   /** The design of the part that it makes isn't approved. */
   | { kind: "design"; part: string }
+  /** The first one that is made isn't measured yet. */
+  | { kind: "trial"; part: string }
   | { kind: "missing"; key: string };
 
 export interface Part {
@@ -114,7 +116,7 @@ export interface Order {
 }
 
 /** How far a design is. */
-export type Phase = "requirements" | "research" | "decisions" | "model" | "checks" | "review" | "approved";
+export type Phase = "requirements" | "research" | "decisions" | "model" | "checks" | "review" | "trial" | "released";
 
 /** What a part's design is based on: src-tauri/domain/src/designing.rs. */
 export interface Design {
@@ -139,6 +141,8 @@ export interface Design {
   checks: Check[];
   /** The number of the revision that waits for the user. */
   to_review: number | null;
+  /** The number of the revision that waits for its trial piece. */
+  to_try: number | null;
 }
 
 /** A test of the newest revision: src-tauri/domain/src/check.rs. */
@@ -164,7 +168,12 @@ export interface Revision {
   reviewed_on?: string;
   comment: string;
   files: { file: string; digest: string }[];
+  /** What came of the first one that was made. Not there until somebody says. */
+  trial?: { outcome: Tried; on: string; says: string };
 }
+
+/** `skipped`: the user wants none. */
+export type Tried = "passed" | "failed" | "skipped";
 
 /** What to show in a 3D view: one of a part's models by its place, or a file as it was in a revision. */
 export type ModelOf = { part: string; n: number } | { part: string; revision: number; file: string };
@@ -341,7 +350,8 @@ export type DesignEdit =
   | { do: "add_requirement"; text: string; source: string }
   | { do: "change_requirement"; requirement: string; text?: string; source?: string }
   | { do: "decide"; decision: string; chosen: string; why: string }
-  | { do: "reopen"; decision: string };
+  | { do: "reopen"; decision: string }
+  | { do: "record_trial"; outcome: Tried; says: string; measured: { key: string; found: string }[] };
 
 export interface Need {
   part: string;

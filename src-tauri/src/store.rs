@@ -198,6 +198,11 @@ impl World for Store {
         found
     }
 
+    fn names_in(&self, file: &str) -> Vec<String> {
+        let path = project::design(self.path()).join(file);
+        self.version_of(&path).ok().and_then(|v| project::names_in(&path, &v)).map(|all| all.to_vec()).unwrap_or_default()
+    }
+
     fn state(&self, project: &Project) -> State {
         self.view(project)
     }

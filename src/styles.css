@@ -347,7 +347,7 @@ main.designs:has(.revision) .col { overflow: visible; }
 .checks .badge { min-width: 68px; text-align: center; }
 .earlier { border-top: 1px solid var(--line); padding-top: 4px; }
 .phases { display: flex; flex: none; gap: 1px; border-bottom: 1px solid var(--line); }
-.phases li { flex: 1; min-width: 0; padding: 5px 12px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--muted); box-shadow: inset 0 3px 0 var(--hover); }
+.phases li { flex: 1 1 auto; min-width: 0; padding: 5px 10px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--muted); box-shadow: inset 0 3px 0 var(--hover); }
 .phases .done { box-shadow: inset 0 3px 0 var(--good); }
 .phases [aria-current] { font-weight: 600; color: var(--text); }
 .phases [aria-current]:not(.done) { box-shadow: inset 0 3px 0 var(--accent); }
@@ -407,6 +407,9 @@ dialog .q { width: 130px; } dialog .p { width: 120px; }
   .cols > .col { overflow: visible; }
   .cols > .col + .col { border-left: 0; border-top: 1px solid var(--line); }
   .compare { display: block; }
+  /* The bar still shows how far it is. */
+  .phases li:not([aria-current]) { flex: 1; padding-inline: 0; color: transparent; }
+  .phases [aria-current] { flex: none; }
   .compare figure + figure { border-left: 0; border-top: 1px solid var(--line); }
   /* The buttons go under the name before they squeeze it. */
   .doc { flex-wrap: wrap; row-gap: 4px; }

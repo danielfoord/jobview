@@ -83,6 +83,19 @@ pub fn changes() -> Value {
                 "says": text("How it was tested and what came of it, or why it is assumed"),
             })
         ),
+        one(
+            "record_trial",
+            "How the trial piece of the approved revision turned out: the first one that was made. Only what the user says: they measure it. If it passed or none is needed, the design is released: its files become the part's design files. If it failed, the works order that made it is back to not started, and the design needs a new revision.",
+            &["outcome", "says"],
+            json!({
+                "outcome": { "enum": ["passed", "failed", "skipped"], "description": "skipped only if the user says that they want no trial piece" },
+                "says": text("What was measured and seen, and what is wrong with it if it failed. Or why the user wants none"),
+                "measured": { "type": "array", "description": "What it settles. It can only pass if each assumption is here, or was accepted by the user", "items": {
+                    "type": "object", "additionalProperties": false, "required": ["key", "found"],
+                    "properties": { "key": text("Of a requirement without a source or a finding that isn't known, such as R2"), "found": text("What was measured, such as 15.1 mm") },
+                } },
+            })
+        ),
         one("remove", "Takes out what was entered by mistake.", &["key"], json!({ "key": text("Of a requirement, a finding or a decision, such as R1") })),
     ])
 }
@@ -93,7 +106,7 @@ pub fn of<'a>(s: &'a State, part: &str) -> Option<&'a DesignView> {
 }
 
 pub fn brief(s: &State, d: &DesignView) -> Value {
-    json!({ "part": super::name(s, &d.design.part), "key": d.design.part, "phase": d.phase, "missing": d.missing, "assumptions": d.assumptions.len(), "to_settle": d.to_settle.len(), "to_review": d.to_review })
+    json!({ "part": super::name(s, &d.design.part), "key": d.design.part, "phase": d.phase, "missing": d.missing, "assumptions": d.assumptions.len(), "to_settle": d.to_settle.len(), "to_review": d.to_review, "to_try": d.to_try })
 }
 
 /// `rules`: the project's own for its designs.
@@ -112,7 +125,7 @@ pub fn whole(s: &State, part: &str, rules: Res<Option<String>>) -> Res<Value> {
             .iter()
             .map(|r| json!({
                 "number": r.number, "made_on": r.made_on, "what": r.what, "files": r.files.iter().map(|f| &f.file).collect::<Vec<_>>(),
-                "verdict": r.verdict, "reviewed_on": r.reviewed_on, "comment": r.comment,
+                "verdict": r.verdict, "reviewed_on": r.reviewed_on, "comment": r.comment, "trial": r.trial,
             }))
             .collect::<Vec<_>>()
     );

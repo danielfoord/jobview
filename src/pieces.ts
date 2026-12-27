@@ -66,6 +66,7 @@ export function lacks(o: Order) {
     orders: o.waits.flatMap((w) => (w.kind === "order" ? [orderOf(w.order)] : [])),
     holds: o.waits.flatMap((w) => (w.kind === "hold" ? [w.text] : [])),
     designs: o.waits.flatMap((w) => (w.kind === "design" ? (project.designs.get(w.part) ?? []) : [])),
+    trials: o.waits.flatMap((w) => (w.kind === "trial" ? (project.designs.get(w.part) ?? []) : [])),
     gone: o.waits.flatMap((w) => (w.kind === "missing" ? [w.key] : [])),
   };
 }

@@ -16,7 +16,7 @@ import { orderOf, partOf, project } from "./project.ts";
 import { lines, openRecord, record, saveRecord, sumRecord } from "./record.ts";
 import { checkForUpdates, start, startAt } from "./session.ts";
 import * as begin from "./start.ts";
-import type { DesignEdit } from "./types.ts";
+import type { DesignEdit, Tried } from "./types.ts";
 import { basket, chosen, current, filter, open, opened, shut, ui } from "./ui.ts";
 
 document.addEventListener("click", async (event) => {
@@ -151,6 +151,8 @@ document.addEventListener("click", async (event) => {
     if (await apply({ do: "review", part: ui.openDesign!, revision: Number(d.approve), approved: true, comment: "" })) say(`Revision ${d.approve} approved.`);
   } else if (d.sendBack) {
     write({ key: d.sendBack, chosen: "", text: "", source: "" });
+  } else if (d.tried) {
+    write({ key: "trial", chosen: d.tried, text: "", source: "", measured: {} });
   } else if (d.look) {
     ui.looking = d.look;
     drawMain();
@@ -224,7 +226,7 @@ const THE_USER = "the user";
 function write(what: Omit<NonNullable<typeof ui.designing>, "part">): void {
   ui.designing = { part: ui.openDesign!, ...what };
   drawMain();
-  main.querySelector<HTMLElement>("#settle textarea, #requirement textarea, #send-back textarea")?.focus();
+  main.querySelector<HTMLElement>("#settle textarea, #requirement textarea, #send-back textarea, #trial input, #trial textarea")?.focus();
 }
 
 document.addEventListener("toggle", (event) => {
@@ -247,6 +249,10 @@ document.addEventListener("input", (event) => {
   if (at.closest("#commit, #remote")) return changes.write(at.name, at.value);
   if (at.name === "comments" && ui.commenting) ui.commenting.text = at.value;
   if (at.closest("#settle, #requirement, #send-back") && ui.designing) ui.designing[at.name as "text" | "source"] = at.value;
+  if (at.closest("#trial") && ui.designing) {
+    if (at.name === "text") ui.designing.text = at.value;
+    else ui.designing.measured![at.name] = at.value;
+  }
   if (at.id !== "search") return;
   ui.search = at.value;
   shut.clear();
@@ -298,6 +304,16 @@ document.addEventListener("submit", async (event) => {
     ui.designing = null;
     draw();
     return say(`Revision ${key} sent back.`);
+  }
+  if (form.id === "trial" && ui.designing) {
+    const { part, chosen, text, measured } = ui.designing;
+    const outcome = chosen as Tried;
+    // What was accepted meanwhile needs no measuring.
+    const open = outcome === "passed" ? project.designs.get(part)!.assumptions : [];
+    if (!(await apply({ do: "design", part, changes: [{ do: "record_trial", outcome, says: text, measured: open.map((key) => ({ key, found: measured?.[key] ?? "" })) }] }, false))) return;
+    ui.designing = null;
+    draw();
+    return say(outcome === "failed" ? "Noted. The design needs a new revision." : "Released: its files are the part's design files now.");
   }
   if ((form.id === "settle" || form.id === "requirement") && ui.designing) {
     const { part, key, chosen, text, source } = ui.designing;

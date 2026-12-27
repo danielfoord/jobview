@@ -31,6 +31,7 @@ pub use disk::in_design;
 pub use files::*;
 pub use find::Find;
 pub use jobview_domain::*;
+pub use step::names as names_in;
 
 use std::path::Path;
 

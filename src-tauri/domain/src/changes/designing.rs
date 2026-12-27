@@ -1,10 +1,12 @@
 //! Changing what a design is based on: its requirements, findings and decisions.
 
 use super::meant::{any_part, filled, live_part};
+use super::trials::{self, Measured};
 use super::{Res, World, revisions};
 use crate::check::{Outcome, Printer, Test};
 use crate::designing::{Choice, Decision, Design, Finding, LETTERS, Requirement, number_in};
 use crate::order::Kind;
+use crate::revision::Tried;
 use crate::{Project, State};
 use serde::Deserialize;
 
@@ -70,6 +72,14 @@ pub enum DesignEdit {
         /// How it was tested and what came of it, or why it is assumed.
         says: String,
     },
+    /// What came of the first one that was made from the approved revision, or that the user wants none.
+    RecordTrial {
+        outcome: Tried,
+        /// What was measured and seen, or why none is needed.
+        says: String,
+        /// The assumptions and open findings that it settles.
+        measured: Option<Vec<Measured>>,
+    },
     /// Takes out a requirement, a finding or a decision that was a mistake.
     Remove {
         key: String,
@@ -93,6 +103,7 @@ pub(crate) fn start(p: &mut Project, now: &State, part: &str) -> Res<String> {
 /// One after the other, all of them or none. Says what each did.
 pub(crate) fn change_all(p: &mut Project, now: &State, part: &str, changes: Vec<DesignEdit>, world: &impl World) -> Res<Vec<String>> {
     let part = &any_part(now, part)?.part;
+    let was = p.designs.iter().find(|d| d.part == part.key).cloned().unwrap_or_default();
     let kinds: Vec<_> = now.makers(&part.key).filter_map(|o| o.order.kind).collect();
     let printer = p.about.printer.clone();
     let design = p.designs.iter_mut().find(|d| d.part == part.key).ok_or_else(|| format!("{} has no design yet. Start one first.", part.name))?;
@@ -103,7 +114,10 @@ pub(crate) fn change_all(p: &mut Project, now: &State, part: &str, changes: Vec<
     let numbered = |n: usize, e: String| if of == 1 { e } else { format!("Change {} of {of}: {e}", n + 1) };
     // A number that this call took away isn't given to something else in it.
     let mut last = LETTERS.map(|l| keys(design).filter_map(|k| number_in(k, l)).max().unwrap_or(0));
-    changes.into_iter().enumerate().map(|(n, c)| change(design, c, &mut last, &Making { kinds: &kinds, printer: printer.as_ref() }, world).map_err(|e| numbered(n, e))).collect()
+    let making = Making { kinds: &kinds, printer: printer.as_ref() };
+    let says: Res<Vec<_>> = changes.into_iter().enumerate().map(|(n, c)| change(design, c, &mut last, &making, world).map_err(|e| numbered(n, e))).collect();
+    let is = design.clone();
+    Ok([says?, trials::follow(p, now, &was, &is, &kinds, world)?].concat())
 }
 
 fn keys(d: &Design) -> impl Iterator<Item = &str> {
@@ -218,6 +232,7 @@ fn change(d: &mut Design, change: DesignEdit, last: &mut [u32; 3], making: &Maki
         DesignEdit::AddRevision { what, files } => revisions::add(d, &what, &files, making, world),
         DesignEdit::RunChecks {} => revisions::run_checks(d, making, world),
         DesignEdit::ReportCheck { test, outcome, says } => revisions::report(d, test, outcome, &says, making, world),
+        DesignEdit::RecordTrial { outcome, says, measured } => trials::record(d, outcome, &says, measured.unwrap_or_default(), making, world),
         DesignEdit::Remove { key } => {
             let Some(key) = keys(d).find(|k| is(k, &key)).map(String::from) else {
                 return Err(format!("There is no {} in this design.", key.trim()));

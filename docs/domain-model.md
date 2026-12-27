@@ -63,7 +63,7 @@ An order without a kind still works, and only the rules for every order apply to
 
 ## Designing a part
 
-*New are only the trial piece and the release.* A user designs parts together with Claude: they talk in Claude Code, and JobView shows how far each design is and what it waits for. Claude writes through JobView's MCP server. JobView stays the only program that writes the project.
+A user designs parts together with Claude: they talk in Claude Code, and JobView shows how far each design is and what it waits for. Claude writes through JobView's MCP server. JobView stays the only program that writes the project.
 
 | Thing | What it is | Example |
 |---|---|---|
@@ -73,6 +73,7 @@ An order without a kind still works, and only the rules for every order apply to
 | **Finding** | What was learned, and from where | The switch needs a hole of 14 mm |
 | **Decision** | A question, its options, the one chosen, and why | One gap or three |
 | **Revision** | One version of the design files, with what changed and why. Approved, sent back, or waiting | Revision 2 |
+| **Trial** | How the first one made from an approved revision turned out: passed, failed, or not needed | The hole is too tight |
 | **Check** | One thing tested on one revision: passed, failed or assumed, and who says so | Opens without errors, says JobView |
 
 ### Phases
@@ -85,14 +86,16 @@ An order without a kind still works, and only the rules for every order apply to
 | Model | There is a revision, with the files that its kind needs |
 | Checks | Every check that its kind needs has passed on this revision, or is marked as assumed |
 | Review | The user has approved this revision |
-| Trial piece | It was made and measured, and each assumption was settled. Skipped if the user says that none is needed |
+| Trial piece | It was made and measured, it is right, and each assumption was settled. Skipped if the user says that none is needed |
 | Released | The approved revision's files are the part's design files |
-
-Until there are trial pieces, a design whose revision is approved is in the phase Approved.
 
 The phase is worked out, not stored, so it can go back: a new question makes a design wait for its answer again, and so does a file that changes after the approval. A failed trial leads to a new revision, which starts again at Model.
 
-**What waits for the user** is worked out too: each revision to approve, each open question that has options, each assumption, and what the part has to do while there is no requirement. A question without options, or a finding without an answer, waits for whoever researches it.
+**The trial piece** is the first one that is made. The first works order that makes the part does that, so it needs no order or part of its own. If an order was done before the revision was approved, the next one does it. If it fails, that order goes back to not started. One that was used already stays done, since undoing it would undo what it went into. A part marked `trial` is something else: a piece that only proves something and never goes into the project. What was measured on that can be written down in the same way.
+
+**The release** makes the revision's STEP, 3MF and `.kicad_pcb` files the part's design files. Those of earlier revisions go, and any other that somebody linked stays. For a print, the names in the STEP file come with it, and the order gets its print file. So nothing has to be linked by hand.
+
+**What waits for the user** is worked out too: each revision to approve, each trial piece, each open question that has options, each assumption, and what the part has to do while there is no requirement. A question without options, or a finding without an answer, waits for whoever researches it.
 
 ### Rules
 
@@ -100,7 +103,7 @@ The phase is worked out, not stored, so it can go back: a new question makes a d
 14. **Must:** an approval is for the files as they were. If one changes, that is a new revision. Two things don't count as a change: how the lines of a text end, and the header of a STEP file that has the time of the export.
 15. **Must:** a revision has the files that its kind needs, see below, or it can't go to review. The kind is that of the orders that make the part. While none does, it needs something to look at.
 16. An assumption stays in sight until it is measured or the user accepts it.
-17. A print, solder or assemble order for a part with a design is held up until a revision is approved. A trial piece needs the approval too, but not the release.
+17. A print, solder or assemble order for a part with a design is held up until a revision is approved. After that the first one can start, which makes the trial piece. The others wait for the release.
 18. **Must:** each check says who ran it. What JobView tested itself and what Claude reports are never shown as the same. Claude can't report what JobView can test. If that failed, Claude can only mark it as assumed, with the reason, and what JobView found stays beside it.
 
 ### What each kind needs
@@ -173,9 +176,9 @@ JobView refuses a change that breaks a rule marked **must**. For the others, suc
 
 11. They make nothing and use nothing up. A check may need something, such as what it checks.
 
-The files are only asked for once nothing holds the order up: before that there is no design.
+The files are only asked for once nothing holds the order up, and the design is released if there is one: before that they aren't settled.
 
-**The same thing twice.** If both can be made together, that is one order with a quantity. If the first has to be tried before the second is made, there are two orders, and the second comes after the first.
+**The same thing twice.** If both can be made together, that is one order with a quantity. If the first has to be tried before the second is made, there are two orders, and the second comes after the first. For a part with a design that follows from the trial piece, without `after`.
 
 ## How a file leads to a part
 
