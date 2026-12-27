@@ -26,7 +26,7 @@ Put all that belongs together in one call. Call it with `preview` first, show th
 Take quantities and part numbers from the design or the user, never from a guess. \
 Every part and works order has `comments`, one text in Markdown: what to know about it, measurements, decisions, and links to what is discussed elsewhere. \
 A made part can have a design: what it has to do, what was learned, and what was decided, each with where it comes from. Use it whenever you and the user work out a part: `start_design`, then `change_design` as you go, one fact at a time, not all at the end. \
-Each answer has the phase the design is in and what is `missing` before the next one: work on that. A size that nobody gave or measured is an assumption or not known, never a finding. \
+Each answer has the phase the design is in, what is `missing` before the next one, and a `guide` to both: work on what is missing, and follow the guide, which changes with the phase. For a design that was begun earlier, ask for it with `get_design` first. A size that nobody gave or measured is an assumption or not known, never a finding. \
 The works orders that make the part wait until the user has approved the newest revision of its files. Only the user can, in JobView's window: no tool does it, and never write it into the files yourself. \
 In `overview`, `uncommitted` has the project's files that aren't in git yet. Commit them only if the user asks. \
 If `overview` lists `problems`, the parts list has a fault: tell the user once. If a tool says that a file can't be read, show the user the file, the line and the reason: nothing can be recorded until it is right. \
@@ -151,7 +151,7 @@ fn tools() -> Value {
         ),
         tool(
             "get_design",
-            "The design of a made part: its phase, what is missing before the next one, and its requirements, findings, decisions and revisions.",
+            "The design of a made part: its phase, what is missing before the next one, the guide for it, and its requirements, findings, decisions and revisions.",
             json!({ "part": part }),
             &["part"],
             true
@@ -165,7 +165,7 @@ fn tools() -> Value {
         ),
         tool(
             "change_design",
-            "Record what a design is based on: requirements, findings and decisions, add revisions of its files, and say how their tests went. The changes are made in order, all of them or none if one is refused. New ones are numbered R1, F1, D1 and so on. It gives what each did, and how the design stands.",
+            "Record what a design is based on: requirements, findings and decisions, add revisions of its files, and say how their tests went. The changes are made in order, all of them or none if one is refused. New ones are numbered R1, F1, D1 and so on. It gives what each did, how the design stands, and the guide for what comes next.",
             json!({ "part": part, "changes": { "type": "array", "minItems": 1, "items": { "oneOf": designs::changes() } } }),
             &["part", "changes"],
             false
@@ -339,15 +339,15 @@ fn call(store: &mut Store, name: &str, mut arguments: Value) -> Res<Value> {
             let done = store.make(Change::Edit { edits: edits::read(changes)? }, preview)?;
             changed(&s, &done, preview)
         }
-        Call::GetDesign { part } => designs::whole(&s, &find_part(&s, &part, "part", |_| true)?.part.key)?,
+        Call::GetDesign { part } => designs::whole(&s, &find_part(&s, &part, "part", |_| true)?.part.key, store.rules())?,
         Call::StartDesign { part } => {
             let part = find_part(&s, &part, "part", |_| true)?.part.key.clone();
-            designs::whole(&store.change(Change::StartDesign { part: part.clone() })?, &part)?
+            designs::whole(&store.change(Change::StartDesign { part: part.clone() })?, &part, store.rules())?
         }
         Call::ChangeDesign { part, changes } => {
             let part = find_part(&s, &part, "part", |_| true)?.part.key.clone();
             let done = store.make(Change::Design { part: part.clone(), changes: edits::read(changes)? }, false)?;
-            let mut v = designs::whole(&done.state, &part)?;
+            let mut v = designs::whole(&done.state, &part, store.rules())?;
             v["changes"] = json!(done.says);
             v
         }
@@ -737,7 +737,7 @@ mod tests {
         assert_eq!((stands(&v), &v["not_known"]), (("decisions".into(), vec!["D1 One gap or three? Nothing chosen yet".into()]), &json!(["F2"])));
         let v = change(json!([{ "do": "decide", "decision": "D1", "chosen": "one gap", "why": "It prints flat. The user chose." }])).unwrap();
         assert_eq!((stands(&v).0.as_str(), &v["decisions"][0]["chosen"]), ("model", &json!("One gap")));
-        assert!(v["next"].as_str().unwrap().contains("No question is open"));
+        assert!(v["guide"].as_str().unwrap().starts_with("# Model\n"));
 
         let there = ask(&mut s, "overview", json!({})).unwrap()["designs"].clone();
         assert_eq!((&there[0]["part"], &there[0]["phase"], &there[0]["assumptions"]), (&json!(part), &json!("model"), &json!(1)));
@@ -765,6 +765,29 @@ mod tests {
         let taken = |v: &Value| v["inputSchema"].to_string();
         for tool in tools().as_array().unwrap() {
             assert!(!taken(tool).contains("\"approved\"") && !taken(tool).contains("\"verdict\""), "{}", tool["name"]);
+        }
+    }
+
+    /// A guide that names a tool or a change which isn't there would lead Claude astray.
+    #[test]
+    fn the_guides_name_what_is_there() {
+        let mut there: Vec<String> = tools().as_array().unwrap().iter().map(|t| t["name"].to_string()).collect();
+        for all in [edits::changes(), designs::changes()] {
+            for change in all.as_array().unwrap() {
+                there.push(change["properties"]["do"]["const"].to_string());
+                there.extend(change["properties"].as_object().unwrap().keys().map(|k| json!(k).to_string()));
+            }
+        }
+        // What an answer has, and values.
+        there.extend(["design_folder", "missing", "checks", "preview", "assumed", "print", "solder", "assemble", "MPN"].map(|k| json!(k).to_string()));
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/guide");
+        let guides: Vec<_> = std::fs::read_dir(folder).unwrap().map(|f| f.unwrap().path()).filter(|f| f.extension().is_some_and(|e| e == "md")).collect();
+        assert_eq!(guides.len(), 11);
+        for file in guides {
+            let text = std::fs::read_to_string(&file).unwrap();
+            for name in text.split('`').skip(1).step_by(2) {
+                assert!(there.contains(&json!(name).to_string()), "{}: {name}", file.display());
+            }
         }
     }
 

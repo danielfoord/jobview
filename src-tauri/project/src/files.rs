@@ -7,6 +7,7 @@
 //! orders/WO-001.toml one for each works order
 //! designs/<part>.toml what the design of a part is based on
 //! models/<part>/     3D models of a part, each under its own name
+//! design-rules.md    what holds for the design of every part, for whoever draws them
 //! ```
 //!
 //! A file that can't be read is named with its line, and nothing is written until it is right. Only files whose
@@ -29,6 +30,8 @@ pub use write::lock;
 type Res<T> = Result<T, String>;
 
 pub const MAIN: &str = "jobview.toml";
+/// What holds for every part that is designed, in the user's own words. JobView only passes it on.
+pub const RULES: &str = "design-rules.md";
 const PARTS: &str = "parts.toml";
 const PURCHASES: &str = "purchases.toml";
 const ORDERS: &str = "orders";
@@ -115,6 +118,11 @@ impl Folder {
         })?;
         texts.insert(name.into(), text.clone());
         Ok(Some(text))
+    }
+
+    /// The project's own rules for its designs. Nothing if it has none.
+    pub fn rules(&self) -> Res<Option<String>> {
+        self.text(RULES, &mut Texts::new())
     }
 
     /// All of it, or everything that is wrong, one a line.
@@ -233,7 +241,7 @@ impl Folder {
             let at = meta.as_ref().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
             all += &format!("{} {:?} {:?}\n", path.display(), at, meta.map(|m| m.len()));
         };
-        for name in [MAIN, PARTS, PURCHASES, ".git/HEAD", ".git/index", ".git/logs/HEAD"] {
+        for name in [MAIN, PARTS, PURCHASES, RULES, ".git/HEAD", ".git/index", ".git/logs/HEAD"] {
             look(self.0.join(name));
         }
         for dir in [ORDERS, DESIGNS] {
@@ -265,7 +273,7 @@ pub fn version(meta: &fs::Metadata) -> String {
 /// Whether a path in the project is one of JobView's own files. Only those are ever committed.
 pub fn is_own(path: &str) -> bool {
     match path.split('/').collect::<Vec<_>>()[..] {
-        [name] => [MAIN, PARTS, PURCHASES].contains(&name),
+        [name] => [MAIN, PARTS, PURCHASES, RULES].contains(&name),
         [ORDERS, name] => name.strip_suffix(".toml").and_then(number_of).is_some(),
         [DESIGNS, name] => name.strip_suffix(".toml").is_some_and(is_key),
         [MODELS, part, name] => is_key(part) && !name.starts_with('.') && is_model(Path::new(name)),

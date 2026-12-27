@@ -73,6 +73,7 @@ garden-shed/
   purchases.toml      what was bought
   orders/WO-001.toml  a works order: its steps, its parts and how far it is
   models/bracket/     model files that you added to the part `bracket`
+  design-rules.md     if you want: what holds for every part you design
 ```
 
 Each change writes only the files that it concerns. You, an editor, Claude Code and git can change them too: an open window shows that within a second or two. If a file has a mistake, JobView names the file, the line and what is wrong, and changes nothing until it is right.
@@ -164,6 +165,16 @@ Everything is [TOML](https://toml.io). What is empty, false or the usual is left
 | `[[findings]]` | What the design depends on: `key` (`"F1"`), `question`, `answer`, and the `source` of the answer. `not_known = true` if somebody looked and it can't be found |
 | `[[decisions]]` | `key` (`"D1"`), `question`, `[[decisions.options]]` with `name` and `about`, then the option that was `chosen`, `why`, and `decided_on` |
 | `[[revisions]]` | The versions of the design files: `number` (from 1), `made_on`, `what` changed and why, `[[revisions.files]]` with `file` and its `digest`, `[[revisions.checks]]` with the `test`, its `outcome` (`"passed"`, `"failed"` or `"assumed"`), `by` whom (`"jobview"` or `"claude"`) and what that one `says`, then the `verdict` (`"approved"` or `"sent_back"`), `reviewed_on` and `comment` |
+
+<a id="design-rules"></a>`design-rules.md` is yours to write, in plain Markdown. JobView never changes it, but commits it with the rest. It has what holds for the design of every part, such as:
+
+```markdown
+- Walls are at least 1.6 mm thick.
+- Parts that go into each other have a gap of 0.3 mm on each side.
+- Labels are in the font DIN, 4 mm high.
+```
+
+Claude Code gets it together with JobView's own guide, whenever it works on a design. Where your rules are stricter, they count, but JobView still refuses what it always does.
 
 How far the design is isn't in the file: JobView [works it out](docs/domain-model.md#phases) from what is there.
 
@@ -290,7 +301,9 @@ Then, while working on the project, ask for example:
 - "Let's design the lid. It has to close without screws. What do you need to know?"
 - "I finished step 3 of WO-019. The regulator gives 3.31 V: note that."
 
-A design is kept as you talk: what the part has to do, what was found out, and what was decided, each with where it comes from. Claude Code sees what is still missing, and the window shows it on [Designs](#designs-in-the-window).
+A design is kept as you talk: what the part has to do, what was found out, and what was decided, each with where it comes from. Claude Code sees what is still missing, and the window shows it on [Designs](#designs-in-the-window). With it comes a guide for the phase that the design is in and for the way the part is made: what to ask you, which files to make and how they are tested. What holds for all your parts goes into [`design-rules.md`](#design-rules).
+
+You don't have to explain any of that. Start with what you want.
 
 It has the app's rules: an order that isn't ready can't be started, and nothing is ever ordered. An open window shows a change within a second; it doesn't have to be open.
 
@@ -339,6 +352,7 @@ The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (t
 | `src-tauri/domain/src/state.rs` | All of that together, which is what the pages and the MCP server show |
 | `src-tauri/project/src/files.rs`, `files/write.rs` | The files of a project: reading, checking and writing |
 | `src-tauri/src/checks.rs` | The tests of a revision that JobView runs itself |
+| `src-tauri/src/guide.rs`, `guide/*.md` | What Claude Code is told in each phase of a design, and for each way to make a part |
 | `src-tauri/project/src/disk.rs`, `step.rs` | What is known of the design's files, and the names in a STEP file |
 | `src-tauri/project/src/kicad.rs`, `src-tauri/domain/src/component.rs` | The components on a KiCad board, and which part each is |
 | `src-tauri/project/src/find.rs` | From a file that is open in another program to its part |

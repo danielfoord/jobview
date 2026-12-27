@@ -20,6 +20,11 @@ pub enum Test {
 
 impl Test {
     pub const ALL: [Self; 9] = [Self::Opens, Self::Closed, Self::Named, Self::Fits, Self::Electrical, Self::DesignRules, Self::Components, Self::Clear, Self::Parts];
+
+    /// Whether JobView can test it, given the printer and KiCad. The rest is up to Claude.
+    pub fn is_run_by_jobview(self) -> bool {
+        !matches!(self, Self::Clear | Self::Parts)
+    }
 }
 
 /// What holds if it passes.
