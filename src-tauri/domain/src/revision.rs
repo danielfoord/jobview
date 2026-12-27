@@ -28,6 +28,36 @@ pub struct Revision {
     /// How the tests went on these files.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checks: Vec<Check>,
+    /// What came of the first one that was made. None until somebody says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trial: Option<Trial>,
+}
+
+/// How the trial piece of a revision turned out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Trial {
+    pub outcome: Tried,
+    #[serde(deserialize_with = "date")]
+    pub on: String,
+    /// What was measured and seen, or why none is needed.
+    pub says: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tried {
+    Passed,
+    Failed,
+    /// The user said that none is needed.
+    Skipped,
+}
+
+impl Tried {
+    /// The part can be made for good.
+    pub(crate) fn releases(self) -> bool {
+        self != Self::Failed
+    }
 }
 
 impl Revision {

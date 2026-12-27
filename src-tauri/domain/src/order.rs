@@ -169,6 +169,10 @@ pub enum Wait {
     Design {
         part: String,
     },
+    /// The trial piece of the part that it makes, which another order makes first.
+    Trial {
+        part: String,
+    },
     /// A part or an order that isn't in the list.
     Missing {
         key: String,
@@ -194,6 +198,12 @@ impl OrderView {
     }
 }
 
+/// Which of the orders that make a part makes its trial piece: the first that wasn't done before the files were approved.
+/// `makers`: in the order of work.
+pub(crate) fn of_trial<'a>(mut makers: impl Iterator<Item = &'a OrderView>, approved_on: &str) -> Option<&'a OrderView> {
+    makers.find(|o| o.status != Status::Done || o.order.done_on.as_deref().is_none_or(|on| on >= approved_on))
+}
+
 /// The order of work: by stage, and in a stage by number, but for what comes before another one: what that one waits for,
 /// and what makes something that it takes.
 pub(crate) fn in_order_of_work(p: &Project) -> Vec<&Order> {
@@ -214,13 +224,14 @@ pub(crate) fn in_order_of_work(p: &Project) -> Vec<&Order> {
 }
 
 /// Says of each that hasn't begun what it waits for, and which can start. `open`: the parts with a design that isn't
-/// approved.
-pub(crate) fn settle(orders: &mut [OrderView], parts: &[PartView], stock: &Stock, open: &HashSet<&str>) {
+/// approved. `untried`: the orders that wait for a trial piece.
+pub(crate) fn settle(orders: &mut [OrderView], parts: &[PartView], stock: &Stock, open: &HashSet<&str>, untried: &HashSet<String>) {
     let by_key: HashMap<&str, &PartView> = parts.iter().map(|i| (i.part.key.as_str(), i)).collect();
     let known: HashSet<String> = orders.iter().map(|o| o.order.key.clone()).collect();
     for o in orders.iter_mut().filter(|o| o.status == Status::Waiting) {
         let hold = (!o.order.hold.is_empty()).then(|| Wait::Hold { text: o.order.hold.clone() });
         let design = o.order.makes.as_ref().filter(|k| open.contains(k.as_str())).map(|k| Wait::Design { part: k.clone() });
+        let trial = o.order.makes.as_ref().filter(|_| untried.contains(&o.order.key)).map(|k| Wait::Trial { part: k.clone() });
         let after = o.order.after.iter().filter(|a| !stock.is_done(a));
         let after = after.map(|a| if known.contains(a) { Wait::Order { order: a.clone() } } else { Wait::Missing { key: a.clone() } });
         let gone = o.order.parts.keys().chain(o.order.needs.keys()).filter(|k| !by_key.contains_key(k.as_str())).map(|k| Wait::Missing { key: k.clone() });
@@ -232,7 +243,7 @@ pub(crate) fn settle(orders: &mut [OrderView], parts: &[PartView], stock: &Stock
         let parts = o.order.parts.iter().filter_map(|(k, q)| short(k, *q, by_key.get(k.as_str())?.free));
         let needs = o.order.needs.iter().filter_map(|(k, q)| short(k, *q, by_key.get(k.as_str())?.arrived));
         o.no_source = o.order.parts.keys().chain(o.order.needs.keys()).filter(|k| by_key.get(k.as_str()).is_some_and(|i| i.no_source)).cloned().collect();
-        o.waits = hold.into_iter().chain(design).chain(after).chain(parts).chain(needs).chain(gone).collect();
+        o.waits = hold.into_iter().chain(design).chain(trial).chain(after).chain(parts).chain(needs).chain(gone).collect();
         if o.waits.is_empty() {
             o.status = Status::Ready;
         }

@@ -22,9 +22,9 @@ export const ui = {
   commenting: null as { of: { order: string } | { part: string }; was: string; text: string } | null,
   /**
    * What is being written in a design: why an option is chosen, a requirement, or why a revision is sent back, which has its number as the key. A new
-   * requirement has no key.
+   * requirement has no key. How the trial piece went has `trial`, with the outcome as `chosen` and what was measured by the key of each assumption.
    */
-  designing: null as { part: string; key: string; chosen: string; text: string; source: string } | null,
+  designing: null as { part: string; key: string; chosen: string; text: string; source: string; measured?: Record<string, string> } | null,
   /** Which file of a revision is in its 3D view. The first model if none was chosen. */
   looking: null as string | null,
   /** Asked once whether to remove this model file. */

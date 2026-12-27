@@ -19,6 +19,7 @@ function missing(o: Order): Value {
       ${l.gone.map((k) => html`<p class="bad">${k}: not in the list</p>`)}
       ${l.holds.map((h) => html`<p>${h}</p>`)}
       ${l.designs.map((d) => html`<p><span>The design of ${designLink(d)}, until you approve it</span>${phaseBadge(d)}</p>`)}
+      ${l.trials.map((d) => html`<p><span>The trial piece of ${designLink(d)}, which another order makes first</span>${phaseBadge(d)}</p>`)}
       ${l.orders.map((a) => html`<p>${orderLink(a)}${badge(a.status)}</p>`)}
       ${l.make.length > 0 && line(`${plural(l.make.length, "part")} to make`, `${l.make.filter(({ i }) => makers(i.key).some((m) => m.status === "ready")).length} ready to start`)}
       ${l.coming.length > 0 && line(`${plural(l.coming.length, "part")} on the way`, "")}

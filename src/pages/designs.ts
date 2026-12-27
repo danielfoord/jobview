@@ -4,7 +4,7 @@ import { day, html, Html, plural, type Value } from "../format.ts";
 import { asking, badge, card, designName, linked, none, orderLink, phaseBadge, thumb } from "../pieces.ts";
 import { makers, project } from "../project.ts";
 import { about } from "../screen.ts";
-import type { Check, Decision, Design, Finding, Phase, Requirement, Revision } from "../types.ts";
+import type { Check, Decision, Design, Finding, Phase, Requirement, Revision, Tried } from "../types.ts";
 import { found, ui } from "../ui.ts";
 import { asks, asksText, checkText, designOrders, inTheWay, PHASE } from "../work.ts";
 
@@ -23,7 +23,7 @@ export const noDesigns = html`<div class="pad"><p>A design keeps what a part is 
 /** Which phases are behind it, and which one it is in. */
 function phases(now: Phase): Html {
   const all = Object.keys(PHASE) as Phase[];
-  return html`<ol class="phases" aria-label="Phases">${all.map((p, n) => html`<li class="${(n < all.indexOf(now) || p === "approved") && all.indexOf(now) >= n && "done"}" ${p === now && html`aria-current="step"`}>${PHASE[p]}</li>`)}</ol>`;
+  return html`<ol class="phases" aria-label="Phases">${all.map((p, n) => html`<li class="${(n < all.indexOf(now) || now === "released") && "done"}" ${p === now && html`aria-current="step"`}>${PHASE[p]}</li>`)}</ol>`;
 }
 
 export function designPage(d: Design): Html {
@@ -36,6 +36,7 @@ export function designPage(d: Design): Html {
     <header class="doc">${part?.models.length ? thumb(part) : ""}<div class="grow"><h1>${designName(d.part)}</h1>${phaseBadge(d)}<p class="muted">${n ? `Waits for you: ${asksText(d)}` : "Nothing waits for you"}</p></div>
       <div class="actions">${part && html`<button data-part="${d.part}">Show the part</button>`}</div></header>
     ${phases(d.phase)}
+    ${d.to_try && trial(d)}
     ${d.revisions.length > 0 && revisions(d)}
     <div class="cols order">
       <div class="col">
@@ -54,6 +55,8 @@ export function designPage(d: Design): Html {
 const models = (r: Revision) => r.files.filter((f) => /\.(step|stp|stl|obj|3mf)$/i.test(f.file)).sort((a, b) => Number(!/\.ste?p$/i.test(a.file)) - Number(!/\.ste?p$/i.test(b.file)));
 const base = (file: string) => file.split("/").pop()!;
 const VERDICT = { approved: ["Approved", "done"], sent_back: ["Sent back", ""] } as const;
+const TRIED = { passed: ["Trial piece passed", "done"], failed: ["Trial piece failed", "wrong"], skipped: ["No trial piece", ""] } as const;
+const tried = (r: Revision) => (r.trial ? html` <span class="badge ${TRIED[r.trial.outcome][1]}">${TRIED[r.trial.outcome][0]}</span>` : "");
 const verdict = (r: Revision) => (r.verdict ? html`<span class="badge ${VERDICT[r.verdict][1]}">${VERDICT[r.verdict][0]}</span>` : "");
 
 function check(c: Check): Html {
@@ -73,12 +76,12 @@ function revisions(d: Design): Html {
     const it = r === last ? file : (models(r).find((f) => f.file === file?.file) ?? models(r)[0]);
     return html`<figure><div class="view" ${it && html`data-view="${d.part}" data-revision="${r.number}" data-file="${it.file}" data-digest="${it.digest}"`}>${!it && html`<p>It has no model.</p>`}</div><figcaption><span>Revision ${r.number}</span>${it && html`<button class="small" data-stepview="${d.part}" data-revision="${r.number}" data-file="${it.file}"><svg aria-hidden="true"><use href="#stepview"/></svg>Open in StepView</button>`}</figcaption></figure>`;
   };
-  const state = changed ? html`<span class="badge started">Changed since</span>` : d.to_review ? html`<span class="badge started">Waits for you</span>` : verdict(last);
-  const why = changed ? "Its files changed, so there has to be a new revision." : d.to_review ? "The works orders that make it can start once you approve." : last.verdict ? "" : "It can't be approved yet: see what is still needed.";
+  const state = changed ? html`<span class="badge started">Changed since</span>` : d.to_review ? html`<span class="badge started">Waits for you</span>` : html`${verdict(last)}${tried(last)}`;
+  const why = changed ? "Its files changed, so there has to be a new revision." : d.to_review ? "The first one can be made once you approve." : last.verdict ? "" : "It can't be approved yet: see what is still needed.";
   const sending = writing(d, String(last.number));
   return html`<section class="card revision">
     <div class="head"><span>Revision ${last.number}</span><span class="plain">${day(last.made_on)}</span></div>
-    <div class="pad"><p class="asked"><b>${linked(last.what)}</b>${state}</p>${last.comment && html`<p class="muted">You said: ${linked(last.comment)}</p>`}</div>
+    <div class="pad"><p class="asked"><b>${linked(last.what)}</b>${state}</p>${last.comment && html`<p class="muted">You said: ${linked(last.comment)}</p>`}${last.trial && html`<p class="muted">${TRIED[last.trial.outcome][0]} (${day(last.trial.on)}): ${linked(last.trial.says)}</p>`}</div>
     ${file && html`<div class="compare">${view(last)}${before && view(before)}</div>`}
     <div class="model-bar">${files.length > 1 && html`<div class="group" role="group" aria-label="File in the view">${files.map((f) => html`<button class="small" data-look="${f.file}" aria-pressed="${String(f === file)}" title="${f.file}">${base(f.file)}</button>`)}</div>`}${file && html`<button class="small" data-fit>Fit</button>`}</div>
     <ul class="files">${last.files.map((f) => html`<li><code>${f.file}</code>${d.changed.includes(f.file) && html` <span class="bad">changed since, or gone</span>`}</li>`)}</ul>
@@ -86,8 +89,22 @@ function revisions(d: Design): Html {
     ${sending
       ? html`<form id="send-back"><label class="wide">What has to be different? <textarea name="text" rows="2" required>${ui.designing!.text}</textarea></label><p class="actions"><button class="primary">Send it back</button><button type="button" data-leave>Cancel</button></p></form>`
       : html`<div class="pad actions">${last.verdict !== "approved" && html`<button class="${d.to_review && "primary"}" data-approve="${last.number}" ${(changed || d.checks.some(inTheWay) || !(last.verdict || d.to_review)) && html`disabled`}>${last.verdict ? "Approve after all" : "Approve"}</button>`}${last.verdict !== "sent_back" && html`<button data-send-back="${last.number}">Send back…</button>`}<span class="muted">${why}</span></div>`}
-    ${before && html`<ul class="rows earlier">${d.revisions.slice(0, -1).reverse().map((r) => html`<li><span class="number">${r.number}</span><span class="grow">${linked(r.what)}${r.comment && html`<br /><span class="muted">You said: ${linked(r.comment)}</span>`}</span>${verdict(r)}<span class="muted">${day(r.reviewed_on ?? r.made_on)}</span></li>`)}</ul>`}
+    ${before && html`<ul class="rows earlier">${d.revisions.slice(0, -1).reverse().map((r) => html`<li><span class="number">${r.number}</span><span class="grow">${linked(r.what)}${r.comment && html`<br /><span class="muted">You said: ${linked(r.comment)}</span>`}${r.trial && html`<br /><span class="muted">${linked(r.trial.says)}</span>`}</span>${r.trial ? tried(r) : verdict(r)}<span class="muted">${day(r.reviewed_on ?? r.made_on)}</span></li>`)}</ul>`}
   </section>`;
+}
+
+/** The first one that is made from the approved files: what to measure on it, and how it went. */
+function trial(d: Design): Html {
+  const open = d.requirements.filter((r) => d.assumptions.includes(r.key));
+  const unknown = d.findings.filter((f) => d.not_known.includes(f.key));
+  if (writing(d, "trial")) {
+    const { chosen, text, measured } = ui.designing!;
+    const says = { passed: "What did you measure and try?", failed: "What is wrong with it?", skipped: "Why is none needed?" }[chosen as Tried];
+    return card("Trial piece", html`<form id="trial">${chosen === "passed" && open.map((r) => html`<label class="wide">${r.key} ${r.text} <input name="${r.key}" value="${measured?.[r.key] ?? ""}" placeholder="what you measured" required /></label>`)}<label class="wide">${says} <textarea name="text" rows="2" required>${text}</textarea></label><p class="actions"><button class="primary">Save</button><button type="button" data-leave>Cancel</button></p></form>`);
+  }
+  return card("Trial piece", html`<div class="pad"><p>Make one, and measure it before you make the rest.${(open.length > 0 || unknown.length > 0) && " It has to show:"}</p></div>
+    ${(open.length > 0 || unknown.length > 0) && html`<ul class="entries">${open.map((r) => entry(r.key, html`<p>${r.text}</p>`))}${unknown.map((f) => entry(f.key, html`<p>${f.question}</p>`))}</ul>`}
+    <div class="pad actions"><button class="primary" data-tried="passed">It is right…</button><button data-tried="failed">It isn't right…</button><button data-tried="skipped">None needed…</button></div>`);
 }
 
 /** The user is writing about this one of the design. */

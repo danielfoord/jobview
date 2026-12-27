@@ -6,8 +6,8 @@ use crate::check::Printer;
 use crate::component::{Component, on_board, parts_for};
 use crate::costs::{Money, costs};
 use crate::design::{Disk, ModelView};
-use crate::designing::{DesignView, Phase};
-use crate::order::{OrderView, Status, in_order_of_work, settle};
+use crate::designing::DesignView;
+use crate::order::{OrderView, Status, in_order_of_work, of_trial, settle};
 use crate::part::{PartState, PartView};
 use crate::purchase::{Purchase, numbered};
 use crate::rules::{self, Problem};
@@ -47,8 +47,14 @@ impl State {
         let mut parts: Vec<_> = p.parts.iter().map(|part| PartView::of(part, p, disk, &stock)).collect();
         let kinds = |part: &str| orders.iter().filter(|o| o.order.makes.as_deref() == Some(part)).filter_map(|o| o.order.kind).collect::<Vec<_>>();
         let designs: Vec<_> = p.designs.iter().map(|d| DesignView::of(d, disk, &kinds(&d.part))).collect();
-        let open = designs.iter().filter(|d| d.phase != Phase::Approved).map(|d| d.design.part.as_str()).collect();
-        settle(&mut orders, &parts, &stock, &open);
+        let open = designs.iter().filter(|d| !d.phase.is_approved()).map(|d| d.design.part.as_str()).collect();
+        let untried = designs.iter().filter(|d| d.to_try.is_some()).flat_map(|d| {
+            let makers = || orders.iter().filter(|o| o.order.makes.as_ref() == Some(&d.design.part));
+            let first = of_trial(makers(), d.design.approved_on()).map(|o| &o.order.key);
+            makers().map(|o| &o.order.key).filter(move |k| Some(*k) != first).cloned()
+        });
+        let untried = untried.collect();
+        settle(&mut orders, &parts, &stock, &open, &untried);
         let lines = lines_of(p);
         let costs = costs(&parts, &lines, &orders);
         for i in &mut parts {

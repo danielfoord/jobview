@@ -11,7 +11,8 @@ fn of_phase(phase: Phase) -> &'static str {
         Phase::Model => include_str!("guide/model.md"),
         Phase::Checks => include_str!("guide/checks.md"),
         Phase::Review => include_str!("guide/review.md"),
-        Phase::Approved => include_str!("guide/approved.md"),
+        Phase::Trial => include_str!("guide/trial.md"),
+        Phase::Released => include_str!("guide/released.md"),
     }
 }
 
@@ -29,7 +30,7 @@ fn of_kind(kind: Kind) -> Option<&'static str> {
 pub fn guide(d: &DesignView, rules: Result<Option<String>, String>) -> String {
     let mut all = vec![of_phase(d.phase).to_string()];
     // From then on it is up to the user, and nothing is drawn.
-    if matches!(d.phase, Phase::Review | Phase::Approved) {
+    if matches!(d.phase, Phase::Review | Phase::Trial | Phase::Released) {
         return all.concat();
     }
     let kinds: Vec<_> = d.kinds.iter().filter_map(|k| of_kind(*k)).collect();

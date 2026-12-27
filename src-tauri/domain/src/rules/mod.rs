@@ -17,7 +17,7 @@ use crate::part::PartView;
 use crate::project::About;
 use crate::purchase::Purchase;
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Problem {
@@ -53,6 +53,10 @@ struct List<'a> {
     purchases: &'a [Purchase],
     about: &'a About,
     disk: &'a Disk,
+    /// The parts with a design that isn't released. Their files aren't settled yet.
+    unreleased: HashSet<&'a str>,
+    /// The parts with a design. The first order that makes one is tried before the others start.
+    designed: HashSet<&'a str>,
 }
 
 impl List<'_> {
@@ -64,7 +68,9 @@ impl List<'_> {
 /// The worst first.
 pub(crate) fn problems(p: &Project, disk: &Disk, parts: &[PartView], orders: &[OrderView], designs: &[DesignView], lines: &[Line], circles: &[Vec<String>]) -> Vec<Problem> {
     let by_key = parts.iter().map(|i| (i.part.key.as_str(), i)).collect();
-    let list = List { by_key, parts, orders, lines, purchases: &p.purchases, about: &p.about, disk };
+    let unreleased = designs.iter().filter(|d| d.phase != Phase::Released).map(|d| d.design.part.as_str()).collect();
+    let designed = designs.iter().map(|d| d.design.part.as_str()).collect();
+    let list = List { by_key, parts, orders, lines, purchases: &p.purchases, about: &p.about, disk, unreleased, designed };
     let mut all = list.missing();
     let strays = p.models.keys().filter(|k| !list.by_key.contains_key(k.as_str()));
     all.extend(strays.map(|k| Problem::new(format!("The folder models/{k} is for a part that isn't in the parts list."))));
@@ -79,7 +85,7 @@ pub(crate) fn problems(p: &Project, disk: &Disk, parts: &[PartView], orders: &[O
     all.extend(list.stuck());
     all.extend(files::missing_files(&list));
     all.extend(gaps::gaps(&list));
-    for d in designs.iter().filter(|d| d.phase != Phase::Approved) {
+    for d in designs.iter().filter(|d| !d.phase.is_approved()) {
         for o in orders.iter().filter(|o| o.status == Status::Started && o.order.makes.as_ref() == Some(&d.design.part)) {
             let text = format!("{} has been started, but the design of {} isn't approved.", o.title(), list.part(&d.design.part));
             all.push(Problem { order: Some(o.order.key.clone()), ..Problem::soft(text, "Look at the design and approve it, or put the order back to not started.") });

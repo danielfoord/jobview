@@ -972,7 +972,7 @@ fn an_order_starts_only_once_the_user_has_approved_the_files() {
     assert!(s.change(start()).is_err());
     let state = s.change(review(1, true, "")).unwrap();
     let r = &state.designs[0].design.revisions[0];
-    assert_eq!((r.reviewed_on.as_deref(), stands(&s)), (Some(today().as_str()), ("approved".into(), Status::Ready)));
+    assert_eq!((r.reviewed_on.as_deref(), stands(&s)), (Some(today().as_str()), ("trial piece".into(), Status::Ready)));
     assert_eq!((state.money.undesigned, part(&state, "crate").cost.undesigned), (0, 0));
 
     // Each of its files counts, and one that is as it was again is approved again.
@@ -1123,6 +1123,127 @@ fn what_jobview_cant_test_is_reported_until_it_can() {
     assert!(s.make(design(json!([{ "do": "run_checks" }])), false).unwrap_err().contains("box.py changed"));
 }
 
+fn tried(outcome: &str, says: &str, measured: Value) -> Change {
+    design(json!([{ "do": "record_trial", "outcome": outcome, "says": says, "measured": measured }]))
+}
+
+/// Of the box: its phase, what the order that makes it stands at, and its design files.
+fn made(s: &State) -> (String, Status, Vec<(String, Vec<String>)>) {
+    let files = part(s, "Box").models.iter().map(|m| (m.name.clone(), m.parts.clone())).collect();
+    (s.designs[0].phase.to_string(), order(s, "WO-001").status, files)
+}
+
+/// From the first requirement, in `drawn`, to a finished works order, with one failed trial on the way.
+#[test]
+fn a_design_is_released_once_its_trial_piece_is_right() {
+    let mut s = drawn();
+    let refused = |s: &mut Kept, c: Change| s.make(c, false).unwrap_err();
+    let start = || Change::Start { order: "WO-001".into() };
+    let tick = || Change::Step { order: "WO-001".into(), step: "Do it".into(), done: true };
+    assert!(refused(&mut s, tried("passed", "Fine", json!([]))).contains("no revision to test"));
+    s.make(revision("The first", &FILES), false).unwrap();
+    assert!(refused(&mut s, tried("passed", "Fine", json!([]))).contains("hasn't approved revision 1"));
+    let now = s.change(review(1, true, "")).unwrap();
+    assert_eq!((made(&now), now.designs[0].to_try), (("trial piece".into(), Status::Ready, vec![]), Some(1)));
+    assert_eq!(now.designs[0].missing.len(), 2, "how it went, and R1");
+    let about_box = |s: &State| s.problems.iter().filter(|p| p.part.as_deref() == Some("box") || p.order.as_deref() == Some("WO-001")).map(|p| p.text.clone()).collect::<Vec<_>>();
+    assert!(!about_box(&now).iter().any(|p| p.contains("file") || p.contains("STEP")), "its files aren't settled yet: {:?}", about_box(&now));
+
+    // It doesn't close, so it has to be made again from another revision.
+    s.change(start()).unwrap();
+    s.change(tick()).unwrap();
+    s.change(Change::Finish { order: "WO-001".into() }).unwrap();
+    assert!(refused(&mut s, tried("failed", " ", json!([]))).contains("What was measured and seen can't be empty"));
+    let done = s.make(tried("failed", "The lid is 0.4 mm too wide", json!([])), false).unwrap();
+    assert_eq!(done.says, ["The trial piece of revision 1 failed. The design needs a new revision", "WO-001 Make box is back to not started, with none of its steps ticked"]);
+    assert_eq!(made(&done.state), ("model".into(), Status::Waiting, vec![]));
+    assert!(!order(&done.state, "WO-001").order.steps[0].done);
+    assert_eq!(done.state.designs[0].missing, ["A new revision: the trial piece of 1 failed. The lid is 0.4 mm too wide"]);
+
+    std::fs::write(s.path().parent().unwrap().join("box.py"), "draw(2)").unwrap();
+    s.make(revision("A narrower lid", &FILES), false).unwrap();
+    s.change(review(2, true, "")).unwrap();
+    s.change(start()).unwrap();
+    for (bad, why) in [
+        (json!([]), "whether this is so too, or ask the user to accept it: R1 It closes"),
+        (json!([{ "key": "F1", "found": "9 mm" }]), "F1 is answered already: 9 mm"),
+        (json!([{ "key": "R7", "found": "9 mm" }]), "no requirement or finding R7"),
+        (json!([{ "key": "R1", "found": " " }]), "What was measured can't be empty"),
+    ] {
+        let e = refused(&mut s, tried("passed", "It closes", bad));
+        assert!(e.contains(why), "{why}: {e}");
+    }
+    let done = s.make(tried("passed", "It closes", json!([{ "key": "r1", "found": "0.2 mm all round" }])), false).unwrap();
+    assert_eq!(
+        done.says,
+        ["The trial piece of revision 2 is right", "Released: the design files of Box are now box.step, box.3mf", "WO-001 Make box prints box.3mf"],
+        "an STL file has no names, so it isn't one"
+    );
+    let names = ["good", "box", "lid"].map(String::from).to_vec();
+    assert_eq!(made(&done.state), ("released".into(), Status::Started, vec![("box.step".into(), names), ("box.3mf".into(), vec![])]));
+    assert_eq!(done.state.designs[0].design.requirements[0].source, "the trial piece of revision 2: 0.2 mm all round");
+    assert!(text(&s, "jobview.toml").contains("format = 6"), "an older JobView can't read it");
+    assert!(refused(&mut s, tried("passed", "It closes", json!([]))).contains("said already"));
+    s.change(tick()).unwrap();
+    let now = s.change(Change::Finish { order: "WO-001".into() }).unwrap();
+    assert_eq!((order(&now, "WO-001").status, now.designs[0].missing.len()), (Status::Done, 0));
+}
+
+#[test]
+fn only_the_first_order_can_start_before_the_release() {
+    let mut s = drawn();
+    let another = json!([{ "do": "add_order", "name": "More boxes", "stage": "Work", "kind": "print", "makes": "Box", "steps": ["Print."], "parts": [] }]);
+    done(&mut s, another);
+    s.make(revision("The first", &FILES), false).unwrap();
+    let now = s.change(review(1, true, "")).unwrap();
+    let more = |s: &State| order(s, "WO-003").waits.clone();
+    assert_eq!((order(&now, "WO-001").status, more(&now)), (Status::Ready, vec![Wait::Trial { part: "box".into() }]));
+    // Also once it is made, until somebody says how it is.
+    s.change(Change::Start { order: "WO-001".into() }).unwrap();
+    s.change(Change::Step { order: "WO-001".into(), step: "Do it".into(), done: true }).unwrap();
+    let now = s.change(Change::Finish { order: "WO-001".into() }).unwrap();
+    assert_eq!(more(&now), [Wait::Trial { part: "box".into() }]);
+    assert!(s.make(tried("skipped", "It is cheap", json!([{ "key": "R1", "found": "x" }])), false).unwrap_err().contains("nothing was measured"));
+    let d = s.make(tried("skipped", "It is cheap, says the user", json!([])), false).unwrap();
+    assert_eq!(d.says[0], "Revision 1 needs no trial piece. Still assumed: R1 It closes");
+    assert_eq!((more(&d.state).len(), d.state.designs[0].assumptions.len()), (0, 1), "the assumption stays in sight");
+    let same = |s: &State| s.problems.iter().filter(|p| p.text.contains("print the same file")).count();
+    assert_eq!((order(&d.state, "WO-003").order.file.as_str(), same(&d.state)), ("box.3mf", 0), "the first was tried before the second");
+    let third = json!([{ "do": "add_order", "name": "Still more", "stage": "Work", "kind": "print", "makes": "Box", "file": "box.3mf", "steps": ["Print."] }]);
+    let with_third = s.make(edits(third), true).unwrap().state;
+    assert_eq!(same(&with_third), 1, "those two could be one");
+
+    // Something wrong turns up when its boxes are in a crate already.
+    s.change(Change::Start { order: "WO-002".into() }).unwrap();
+    let d = s.make(tried("failed", "It falls apart", json!([])), false).unwrap();
+    assert!(d.says[1].starts_with("WO-001 Make box stays as it is, because WO-002 Make crate has used"), "{:?}", d.says);
+    assert_eq!((d.state.designs[0].phase.to_string(), order(&d.state, "WO-001").status, more(&d.state).len()), ("model".into(), Status::Done, 1));
+}
+
+#[test]
+fn a_release_replaces_only_the_files_of_earlier_revisions() {
+    let mut s = drawn();
+    let by_hand = json!([
+        { "do": "add_model", "part": "Box", "path": "box.stl" },
+        { "do": "add_model", "part": "Box", "path": "box.step", "names": ["lid"] },
+    ]);
+    done(&mut s, by_hand);
+    let files = |s: &State| made(s).2.into_iter().map(|(name, parts)| format!("{name} {}", parts.join("+"))).collect::<Vec<_>>();
+    s.make(revision("The first", &FILES[..3]), false).unwrap();
+    s.change(review(1, true, "")).unwrap();
+    let now = s.make(tried("skipped", "The user wants none", json!([])), false).unwrap().state;
+    assert_eq!(files(&now), ["box.step lid", "box.3mf ", "box.stl "], "the names that somebody gave stay, and so does what is no file of the design");
+    // The next one is called something else.
+    for (from, to) in [("good.step", "round.step"), ("good.3mf", "round.3mf")] {
+        sample(&s, from, to);
+    }
+    s.make(revision("Round", &["box.py", "round.step", "round.3mf"]), false).unwrap();
+    s.change(review(2, true, "")).unwrap();
+    let d = s.make(tried("skipped", "The user wants none", json!([])), false).unwrap();
+    assert_eq!(files(&d.state), ["round.step good+box+lid", "round.3mf ", "box.stl "]);
+    assert_eq!(order(&d.state, "WO-001").order.file, "round.3mf");
+}
+
 #[test]
 fn the_revision_before_can_still_be_looked_at() {
     let mut s = drawn();
@@ -1204,7 +1325,7 @@ fn a_broken_file_is_named_with_its_line_and_never_written_over() {
         ("parts.toml", "pack = 0.5", "pack = 0.5\nissue = 7", 0, "unknown field `issue`"),
         ("parts.toml", "key = \"glue\"", "key = \"Lid\"", 0, "another part with the key"),
         ("purchases.toml", "part = \"lid\"", "part = \"lid\"\npart = \"lid\"", 0, "duplicate key"),
-        ("jobview.toml", "format = 1", "format = 6", 0, "newer version"),
+        ("jobview.toml", "format = 1", "format = 7", 0, "newer version"),
     ] {
         let good = text(&s, name);
         assert!(good.contains(from), "{from} in {good}");

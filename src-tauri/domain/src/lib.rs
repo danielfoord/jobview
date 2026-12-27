@@ -23,7 +23,9 @@ mod stock;
 mod values;
 
 pub use bill::Line;
-pub use changes::{Bought, Change, Changed, Comments, DesignEdit, Edit, ModelRef, Need, NewOrder, NewPart, OrderChange, PartChange, Quote, Res, Use, World, find_order, find_part};
+pub use changes::{
+    Bought, Change, Changed, Comments, DesignEdit, Edit, Measured, ModelRef, Need, NewOrder, NewPart, OrderChange, PartChange, Quote, Res, Use, World, find_order, find_part,
+};
 pub use check::{Check, CheckView, Found, Outcome, Printer, Ran, Test, Tester};
 pub use component::{Component, Fit, OnBoard};
 pub use costs::{Cost, Money};
@@ -33,7 +35,7 @@ pub use order::{Kind, Order, OrderView, Progress, Status, Step, Wait, number_of,
 pub use part::{Part, PartState, PartView, Search};
 pub use project::{About, Project};
 pub use purchase::Purchase;
-pub use revision::{Kept, Revision, Verdict};
+pub use revision::{Kept, Revision, Trial, Tried, Verdict};
 pub use rules::{CORRECT_IT, Problem};
 pub use source::{Source, Sourcing, leads_somewhere, quoted};
 pub use state::State;

@@ -15,7 +15,7 @@ export function next(): Html {
   const waiting = is("waiting").flatMap((o) => {
     about(o.name);
     const l = lacks(o);
-    return l.now.length === l.buy.length && (l.buy.length || l.coming.length) && !l.make.length && !l.orders.length && !l.holds.length && !l.designs.length && !l.gone.length
+    return l.now.length === l.buy.length && (l.buy.length || l.coming.length) && !l.make.length && !l.orders.length && !l.holds.length && !l.designs.length && !l.trials.length && !l.gone.length
       ? [{ o, buy: l.buy.map((p) => p.i), coming: l.coming.map((p) => p.i) }]
       : [];
   });

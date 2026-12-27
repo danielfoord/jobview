@@ -11,6 +11,7 @@ mod models;
 mod orders;
 mod parts;
 mod revisions;
+mod trials;
 mod work;
 
 pub use buying::{Bought, Quote};
@@ -20,6 +21,7 @@ pub use meant::{find_order, find_part};
 pub use models::ModelRef;
 pub use orders::{Need, NewOrder, OrderChange};
 pub use parts::{NewPart, PartChange, Use};
+pub use trials::Measured;
 
 use crate::check::{Found, Printer, Test};
 use crate::rules::CORRECT_IT;
@@ -51,6 +53,9 @@ pub trait World {
 
     /// Runs those of the tests that this computer can, on these files of the design. The others are left out.
     fn run(&self, tests: &[Test], files: &[String], printer: Option<&Printer>) -> Vec<(Test, Found)>;
+
+    /// What the things in a STEP file of the design are called. Nothing for any other file.
+    fn names_in(&self, file: &str) -> Vec<String>;
 
     /// What a project comes to, with its files as they are now.
     fn state(&self, project: &Project) -> State;

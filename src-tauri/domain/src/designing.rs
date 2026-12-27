@@ -3,7 +3,7 @@
 use crate::check::{CheckView, Test, needed};
 use crate::design::Disk;
 use crate::order::Kind;
-use crate::revision::{Revision, Verdict, lacking};
+use crate::revision::{Revision, Tried, Verdict, lacking};
 use crate::values::{checked, some_date};
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -116,8 +116,17 @@ pub enum Phase {
     Model,
     Checks,
     Review,
-    /// The newest revision is, and its files are as they were then.
-    Approved,
+    /// The newest revision is approved, and its files are as they were then. The first one can be made and measured.
+    Trial,
+    /// The trial piece was right, or the user said that none is needed.
+    Released,
+}
+
+impl Phase {
+    /// The user has approved the files as they are.
+    pub(crate) fn is_approved(self) -> bool {
+        matches!(self, Self::Trial | Self::Released)
+    }
 }
 
 /// As people read it.
@@ -130,7 +139,8 @@ impl std::fmt::Display for Phase {
             Self::Model => "model",
             Self::Checks => "checks",
             Self::Review => "review",
-            Self::Approved => "approved",
+            Self::Trial => "trial piece",
+            Self::Released => "released",
         })
     }
 }
@@ -158,6 +168,8 @@ pub struct DesignView {
     pub kinds: Vec<Kind>,
     /// The number of the revision that waits for the user.
     pub to_review: Option<u32>,
+    /// The number of the revision that waits for its trial piece.
+    pub to_try: Option<u32>,
 }
 
 impl Finding {
@@ -216,12 +228,31 @@ impl Design {
         let untested: Vec<_> = checks.iter().filter_map(CheckView::missing).collect();
         match last.verdict {
             Some(Verdict::SentBack) => (Phase::Model, vec![format!("A new revision: {n} was sent back. {}", last.comment)]),
+            _ if last.trial.as_ref().is_some_and(|t| t.outcome == Tried::Failed) => {
+                (Phase::Model, vec![format!("A new revision: the trial piece of {n} failed. {}", last.trial.as_ref().map_or("", |t| &t.says))])
+            }
             _ if !changed.is_empty() => (Phase::Model, vec![format!("A new revision: since revision {n}, {} changed", changed.join(", "))]),
             _ if !lacks.is_empty() => (Phase::Model, vec![format!("A new revision: {n} lacks {}", lacks.join(", "))]),
             _ if !untested.is_empty() => (Phase::Checks, untested),
-            Some(Verdict::Approved) => (Phase::Approved, vec![]),
+            Some(Verdict::Approved) if last.trial.is_some() => (Phase::Released, vec![]),
+            Some(Verdict::Approved) => {
+                let open: Vec<_> = self.assumed().map(|r| format!("Is it so? {} {}", r.key, r.text)).collect();
+                (Phase::Trial, [vec![format!("What came of the trial piece of revision {n}, or the user's word that none is needed")], open].concat())
+            }
             None => (Phase::Review, vec![format!("The user's word on revision {n}")]),
         }
+    }
+}
+
+impl Design {
+    /// What nobody has measured or said.
+    pub(crate) fn assumed(&self) -> impl Iterator<Item = &Requirement> {
+        self.requirements.iter().filter(|r| r.source.is_empty())
+    }
+
+    /// When the user last said something of the newest revision.
+    pub(crate) fn approved_on(&self) -> &str {
+        self.revisions.last().and_then(|r| r.reviewed_on.as_deref()).unwrap_or_default()
     }
 }
 
@@ -246,10 +277,11 @@ impl DesignView {
         Self {
             phase,
             missing,
-            assumptions: design.requirements.iter().filter(|r| r.source.is_empty()).map(|r| r.key.clone()).collect(),
+            assumptions: design.assumed().map(|r| r.key.clone()).collect(),
             to_settle: design.decisions.iter().filter(|x| x.chosen.is_empty() && !x.options.is_empty()).map(|x| x.key.clone()).collect(),
             not_known: design.findings.iter().filter(|f| f.not_known).map(|f| f.key.clone()).collect(),
             to_review: design.revisions.last().filter(|_| phase == Phase::Review).map(|r| r.number),
+            to_try: design.revisions.last().filter(|_| phase == Phase::Trial).map(|r| r.number),
             kinds: kinds.to_vec(),
             changed,
             lacks,

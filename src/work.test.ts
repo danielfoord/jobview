@@ -4,7 +4,7 @@ import { asks, asksText, checkText, designedIn, designOrders, inTheWay, lastOpen
 import type { Design, Kind, Part, Source, Status } from "./types.ts";
 
 const steps = (ticks: string) => [...ticks].map((t, n) => ({ text: `${n}`, done: t === "x" }));
-const lacks = (some: Partial<Lacking>): Lacking => ({ buy: [], now: [], coming: [], make: [], orders: [], holds: [], designs: [], gone: [], ...some });
+const lacks = (some: Partial<Lacking>): Lacking => ({ buy: [], now: [], coming: [], make: [], orders: [], holds: [], designs: [], trials: [], gone: [], ...some });
 const order = (status: Status, ticks = "", no_source: string[] = []) => ({ status, steps: steps(ticks), no_source });
 
 test("What's next has the last ticked step and the next three", () => {
@@ -112,6 +112,7 @@ test("a design asks for what only the user can say", () => {
   assert.equal(asksText(design({ requirements: [] })), "what it has to do");
   assert.equal(asks(design({ to_review: 2 })), 1);
   assert.equal(asksText(design({ to_review: 2, assumptions: ["R1"] })), "revision 2, 1 assumption");
+  assert.deepEqual([asks(design({ to_try: 2 })), asksText(design({ to_try: 2 }))], [1, "the trial piece"]);
 });
 
 test("what JobView tested never looks like what Claude reports", () => {
