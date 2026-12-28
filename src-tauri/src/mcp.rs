@@ -9,16 +9,20 @@ use crate::store::{Done, Store, today};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 mod designs;
 mod edits;
+mod projects;
+
+use projects::Projects;
 
 type Res<T> = Result<T, String>;
 
 const VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
 const INSTRUCTIONS: &str = "JobView keeps the parts list, purchases and works orders of a build in a project folder of plain TOML files, which the user commits to git, often in the repository of the design it is for. `design_folder` in `overview` is where the paths of design files start. \
+Each call is about one project, which `overview` names: make sure that it is the one the user means before you change anything. To work on another, give its folder or its name as `project`, in every call that is about it. \
 Use these tools to change it: they check the rules, and one call changes every file that belongs to it. Editing the files by hand is possible too, and JobView says what is wrong with them, but it can't be checked before. \
 Record only what the user says has happened: never tick a step, record a purchase or set a price on a guess. \
 When a design changes in a way that changes what it takes, change the list with `change_list`: parts, what each works order takes, the works orders, comments and models. \
@@ -33,14 +37,10 @@ If `overview` lists `problems`, the parts list has a fault: tell the user once. 
 A source is a real shop or page that sells the part, never a guess. A price in another currency is kept as quoted: never convert it. Totals are in pounds and count such parts as `foreign`. \
 An unknown price stays unknown, and a total is only complete if `to_spend_complete` says so. Nothing here orders anything.";
 
-const NO_PROJECT: &str =
-    "No JobView project was found. Start Claude Code in a project's folder or its repository, open the project once in JobView, or set JOBVIEW_PROJECT to its folder.";
-
 /// Answers until the client closes the connection.
-/// `folder`: the project, or nothing if none was found.
-pub fn serve(folder: Option<&Path>, data: &Path) -> Res<()> {
-    let open = || crate::open(folder.ok_or(NO_PROJECT)?, data);
-    let mut store = open();
+/// `start`: where Claude Code was started, unless JOBVIEW_PROJECT names the project.
+pub fn serve(start: Option<PathBuf>, data: PathBuf) -> Res<()> {
+    let mut projects = Projects::new(start, data);
     let mut out = std::io::stdout().lock();
     for line in std::io::stdin().lock().lines() {
         let line = line.map_err(|e| e.to_string())?;
@@ -48,13 +48,7 @@ pub fn serve(folder: Option<&Path>, data: &Path) -> Res<()> {
             continue;
         }
         let answer = match serde_json::from_str(&line) {
-            Ok(message) => {
-                // It can be there by now.
-                if store.is_err() {
-                    store = open();
-                }
-                answer(&mut store, &message)
-            }
+            Ok(message) => answer(&mut projects, &message),
             Err(e) => Some(json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": e.to_string() } })),
         };
         if let Some(answer) = answer {
@@ -64,7 +58,7 @@ pub fn serve(folder: Option<&Path>, data: &Path) -> Res<()> {
     Ok(())
 }
 
-fn answer(store: &mut Res<Store>, message: &Value) -> Option<Value> {
+fn answer(projects: &mut Projects, message: &Value) -> Option<Value> {
     // Without an id it's a notice, which gets no answer.
     let id = message.get("id")?;
     let params = &message["params"];
@@ -82,24 +76,41 @@ fn answer(store: &mut Res<Store>, message: &Value) -> Option<Value> {
         "tools/list" => json!({ "tools": tools() }),
         "tools/call" => {
             let arguments = if params["arguments"].is_null() { json!({}) } else { params["arguments"].clone() };
+            let (result, note) = about(projects, params["name"].as_str().unwrap_or_default(), arguments);
             // A refusal is for the model to read, so it isn't an error of the protocol.
-            let (text, refused) = match store.as_mut().map_err(|e| e.clone()).and_then(|store| call(store, params["name"].as_str().unwrap_or_default(), arguments)) {
+            let (text, refused) = match result {
                 Ok(value) => (value.to_string(), false),
                 Err(e) => (e, true),
             };
-            json!({ "content": [{ "type": "text", "text": text }], "isError": refused })
+            let content: Vec<_> = [Some(text), note].into_iter().flatten().map(|text| json!({ "type": "text", "text": text })).collect();
+            json!({ "content": content, "isError": refused })
         }
         method => return Some(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": format!("There is no method {method}") } })),
     };
     Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
 }
 
+/// Makes the call in the project that it is about. Also gives what is to be said about the choice of that one.
+fn about(projects: &mut Projects, name: &str, mut arguments: Value) -> (Res<Value>, Option<String>) {
+    let asked = match arguments.as_object_mut().and_then(|a| a.remove("project")) {
+        None | Some(Value::Null) => None,
+        Some(Value::String(asked)) => Some(asked),
+        Some(_) => return (Err("`project` must be a text: the project's folder, or its name.".into()), None),
+    };
+    match projects.of(asked.as_deref()) {
+        Ok((store, note)) => (call(store, name, arguments), note),
+        Err(e) => (Err(e), None),
+    }
+}
+
 fn tools() -> Value {
+    let project = json!({ "type": "string", "description": "Only for another project than the one `overview` shows without this: its folder, or its name in JobView" });
     let order = json!({ "type": "string", "description": "Its number, such as WO-031, or its key" });
     let part = json!({ "type": "string", "description": "Its key, or its full name" });
     let currency = json!({ "type": "string", "description": "Three letters, such as USD, as the shop quotes it. Pounds if left out" });
     let date = json!({ "type": "string", "description": "YYYY-MM-DD. Today if left out" });
-    let tool = |name: &str, description: &str, properties: Value, required: &[&str], reads: bool| {
+    let tool = |name: &str, description: &str, mut properties: Value, required: &[&str], reads: bool| {
+        properties["project"] = project.clone();
         json!({
             "name": name,
             "description": description,
@@ -581,8 +592,13 @@ mod tests {
         observatory()
     }
 
+    /// As for Claude Code in the project's folder.
+    fn projects(store: &Kept) -> Projects {
+        Projects::new(Some(store.path().into()), store.path().with_file_name("data"))
+    }
+
     fn ask(store: &mut Kept, tool: &str, arguments: Value) -> Res<Value> {
-        let answer = answer(&mut store.0, &json!({ "jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": { "name": tool, "arguments": arguments } })).unwrap();
+        let answer = answer(&mut projects(store), &json!({ "jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": { "name": tool, "arguments": arguments } })).unwrap();
         assert_eq!(answer["id"], 7);
         let text = answer["result"]["content"][0]["text"].as_str().unwrap();
         if answer["result"]["isError"] == true { Err(text.into()) } else { Ok(serde_json::from_str(text).unwrap()) }
@@ -590,12 +606,13 @@ mod tests {
 
     #[test]
     fn it_greets_a_client_and_ignores_notices() {
-        let mut s = store();
+        let kept = store();
+        let mut s = projects(&kept);
         let hello = |v: &str| json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": v } });
-        assert_eq!(answer(&mut s.0, &hello("2025-03-26")).unwrap()["result"]["protocolVersion"], "2025-03-26");
-        assert_eq!(answer(&mut s.0, &hello("2199-01-01")).unwrap()["result"]["protocolVersion"], VERSIONS[0]);
-        assert!(answer(&mut s.0, &json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).is_none());
-        assert_eq!(answer(&mut s.0, &json!({ "jsonrpc": "2.0", "id": 2, "method": "resources/list" })).unwrap()["error"]["code"], -32601);
+        assert_eq!(answer(&mut s, &hello("2025-03-26")).unwrap()["result"]["protocolVersion"], "2025-03-26");
+        assert_eq!(answer(&mut s, &hello("2199-01-01")).unwrap()["result"]["protocolVersion"], VERSIONS[0]);
+        assert!(answer(&mut s, &json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).is_none());
+        assert_eq!(answer(&mut s, &json!({ "jsonrpc": "2.0", "id": 2, "method": "resources/list" })).unwrap()["error"]["code"], -32601);
     }
 
     #[test]
