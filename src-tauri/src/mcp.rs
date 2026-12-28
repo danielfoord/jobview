@@ -15,7 +15,7 @@ mod designs;
 mod edits;
 mod projects;
 
-use projects::Projects;
+use projects::{About, Projects};
 
 type Res<T> = Result<T, String>;
 
@@ -98,13 +98,19 @@ fn about(projects: &mut Projects, name: &str, mut arguments: Value) -> (Res<Valu
         Some(_) => return (Err("`project` must be a text: the project's folder, or its name.".into()), None),
     };
     match projects.of(asked.as_deref()) {
-        Ok((store, note)) => (call(store, name, arguments), note),
+        Ok(About { guessed: true, note, .. }) if changes(name) => (Err("Nothing is changed: it isn't certain which project is meant.".into()), note),
+        Ok(About { store, note, .. }) => (call(store, name, arguments), note),
         Err(e) => (Err(e), None),
     }
 }
 
+/// Whether the tool is there to change something. Also true for a preview: the user would agree to it for the wrong project.
+fn changes(tool: &str) -> bool {
+    tools().as_array().is_some_and(|all| all.iter().any(|t| t["name"] == tool && t["annotations"]["readOnlyHint"] == false))
+}
+
 fn tools() -> Value {
-    let project = json!({ "type": "string", "description": "Only for another project than the one `overview` shows without this: its folder, or its name in JobView" });
+    let project = json!({ "type": "string", "description": "The project's folder, or its name in JobView. If left out, the one where Claude Code was started. If there is none, a change needs this, from the user: never pick one for them" });
     let order = json!({ "type": "string", "description": "Its number, such as WO-031, or its key" });
     let part = json!({ "type": "string", "description": "Its key, or its full name" });
     let currency = json!({ "type": "string", "description": "Three letters, such as USD, as the shop quotes it. Pounds if left out" });
@@ -626,6 +632,24 @@ mod tests {
         }
         assert!(ask(&mut s, "order_everything", json!({})).is_err());
         assert!(ask(&mut s, "list_orders", json!({ "statuss": "ready" })).is_err());
+    }
+
+    #[test]
+    fn a_guessed_project_is_only_read() {
+        let kept = store();
+        let data = kept.path().with_file_name("data");
+        crate::settings::Settings::change(&data, |s| s.open(kept.path().into(), "Observatory".into())).unwrap();
+        // Outside the repository that the project is in.
+        let start = std::env::temp_dir();
+        let before = kept.version();
+        for tool in tools().as_array().unwrap() {
+            let name = tool["name"].as_str().unwrap();
+            let mut all = Projects::new(Some(start.clone()), data.clone());
+            let mut refused = |arguments: Value| about(&mut all, name, arguments).0.err().is_some_and(|e| e.contains("which project"));
+            assert_eq!(refused(json!({})), tool["annotations"]["readOnlyHint"] == false, "{name}");
+            assert!(!refused(json!({ "project": "Observatory" })), "{name}");
+        }
+        assert_eq!(kept.version(), before);
     }
 
     #[test]

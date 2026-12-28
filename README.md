@@ -315,7 +315,7 @@ You don't have to explain any of that. Start with what you want.
 
 It has the app's rules: an order that isn't ready can't be started, and nothing is ever ordered. An open window shows a change within a second; it doesn't have to be open.
 
-It works on the project of the folder that Claude Code was started in, or the one directly in that repository, such as `workshop/`. You can make that project while Claude Code runs. Until there is one, it works on the project that JobView opened last, and tells Claude Code so with every answer. For any other project, name it or give its folder: "Add these screws to the garden shed." `JOBVIEW_PROJECT` sets the project for good. Claude Code can edit the files by hand too. The tools are safer, since they check the rules first and change every file that belongs to a change.
+It works on the project of the folder that Claude Code was started in, or the one directly in that repository, such as `workshop/`. You can make that project while Claude Code runs. Until there is one, it reads the project that JobView opened last, and changes one only if Claude Code names it. So say which you mean, by its name or its folder: "Add these screws to the garden shed." That works for any other project too. `JOBVIEW_PROJECT` sets the project for good. Claude Code can edit the files by hand too. The tools are safer, since they check the rules first and change every file that belongs to a change.
 
 ## How it decides
 

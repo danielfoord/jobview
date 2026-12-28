@@ -21,15 +21,18 @@ impl Server {
         Self(child, to, BufReader::new(from))
     }
 
-    /// The answer, and what is said beside it.
-    fn ask(&mut self, tool: &str, arguments: Value) -> (Value, String) {
+    /// The answer and what is said beside it, or why it is refused.
+    fn try_to(&mut self, tool: &str, arguments: Value) -> Result<(Value, String), String> {
         writeln!(self.1, "{}", json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": tool, "arguments": arguments } })).unwrap();
         let mut line = String::new();
         self.2.read_line(&mut line).unwrap();
         let answer: Value = serde_json::from_str(&line).unwrap();
         let said = |n: usize| answer["result"]["content"][n]["text"].as_str().unwrap_or_default().to_string();
-        assert_eq!(answer["result"]["isError"], false, "{answer}");
-        (serde_json::from_str(&said(0)).unwrap(), said(1))
+        if answer["result"]["isError"] == true { Err(said(0)) } else { Ok((serde_json::from_str(&said(0)).unwrap(), said(1))) }
+    }
+
+    fn ask(&mut self, tool: &str, arguments: Value) -> (Value, String) {
+        self.try_to(tool, arguments).unwrap()
     }
 
     fn project(&mut self) -> (String, String) {
@@ -63,8 +66,10 @@ fn a_project_made_while_the_server_runs_gets_the_calls() {
     let (project, said) = server.project();
     assert!(project == "Desk" && said.contains("JobView opened it last"), "{project}: {said}");
 
-    make(&shed, &data, "Shed");
     let add = |name: &str| json!({ "changes": [{ "do": "add_part", "name": name, "category": "Wood" }], "preview": false });
+    assert!(server.try_to("change_list", add("Shingle")).unwrap_err().contains("which project"));
+
+    make(&shed, &data, "Shed");
     let (_, said) = server.ask("change_list", add("Shingle"));
     assert!(said.contains("which is now there"), "{said}");
     assert_eq!(server.project(), ("Shed".into(), String::new()));

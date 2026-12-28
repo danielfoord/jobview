@@ -18,6 +18,15 @@ pub struct Projects {
     open: Vec<Store>,
 }
 
+/// The project for a call.
+pub struct About<'a> {
+    pub store: &'a mut Store,
+    /// Nobody named it, and it isn't where Claude Code was started. It can be read, but not changed.
+    pub guessed: bool,
+    /// What the caller has to know about the choice.
+    pub note: Option<String>,
+}
+
 #[derive(Clone)]
 struct Usual {
     folder: PathBuf,
@@ -30,10 +39,10 @@ impl Projects {
         Self { start, data, usual: None, open: vec![] }
     }
 
-    /// The project for a call, and what the caller has to know about the choice. `asked`: its folder or its name.
-    pub fn of(&mut self, asked: Option<&str>) -> Res<(&mut Store, Option<String>)> {
-        let (folder, note) = match asked {
-            Some(asked) => (self.named(asked)?, None),
+    /// `asked`: the project's folder or its name.
+    pub fn of(&mut self, asked: Option<&str>) -> Res<About<'_>> {
+        let (Usual { folder, guessed }, note) = match asked {
+            Some(asked) => (Usual { folder: self.named(asked)?, guessed: false }, None),
             None => self.usual()?,
         };
         let at = match self.open.iter().position(|s| same(s.path(), &folder)) {
@@ -43,12 +52,12 @@ impl Projects {
                 self.open.len() - 1
             }
         };
-        Ok((&mut self.open[at], note))
+        Ok(About { store: &mut self.open[at], guessed, note })
     }
 
     /// Looks each time: the project can be made while Claude Code runs. One that was found stays, even if it is gone:
     /// another one would get what was meant for it.
-    fn usual(&mut self) -> Res<(PathBuf, Option<String>)> {
+    fn usual(&mut self) -> Res<(Usual, Option<String>)> {
         let here = self.start.as_deref().and_then(project::near).map(|folder| Usual { folder, guessed: false });
         let before = self.usual.take();
         let last = || {
@@ -60,7 +69,7 @@ impl Projects {
         let folder = now.folder.display();
         let note = match before {
             _ if now.guessed => Some(format!(
-                "This is about the project in {folder}, only because JobView opened it last: where Claude Code was started there is none, or more than one. If the user means another, name it with `project`."
+                "This is about the project in {folder}, only because JobView opened it last: where Claude Code was started there is none, or more than one. It can be read, but not changed until `project` names it. Name it only if the user has said that they mean this project. If they haven't, stop and ask them which one it is, also if this is the only one there is: they may want a new one."
             )),
             Some(before) if !same(&before.folder, &now.folder) => Some(format!(
                 "This is about the project in {folder}, which is now there where Claude Code was started. Calls before this one were about {}, unless they named another.",
@@ -68,7 +77,7 @@ impl Projects {
             )),
             _ => None,
         };
-        Ok((now.folder, note))
+        Ok((now, note))
     }
 
     /// Only the very folder. One above it or beside it may be another project than the one that is meant.
@@ -108,7 +117,7 @@ mod tests {
     }
 
     fn about(all: &mut Projects, asked: Option<&str>) -> Res<(PathBuf, String)> {
-        all.of(asked).map(|(s, note)| (s.path().into(), note.unwrap_or_default()))
+        all.of(asked).map(|a| (a.store.path().into(), a.note.unwrap_or_default()))
     }
 
     #[test]
@@ -138,7 +147,7 @@ mod tests {
         assert_eq!(about(&mut all, None).unwrap(), (shed.clone(), String::new()));
         std::fs::remove_dir_all(design.join("barn")).unwrap();
         std::fs::remove_dir_all(&shed).unwrap();
-        let (gone, _) = all.of(None).unwrap();
+        let gone = all.of(None).unwrap().store;
         assert!(gone.path() == shed && gone.state().is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }
