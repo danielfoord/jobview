@@ -83,5 +83,7 @@ fn a_project_made_while_the_server_runs_gets_the_calls() {
 
     // Whoever sets JOBVIEW_PROJECT has chosen, wherever that is.
     assert_eq!(Server::start(&shed, &data, Some(&desk)).project(), ("Desk".into(), String::new()));
+    // Windows keeps the folder that a program runs in.
+    drop(server);
     std::fs::remove_dir_all(&dir).unwrap();
 }
