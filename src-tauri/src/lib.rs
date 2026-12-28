@@ -254,12 +254,8 @@ fn watch(app: tauri::AppHandle) {
 
 /// `jobview mcp`: see mcp.rs.
 pub fn serve_mcp() {
-    let run = || {
-        let data = data()?;
-        let here = || std::env::current_dir().ok().and_then(|d| project::near(&d));
-        let folder = std::env::var_os("JOBVIEW_PROJECT").map(PathBuf::from).or_else(here).or_else(|| last_project(&data));
-        mcp::serve(folder.as_deref(), &data)
-    };
+    let start = if std::env::var_os("JOBVIEW_PROJECT").is_some() { None } else { std::env::current_dir().ok() };
+    let run = || mcp::serve(start, data()?);
     if let Err(e) = run() {
         eprintln!("jobview: {e}");
         std::process::exit(1);

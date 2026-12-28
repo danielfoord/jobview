@@ -315,7 +315,7 @@ You don't have to explain any of that. Start with what you want.
 
 It has the app's rules: an order that isn't ready can't be started, and nothing is ever ordered. An open window shows a change within a second; it doesn't have to be open.
 
-It works on the project of the folder that Claude Code was started in, or the one directly in that repository, such as `workshop/`, or else the one JobView opened last. `JOBVIEW_PROJECT` names another. Claude Code can edit the files by hand too. The tools are safer, since they check the rules first and change every file that belongs to a change.
+It works on the project of the folder that Claude Code was started in, or the one directly in that repository, such as `workshop/`. You can make that project while Claude Code runs. Until there is one, it reads the project that JobView opened last, and changes one only if Claude Code names it. So say which you mean, by its name or its folder: "Add these screws to the garden shed." That works for any other project too. `JOBVIEW_PROJECT` sets the project for good. Claude Code can edit the files by hand too. The tools are safer, since they check the rules first and change every file that belongs to a change.
 
 ## How it decides
 
@@ -378,6 +378,7 @@ The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (t
 | `src-tauri/src/stepview.rs` | Reading a model, and opening it in StepView |
 | `src-tauri/project/src/boards.rs`, `src-tauri/src/boardview.rs` | Which circuit board belongs to a file, and opening it in BoardView |
 | `src-tauri/src/mcp.rs`, `src-tauri/src/mcp/edits.rs` | The MCP server for Claude Code |
+| `src-tauri/src/mcp/projects.rs` | Which project a call to it is about |
 | `src-tauri/src/claude.rs` | Adding JobView to Claude Code, and removing it |
 | `src-tauri/tests/project.rs` | A made-up project, `src-tauri/tests/observatory`, built to the end |
 | `src/project.ts`, `src/ui.ts` | The project as it was last read, and what the user is looking at |
