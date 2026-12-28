@@ -85,6 +85,8 @@ export interface ModelFile {
   board: string | null;
   /** A KiCad file has no shape to show. */
   flat: boolean;
+  /** The part is printed from it. */
+  print: boolean;
 }
 
 export interface Order {
@@ -113,6 +115,8 @@ export interface Order {
   no_source: string[];
   /** Its file, if that is a KiCad file and is there. */
   board: string | null;
+  /** The same for a print file. */
+  print: string | null;
 }
 
 /** How far a design is. */

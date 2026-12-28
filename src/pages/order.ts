@@ -2,7 +2,7 @@
 
 import { amount, day, html, Html, orderNumber, plural, type Value } from "../format.ts";
 import { modelCard } from "./model.ts";
-import { badge, card, commentsCard, designLink, lacks, none, orderLink, partLink, phaseBadge, problemsOf, sourceBadge, stepRow, thumb } from "../pieces.ts";
+import { badge, card, commentsCard, designLink, lacks, none, orderLink, partLink, phaseBadge, printButton, problemsOf, sourceBadge, stepRow, thumb } from "../pieces.ts";
 import { makers, project } from "../project.ts";
 import { about } from "../screen.ts";
 import type { Order, Part } from "../types.ts";
@@ -41,7 +41,7 @@ export function orderPage(o: Order): Html {
   const part = o.makes && project.parts.get(o.makes);
   return html`
     <header class="doc"><div class="grow"><h1><span class="number">${orderNumber(o.number)}</span> ${o.name}</h1><span class="badge ${o.status}" title="${stateText(o, lacks(o))}">${stateText(o, lacks(o), true)}</span><p class="muted">${o.stage}${o.kind && ` · ${KIND[o.kind]}`}${o.started_on && ` · started ${day(o.started_on)}`}${o.done_on && ` · done ${day(o.done_on)}`}</p></div>
-      <div class="actions">${taken && html`<button data-do="reopen">Back to not started</button>`}
+      <div class="actions">${o.print && printButton(html`data-print-of="${o.key}"`, o.print)}${taken && html`<button data-do="reopen">Back to not started</button>`}
       <button data-edit-order="${o.key}">Change…</button>${!taken && html`<button data-remove-order="${o.key}">Remove…</button>`}
       ${next === "start" && html`<button class="primary" data-do="start">Start</button>`}
       ${next === "buy" && html`<button class="primary" data-tick-order="${o.key}">Show what to buy</button>`}
@@ -55,7 +55,7 @@ export function orderPage(o: Order): Html {
         ${o.file && html`<p class="muted foot">File: <code>${o.file}</code> ${o.board && html`<button class="small" data-board-of="${o.key}" title="${o.board}"><svg aria-hidden="true"><use href="#boardview"/></svg>Open in BoardView</button>`}</p>`}
       </div>
       <div class="col">
-        ${part && modelCard(part)}
+        ${part && modelCard(part, !o.print)}
         ${missing(o)}
         ${designs.length > 0 && card(designs.length > 1 ? "Designs" : "Design", html`<ul class="rows">${designs.map((d) => html`<li><span class="grow">${designLink(d)}</span>${phaseBadge(d)}</li>`)}</ul>`)}
         ${(takes.length > 0 || !taken) && card("Parts", !takes.length ? none("It takes none.") : html`<table><thead><tr><th>Part</th><th class="n">Needs</th><th class="n">${taken ? "" : "Here"}</th></tr></thead><tbody>${takes.map(([k, q, used]) => {

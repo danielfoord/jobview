@@ -372,7 +372,7 @@ main.designs:has(.revision) .col { overflow: visible; }
 .view p { position: absolute; inset: 0; display: grid; place-content: center; padding: 20px; text-align: center; color: var(--muted); }
 .model-bar .group { max-width: 100%; }
 .model-bar .group button { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-:is(.model-bar, .foot) button svg { width: 15px; height: 15px; }
+:is(.model-bar, .foot, .actions) button svg { width: 15px; height: 15px; }
 .model-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 7px 12px 2px; }
 
 /* ------------------------------------------------------------------- forms */

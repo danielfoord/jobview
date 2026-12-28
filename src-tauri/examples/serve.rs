@@ -7,7 +7,7 @@ use jobview_lib::log::Log;
 use jobview_lib::settings::Settings;
 use jobview_lib::spreadsheets::export;
 use jobview_lib::store::Store;
-use jobview_lib::{began, boardview, git, import, link, open, stepview};
+use jobview_lib::{bambustudio, began, boardview, git, import, link, open, stepview};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -131,6 +131,11 @@ fn call(body: &[u8], served: &Served) -> Result<Vec<u8>, String> {
             let board = s.board(&serde_json::from_value(args["of"].clone()).map_err(|e| e.to_string())?)?;
             drop(store);
             boardview::show(&board).map(|()| vec![])
+        }
+        "show_print" => {
+            let file = s.print(&serde_json::from_value(args["of"].clone()).map_err(|e| e.to_string())?)?;
+            drop(store);
+            bambustudio::show(&file).map(|()| vec![])
         }
         _ => Err("No such command.".into()),
     }

@@ -1,3 +1,4 @@
+pub mod bambustudio;
 pub mod boardview;
 pub mod checks;
 pub mod claude;
@@ -212,6 +213,12 @@ fn show_board(shared: tauri::State<Shared>, of: store::BoardOf) -> Result<(), St
     boardview::show(&shared.with(|s| s.board(&of))?)
 }
 
+/// Opens a print file in Bambu Studio.
+#[tauri::command]
+fn show_print(shared: tauri::State<Shared>, of: store::PrintOf) -> Result<(), String> {
+    bambustudio::show(&shared.with(|s| s.print(&of))?)
+}
+
 /// Writes a list as a CSV file, where the user chose in the save dialog.
 #[tauri::command]
 fn export(shared: tauri::State<Shared>, what: String, path: String) -> Result<(), String> {
@@ -301,6 +308,7 @@ pub fn run() {
             mesh,
             show,
             show_board,
+            show_print,
             export,
             theme::set_theme,
             updates::about_updates,

@@ -1,7 +1,7 @@
 // The designs: how far each is, and what one is based on.
 
 import { day, html, Html, plural, type Value } from "../format.ts";
-import { asking, badge, card, designName, linked, none, orderLink, phaseBadge, thumb } from "../pieces.ts";
+import { asking, badge, card, designName, linked, none, orderLink, phaseBadge, printButton, thumb } from "../pieces.ts";
 import { makers, project } from "../project.ts";
 import { about } from "../screen.ts";
 import type { Check, Decision, Design, Finding, Phase, Requirement, Revision, Tried } from "../types.ts";
@@ -53,6 +53,8 @@ export function designPage(d: Design): Html {
 
 /** What JobView can show: src-tauri/domain/src/design.rs. The STEP file first, which has the true shape. */
 const models = (r: Revision) => r.files.filter((f) => /\.(step|stp|stl|obj|3mf)$/i.test(f.file)).sort((a, b) => Number(!/\.ste?p$/i.test(a.file)) - Number(!/\.ste?p$/i.test(b.file)));
+const isPrint = (file: string) => /\.(3mf|stl)$/i.test(file);
+const printOf = (d: Design, r: Revision, file: string) => printButton(html`data-print="${d.part}" data-revision="${r.number}" data-file="${file}"`, file, "small");
 const base = (file: string) => file.split("/").pop()!;
 const VERDICT = { approved: ["Approved", "done"], sent_back: ["Sent back", ""] } as const;
 const TRIED = { passed: ["Trial piece passed", "done"], failed: ["Trial piece failed", "wrong"], skipped: ["No trial piece", ""] } as const;
@@ -74,7 +76,7 @@ function revisions(d: Design): Html {
   const changed = d.changed.length > 0;
   const view = (r: Revision) => {
     const it = r === last ? file : (models(r).find((f) => f.file === file?.file) ?? models(r)[0]);
-    return html`<figure><div class="view" ${it && html`data-view="${d.part}" data-revision="${r.number}" data-file="${it.file}" data-digest="${it.digest}"`}>${!it && html`<p>It has no model.</p>`}</div><figcaption><span>Revision ${r.number}</span>${it && html`<button class="small" data-stepview="${d.part}" data-revision="${r.number}" data-file="${it.file}"><svg aria-hidden="true"><use href="#stepview"/></svg>Open in StepView</button>`}</figcaption></figure>`;
+    return html`<figure><div class="view" ${it && html`data-view="${d.part}" data-revision="${r.number}" data-file="${it.file}" data-digest="${it.digest}"`}>${!it && html`<p>It has no model.</p>`}</div><figcaption><span class="grow">Revision ${r.number}</span>${it && isPrint(it.file) && printOf(d, r, it.file)}${it && html`<button class="small" data-stepview="${d.part}" data-revision="${r.number}" data-file="${it.file}"><svg aria-hidden="true"><use href="#stepview"/></svg>Open in StepView</button>`}</figcaption></figure>`;
   };
   const state = changed ? html`<span class="badge started">Changed since</span>` : d.to_review ? html`<span class="badge started">Waits for you</span>` : html`${verdict(last)}${tried(last)}`;
   const why = changed ? "Its files changed, so there has to be a new revision." : d.to_review ? "The first one can be made once you approve." : last.verdict ? "" : "It can't be approved yet: see what is still needed.";
@@ -97,6 +99,8 @@ function revisions(d: Design): Html {
 function trial(d: Design): Html {
   const open = d.requirements.filter((r) => d.assumptions.includes(r.key));
   const unknown = d.findings.filter((f) => d.not_known.includes(f.key));
+  const last = d.revisions.at(-1)!;
+  const prints = last.files.filter((f) => isPrint(f.file));
   if (writing(d, "trial")) {
     const { chosen, text, measured } = ui.designing!;
     const says = { passed: "What did you measure and try?", failed: "What is wrong with it?", skipped: "Why is none needed?" }[chosen as Tried];
@@ -104,6 +108,7 @@ function trial(d: Design): Html {
   }
   return card("Trial piece", html`<div class="pad"><p>Make one, and measure it before you make the rest.${(open.length > 0 || unknown.length > 0) && " It has to show:"}</p></div>
     ${(open.length > 0 || unknown.length > 0) && html`<ul class="entries">${open.map((r) => entry(r.key, html`<p>${r.text}</p>`))}${unknown.map((f) => entry(f.key, html`<p>${f.question}</p>`))}</ul>`}
+    ${prints.length > 0 && html`<ul class="rows">${prints.map((f) => html`<li><code class="grow">${base(f.file)}</code>${printOf(d, last, f.file)}</li>`)}</ul>`}
     <div class="pad actions"><button class="primary" data-tried="passed">It is right…</button><button data-tried="failed">It isn't right…</button><button data-tried="skipped">None needed…</button></div>`);
 }
 

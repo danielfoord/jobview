@@ -44,6 +44,8 @@ pub struct ModelView {
     pub board: Option<String>,
     /// It is a KiCad file, so there is no shape to show.
     pub flat: bool,
+    /// It is what the part is printed from.
+    pub print: bool,
 }
 
 /// What is known of the files that a project names.
@@ -55,7 +57,8 @@ pub struct Disk {
     pub design: String,
     /// The files of parts, by their paths in the design. One that isn't there is left out.
     pub files: HashMap<String, OnDisk>,
-    /// The files of works orders that are there, by their paths in the design, with the board if it is a KiCad file.
+    /// The files of works orders that are there, by their paths in the design, with the whole path. None instead of that for
+    /// one that isn't really in the design, or is a folder.
     pub order_files: HashMap<String, Option<String>>,
     /// The board that belongs to a model in the project, by the whole path of the model.
     pub boards: HashMap<PathBuf, String>,
@@ -96,6 +99,11 @@ pub fn is_model(file: &Path) -> bool {
     is_step(file) || ends_in(file, &["stl", "obj", "3mf"])
 }
 
+/// A file for the slicer. It could read a STEP file too, but that is only what the print file is made from.
+pub fn is_print(file: &Path) -> bool {
+    ends_in(file, &["3mf", "stl"])
+}
+
 /// The project's own first, then those of the design. The part itself is left without them.
 pub(crate) fn models_of(part: &mut Part, project: &Project, disk: &Disk) -> Vec<ModelView> {
     let own = project.models.get(&part.key).into_iter().flatten().map(|f| ModelView {
@@ -111,5 +119,5 @@ pub(crate) fn models_of(part: &mut Part, project: &Project, disk: &Disk) -> Vec<
         let (path, OnDisk { version, board, .. }) = (there.as_ref().map(|f| f.path.clone()), there.unwrap_or_default());
         ModelView { path, version, board, parts: m.parts, name: m.file, ..Default::default() }
     });
-    own.chain(of_design).map(|m| ModelView { flat: is_kicad(Path::new(&m.name)), ..m }).collect()
+    own.chain(of_design).map(|m| ModelView { flat: is_kicad(Path::new(&m.name)), print: part.made && is_print(Path::new(&m.name)), ..m }).collect()
 }

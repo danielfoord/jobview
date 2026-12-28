@@ -59,6 +59,14 @@ pub enum BoardOf {
     Order { order: String },
 }
 
+/// What the page wants to print.
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+pub enum PrintOf {
+    Order { order: String },
+    Model(ModelOf),
+}
+
 pub fn today() -> String {
     chrono::Local::now().format("%Y-%m-%d").to_string()
 }
@@ -139,6 +147,15 @@ impl Store {
             BoardOf::Order { order } => state.orders.into_iter().find(|o| o.order.key == *order).and_then(|o| o.board),
         };
         found.ok_or_else(|| "That circuit board isn't there.".into())
+    }
+
+    /// The print file of a works order, or one of a part's models.
+    pub fn print(&self, of: &PrintOf) -> Res<String> {
+        let found = match of {
+            PrintOf::Order { order } => self.state()?.orders.into_iter().find(|o| o.order.key == *order).and_then(|o| o.print),
+            PrintOf::Model(of) => self.model(of)?.path.filter(|f| project::is_print(Path::new(f))),
+        };
+        found.ok_or_else(|| "That print file isn't there.".into())
     }
 
     /// The one way to write. All of it or nothing.

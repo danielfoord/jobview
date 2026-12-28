@@ -13,6 +13,8 @@ export const orderLink = (o: Order) => html`<button class="link" data-order="${o
 export const partLink = (i: Part) => html`<button class="link" data-part="${i.key}">${i.name}</button>`;
 export const thumb = (i: Part | undefined) => html`<span class="thumb" ${i?.models.some((m) => m.path && !m.flat) && html`data-thumb="${i.key}"`}></span>`;
 export const card = (title: string, body: Value, more: Value = "") => html`<section class="card"><div class="head"><span>${title}</span>${more}</div>${body}</section>`;
+/** `of`: what `src/input.ts` finds the file by. */
+export const printButton = (of: Html, file: string, look = "") => html`<button class="${look}" ${of} title="${file}"><svg aria-hidden="true"><use href="#nozzle"/></svg>Open in Bambu Studio</button>`;
 export const none = (text: string) => html`<p class="pad muted">${text}</p>`;
 export const and = (...of: Value[]) => of.filter(Boolean).flatMap((v, n) => (n ? [", ", v] : [v]));
 
