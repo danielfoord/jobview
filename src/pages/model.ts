@@ -2,18 +2,22 @@
 
 import * as api from "../api.ts";
 import { Html, html } from "../format.ts";
+import { printButton } from "../pieces.ts";
 import { partOf } from "../project.ts";
 import { after } from "../thumbs.ts";
 import type { ModelOf, Part } from "../types.ts";
 import { chosen, ui } from "../ui.ts";
 import { Viewer } from "../viewer.ts";
 
-/** The 3D view of a part, and the files it can show. */
-export function modelCard(i: Part): Html {
+/** The 3D view of a part, and the files it can show. `prints`: whether it can be printed from here. */
+export function modelCard(i: Part, prints = true): Html {
   const n = Math.min(chosen.get(i.key) ?? Math.max(i.models.findIndex((m) => m.path), 0), i.models.length - 1);
   const m = i.models[n];
   const add = html`<button class="small" data-add-model="${i.key}">Add a file…</button>`;
   if (!m) return html`<div class="card"><div class="model-bar">${add}<span class="muted">STEP, STL, OBJ or 3MF. Or drop it here.</span></div></div>`;
+  // Also beside the STEP file, unless it isn't clear which print file is meant.
+  const files = prints ? i.models.flatMap((x, at) => (x.print && x.path ? [at] : [])) : [];
+  const print = files.includes(n) ? n : files.length === 1 ? files[0]! : -1;
   const base = (name: string) => name.split("/").pop()!;
   const label = (x: typeof m) => (x.parts.length ? `In ${base(x.name)}` : base(x.name));
   return html`<div class="card">
@@ -22,6 +26,7 @@ export function modelCard(i: Part): Html {
       ${i.models.length > 1 && html`<div class="group" role="group" aria-label="Model file">${i.models.map((x, at) => html`<button class="small" data-model="${i.key}" data-n="${at}" aria-pressed="${String(at === n)}" title="${x.name}">${label(x)}</button>`)}</div>`}
       ${m.path && !m.flat && html`<button class="small" data-stepview="${i.key}" data-n="${n}" title="${m.name}"><svg aria-hidden="true"><use href="#stepview"/></svg>Open in StepView</button>`}
       ${m.board && html`<button class="small" data-boardview="${i.key}" data-n="${n}" title="${m.board}"><svg aria-hidden="true"><use href="#boardview"/></svg>Open in BoardView</button>`}
+      ${print >= 0 && printButton(html`data-print="${i.key}" data-n="${print}"`, i.models[print]!.name, "small")}
       ${m.path && !m.flat && html`<button class="small" data-fit>Fit</button>`}
       ${add}<button class="small" data-replace-model="${i.key}" data-n="${n}">Replace…</button><button class="small" data-remove-model="${i.key}" data-n="${n}">${ui.removing === `${i.key}\n${m.id ?? m.name}` ? "Really remove it?" : "Remove"}</button>
     </div></div>`;

@@ -1,6 +1,6 @@
 // What the user clicks, writes, ticks and drops.
 
-import { addModel, apply, back, chooseModel, design, exportList, gitDo, go, goTo, goToDesign, lookAtGit, openInBoardView, openInStepView, openLog, say, select, showNew } from "./act.ts";
+import { addModel, apply, back, chooseModel, design, exportList, gitDo, go, goTo, goToDesign, lookAtGit, openInBambuStudio, openInBoardView, openInStepView, openLog, say, select, showNew } from "./act.ts";
 import * as api from "./api.ts";
 import * as changes from "./changes.ts";
 import { openClaude } from "./claude.ts";
@@ -172,6 +172,10 @@ document.addEventListener("click", async (event) => {
     await openInBoardView({ part: d.boardview, n: Number(d.n) });
   } else if (d.boardOf) {
     await openInBoardView({ order: d.boardOf });
+  } else if (d.print) {
+    await openInBambuStudio(d.revision ? { part: d.print, revision: Number(d.revision), file: d.file! } : { part: d.print, n: Number(d.n) });
+  } else if (d.printOf) {
+    await openInBambuStudio({ order: d.printOf });
   } else if ("fit" in d) {
     fit(at.closest<HTMLElement>("#main, #detail")!);
   } else if (d.editPart !== undefined) {

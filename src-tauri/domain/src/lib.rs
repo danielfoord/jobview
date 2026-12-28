@@ -29,7 +29,7 @@ pub use changes::{
 pub use check::{Check, CheckView, Found, Outcome, Printer, Ran, Test, Tester};
 pub use component::{Component, Fit, OnBoard};
 pub use costs::{Cost, Money};
-pub use design::{DesignFile, Disk, ModelFile, ModelView, OnDisk, is_kicad, is_model, is_step};
+pub use design::{DesignFile, Disk, ModelFile, ModelView, OnDisk, is_kicad, is_model, is_print, is_step};
 pub use designing::{Choice, Decision, Design, DesignView, Finding, Phase, Requirement};
 pub use order::{Kind, Order, OrderView, Progress, Status, Step, Wait, number_of, order_key};
 pub use part::{Part, PartState, PartView, Search};

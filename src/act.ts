@@ -135,6 +135,11 @@ export async function openInBoardView(of: Parameters<typeof api.showInBoardView>
   await api.showInBoardView(of).catch((e) => say(String(e), true));
 }
 
+export async function openInBambuStudio(of: Parameters<typeof api.showInBambuStudio>[0]): Promise<void> {
+  say("");
+  await api.showInBambuStudio(of).catch((e) => say(String(e), true));
+}
+
 export const chooseModel = async (part: string) => addModel(part, await api.pickModel(`A model of ${partOf(part).name}`));
 
 export const openLog = () => api.showLog().catch((e) => say(String(e)));

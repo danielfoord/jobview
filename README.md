@@ -228,6 +228,8 @@ Any part can show a STEP, STL, OBJ or 3MF file, to turn and zoom.
 - **Open in StepView** opens the file there and selects the part. That needs a StepView that knows `stepview://` links; an older one just opens the file. On Windows and Linux the file opens in the app that your system has for it, without selecting.
 - **Open in BoardView** shows the circuit board that a STEP file was exported from, in [BoardView](https://github.com/danielfoord/boardview). It is there if a `.kicad_pcb` with the same name is in the same folder or the one above, inside the repository. There is nothing to set up. A part or a works order whose own file is a KiCad file (`.kicad_pcb`, `.kicad_sch` or `.kicad_pro`) has it too. On Windows and Linux it opens in the app that your system has for such files.
 
+- **Open in Bambu Studio** opens a print file, 3MF or STL, in Bambu Lab's slicer: that of a works order on the order's page, that of a part you make beside its model, and that of a design's trial piece. What was sliced there isn't read back. On Windows and Linux the file opens in the app that your system has for it.
+
 ### What is on a circuit board
 
 For a part with a KiCad board, JobView lists the components on it and which part each is. A component is found by its `MPN` field, which is the part number here. One without, such as a resistor, goes by its value and footprint: "Change…" at the part has a field for those, and Claude Code can fill them in. What is marked in KiCad as not in the bill of materials or not to be populated is left out.
@@ -377,6 +379,7 @@ The model loader is StepView's, at the commit named in `src-tauri/Cargo.toml` (t
 | `src-tauri/src/link.rs`, `src-tauri/Info.plist`, `src/links.ts` | `jobview://` links |
 | `src-tauri/src/stepview.rs` | Reading a model, and opening it in StepView |
 | `src-tauri/project/src/boards.rs`, `src-tauri/src/boardview.rs` | Which circuit board belongs to a file, and opening it in BoardView |
+| `src-tauri/src/bambustudio.rs` | Opening a print file in Bambu Studio |
 | `src-tauri/src/mcp.rs`, `src-tauri/src/mcp/edits.rs` | The MCP server for Claude Code |
 | `src-tauri/src/mcp/projects.rs` | Which project a call to it is about |
 | `src-tauri/src/claude.rs` | Adding JobView to Claude Code, and removing it |

@@ -134,6 +134,11 @@ export async function showInBoardView(of: { part: string; n: number } | { order:
   await (isTauri() ? invoke("show_board", { of }) : ask({ command: "show_board", of }));
 }
 
+/** Of a part's model, or of a works order. */
+export async function showInBambuStudio(of: ModelOf | { order: string }): Promise<void> {
+  await (isTauri() ? invoke("show_print", { of }) : ask({ command: "show_print", of }));
+}
+
 export async function pickFolder(title: string): Promise<string | null> {
   return isTauri() ? open({ title, directory: true }) : fromAddress("folder");
 }

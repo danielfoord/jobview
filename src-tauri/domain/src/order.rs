@@ -1,13 +1,14 @@
 //! A works order: a job, with its steps and what it takes.
 
 use crate::Project;
-use crate::design::Disk;
+use crate::design::{Disk, is_kicad, is_print};
 use crate::part::PartView;
 use crate::stock::Stock;
 use crate::values::{NEAR, Quantities, above_zero, one, quantities, some_date};
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
 /// `orders/WO-001.toml`. The name of the file is its number, and what others call it by.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -128,6 +129,8 @@ pub struct OrderView {
     pub no_source: Vec<String>,
     /// Its file of the design, if that is a KiCad file and is there.
     pub board: Option<String>,
+    /// The same if that is a print file.
+    pub print: Option<String>,
 }
 
 impl OrderView {
@@ -188,8 +191,8 @@ impl OrderView {
             Some(Progress::Started) => Status::Started,
             None => Status::Waiting,
         };
-        let board = disk.order_files.get(&o.file).cloned().flatten();
-        Self { number: number_of(&o.key).unwrap_or_default(), order, status, waits: vec![], no_source: vec![], board }
+        let there = |is: fn(&Path) -> bool| disk.order_files.get(&o.file).cloned().flatten().filter(|_| is(Path::new(&o.file)));
+        Self { number: number_of(&o.key).unwrap_or_default(), order, status, waits: vec![], no_source: vec![], board: there(is_kicad), print: there(is_print) }
     }
 
     /// It has begun, so what it takes is taken.

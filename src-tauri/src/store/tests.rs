@@ -640,6 +640,49 @@ fn a_board_is_found_from_its_step_file_inside_the_repository() {
 }
 
 #[test]
+fn only_a_print_file_that_is_there_opens_in_the_slicer() {
+    let mut p = plan();
+    p.parts.iter_mut().find(|i| i.key == "box").unwrap().design_files =
+        ["a/box.step", "a/box 1.2 ü.3MF", "a/box.stl", "a/gone.3mf"].map(|f| DesignFile { file: f.into(), parts: vec![] }).into();
+    p.parts.iter_mut().find(|i| i.key == "lid").unwrap().design_files = vec![DesignFile { file: "a/box.stl".into(), parts: vec![] }];
+    p.orders[0].file = "a/box 1.2 ü.3MF".into();
+    p.orders[1].file = "a/box.step".into();
+    let s = keep(&p);
+    let root = s.path().parent().unwrap().to_path_buf();
+    std::fs::create_dir(root.join(".git")).unwrap();
+    std::fs::create_dir_all(root.join("a")).unwrap();
+    for file in ["a/box.step", "a/box 1.2 ü.3MF", "a/box.stl"] {
+        std::fs::write(root.join(file), "").unwrap();
+    }
+    let state = s.state().unwrap();
+    let prints = |key: &str| state.parts.iter().find(|i| i.part.key == key).unwrap().models.iter().map(|m| m.print).collect::<Vec<_>>();
+    assert_eq!((prints("box"), prints("lid")), (vec![false, true, true, true], vec![false]), "nobody prints a part that is bought");
+
+    let order = |key: &str| s.print(&serde_json::from_value(json!({ "order": key })).unwrap());
+    let part = |n: usize| s.print(&serde_json::from_value(json!({ "part": "box", "n": n })).unwrap());
+    let file = root.join("a/box 1.2 ü.3MF");
+    assert_eq!((Path::new(&order("WO-001").unwrap()), Path::new(&part(1).unwrap())), (file.as_path(), file.as_path()));
+    assert!([order("WO-002"), part(0), part(3)].iter().all(Result::is_err), "a STEP file, and one that is gone");
+
+    std::fs::remove_file(&file).unwrap();
+    assert!(order("WO-001").is_err());
+    #[cfg(unix)]
+    {
+        let outside = root.with_file_name(format!("{}-outside.3mf", root.file_name().unwrap().to_string_lossy()));
+        std::fs::write(&outside, "").unwrap();
+        std::os::unix::fs::symlink(&outside, &file).unwrap();
+        assert!(order("WO-001").is_err(), "a link out of the repository isn't followed");
+        std::fs::remove_file(outside).unwrap();
+    }
+
+    // The trial piece is printed before the release gives the order its file.
+    let mut s = drawn();
+    s.make(revision("The first", &FILES), false).unwrap();
+    let kept = |file: &str| s.print(&serde_json::from_value(json!({ "part": "box", "revision": 1, "file": file })).unwrap());
+    assert!(kept("box.3mf").unwrap().ends_with("box.3mf") && kept("box.step").is_err());
+}
+
+#[test]
 fn the_project_beside_a_design_is_found_from_the_design() {
     let s = store(&plan());
     let root = s.path().parent().unwrap().to_path_buf();

@@ -5,7 +5,7 @@ use crate::copies::outdated;
 use crate::digest::digest_of;
 use crate::files::{MODELS, design, version};
 use crate::{kicad, step};
-use jobview_domain::{Disk, OnDisk, Project, is_kicad};
+use jobview_domain::{Disk, OnDisk, Project};
 use std::fs::{canonicalize, metadata};
 use std::path::{Path, PathBuf};
 
@@ -42,7 +42,7 @@ pub fn look(p: &Project, folder: &Path) -> Disk {
     for file in p.orders.iter().map(|o| &o.file).filter(|f| !f.is_empty()) {
         let path = design.join(file);
         if path.exists() {
-            disk.order_files.insert(file.clone(), board(&path).filter(|_| is_kicad(&path)));
+            disk.order_files.insert(file.clone(), there(file).map(|(path, _)| path.to_string_lossy().into_owned()));
         }
     }
     for f in p.models.values().flatten() {
